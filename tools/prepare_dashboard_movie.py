@@ -12,6 +12,42 @@ def save(source, tree, chunk, target):
     target.write_bytes(output)
 
 
+def carnival_style(vpk):
+    event = 'events/dark_carnival/'
+    shared = 'panorama/styles/' + event + 'dark_carnival_shared.vcss'
+    candy = 'panorama/layout/' + event + 'page_dark_carnival_candy_shop.vxml_c'
+    fortune = 'panorama/layout/' + event + 'page_dark_carnival_fortune_teller.vxml_c'
+    files = items(vpk, lambda path: path in (shared + '_c', candy, fortune))
+    pages = {path: background_tree(dict(blocks(files[path]))[b'LaCo'])['m_AST']['m_pRoot']
+             for path in (candy, fortune)}
+    for root in pages.values():
+        assert any(name(n.get('child', {})) == shared for n in walk(root))
+        ribbon, = [n for n in walk(root) if name(attrs(n).get('class', {})) == 'NavigationTabsBackground']
+        assert name(attrs(ribbon)['hittest']) == 'false'
+        assert {name(attrs(n).get('class', {})) for n in ribbon['vecChildren'] if name(n) == 'Panel'} == {
+            'NavigationTabsBackgroundCircleBlur', 'NavigationTabsBackgroundCircle', 'NavigationTabsBackgroundCircleTexture'}
+    contents, = [n for n in walk(pages[fortune]) if name(attrs(n).get('class', {})) == 'MainContents']
+    direct = [n for n in contents['vecChildren'] if n['eType'] == value('PANEL')]
+    scene, = [n for n in direct if pid(n) == 'FortuneTellerMap']
+    assert name(scene) == 'DOTAScenePanel' and name(attrs(scene)['deferredalpha']) == 'true'
+    # The two static images each have a single compiled class attribute.
+    classes = {name(n['child']['child']) for n in direct if name(n.get('child', {})) == 'class'}
+    assert {'BackgroundImage', 'BannersImage'} <= classes
+    rules = (
+        b'DOTADarkCarnivalCandyShopPage .NavigationTabsBackground,'
+        b'DOTADarkCarnivalFortuneTellerPage .NavigationTabsBackground{visibility:collapse;}'
+        b'DOTADarkCarnivalFortuneTellerPage.FullDashboardPage{background-color:#0000;}'
+        b'DOTADarkCarnivalFortuneTellerPage .MainContents > .BackgroundImage,'
+        b'DOTADarkCarnivalFortuneTellerPage .MainContents > .BannersImage{visibility:collapse;}'
+        b'DOTADarkCarnivalCandyShopPage .PageTitleContainer .PageTitle,'
+        b'DOTADarkCarnivalCandyShopPage #HelpText .HelpText,'
+        b'DOTADarkCarnivalCandyShopPage #HelpText #TextLink .TextLink,'
+        b'DOTADarkCarnivalFortuneTellerPage .FortuneTellerTicketsContainer .FortuneTellerTicketsContents .TicketCount,'
+        b'DOTADarkCarnivalFortuneTellerPage .StoryTitleContainer Label{text-shadow:0px 1px 3px 2 #000e;}'
+    )
+    return append_styles(files[shared + '_c'], rules)
+
+
 def prepare(vpk):
     designer = Path(__file__).resolve().parents[1] / 'designer'
     home = (designer / 'assets/layout-live.bin').read_bytes()
@@ -47,6 +83,7 @@ def prepare(vpk):
     assert any(pid(n) == 'FocusedHeroSetPreview' for n in walk(model))
     rule = b'DOTAHeroPageNewV2 #HeroLoadoutBackgroundImageContainer{visibility:collapse;}'
     (designer / 'modules/shared-hero-loadout.vcss_c').write_bytes(append_styles(stock[style_key], rule))
+    (designer / 'modules/shared-dark-carnival.vcss_c').write_bytes(carnival_style(vpk))
 
 
 if __name__ == '__main__':

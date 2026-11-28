@@ -1,14 +1,28 @@
 """Prepare two stock stylesheets with bounded slots for home-panel decoration."""
 import argparse
+import struct
 from pathlib import Path
+from PIL import Image
 from panorama import items, blocks, background_tree, pid, walk, attrs, name, value, attribute, writekv, replace_laco, readkv
 from prepare_portrait import append_styles
 from prepare_lobby_positions import build
 
+HOME_LOGO='panorama/images/control_icons/dota_logo_white_png.vtex_c'
+
+def save_home_logo(stock, target):
+    data=dict(blocks(stock))[b'DATA']
+    width,height=struct.unpack_from('<HH',data,20)
+    offset=struct.unpack_from('<I',stock)[0]
+    pixels=stock[offset:]
+    assert data[26:28]==bytes((28,1)) and len(pixels)==width*height*4, 'Expected a single uncompressed BGRA image'
+    Image.frombytes('RGBA',(width,height),pixels,'raw','BGRA').save(target)
+
 def prepare(vpk):
     output=Path(__file__).resolve().parents[1]/'designer/modules'
     paths={f'panorama/{folder}/{part}.{ext}' for folder,ext in [('layout','vxml_c'),('styles','vcss_c')] for part in ('play','dashboard')}
+    paths.add(HOME_LOGO)
     res=items(vpk,paths.__contains__)
+    save_home_logo(res[HOME_LOGO],output.parent/'assets/topbar-home.png')
     def panels(which):
         tree=background_tree(dict(blocks(res[f'panorama/layout/{which}.vxml_c']))[b'LaCo'])
         return {pid(n):n for n in walk(tree['m_AST']['m_pRoot']) if pid(n)}

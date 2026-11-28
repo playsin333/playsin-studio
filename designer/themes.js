@@ -72,7 +72,7 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     if(settings.backgroundMono||settings.backgroundDim)back.style.filter=(settings.backgroundMono?'grayscale(1) ':'')+(settings.backgroundDim?'brightness(.62)':'');
     fragment.append(back);
     for(const id of ['nav','play','guild']){
-      const n=buildPanelSurface(id,'div');paintSkin(n,scene.panelSkins);
+      const n=buildPanelSurface(id,'div');paintSkin(n,scene.panelSkins,settings.dashboardBackground===true);
       if(id==='guild')placeGuild(n,studioLayerRect(scene.studioLayers,'party'));
       fragment.append(n);
     }

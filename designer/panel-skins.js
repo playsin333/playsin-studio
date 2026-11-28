@@ -1,5 +1,16 @@
 import {pngTexture} from './items-pack.js';
 
+export const homeLogoTexture='panorama/images/control_icons/dota_logo_white_png.vtex';
+export function transparentHomeNav(scope){
+  const button=scope+' #TopBarHome';
+  return scope+' #TopBarBackground{opacity:0;}'+
+    scope+' #HomeButtonMap,'+button+' #SimpleDotaLogoBackground,'+button+' .RadioBox{opacity:0;}'+
+    button+' #SimpleDotaLogo{opacity:1;width:30px;height:30px;pre-transform-scale2d:1;transform:translateY(-7px);'+
+      'background-image:url("s2r://'+homeLogoTexture+'");background-size:contain;background-position:center;'+
+      'wash-color:#c5cdd3;img-shadow:0px 1px 3px #000c;}'+
+    button+':selected #SimpleDotaLogo,'+button+':hover #SimpleDotaLogo{wash-color:white;brightness:1;}';
+}
+
 export const panelSpec={
   nav:{title:'Верхняя навигация',width:1920,height:78,stock:'assets/chrome.webp',colour:'#34444f',note:'Выберите фон под верхней полосой. Названия вкладок, переходы, уведомления и счётчик осколков задаёт Dota.'},
   play:{title:'Играть',width:330,height:49,stock:'assets/play.webp',colour:'#406a48',note:'Фон доступной кнопки. Подпись и действие определяет Dota. Поиск и ограничения используют штатную индикацию.'},
@@ -50,8 +61,7 @@ export async function panelResources(skins,compactRanked){
     const key='panel_'+id+'_png',url='s2r://panorama/images/dota_studio/'+key+'.vtex';
     files.push(['vtex_c','panorama/images/dota_studio',key,await texture(id,skin)]);
     const bg='background-image:url("'+url+'");background-repeat:no-repeat;background-position:center;';
-    if(id==='nav'&&skin.transparent)home.push('.OnHomePage #TopBarBackground.TopBarHome{opacity:0;}.OnHomePage #TopBarHome #SimpleDotaLogo{opacity:1;pre-transform-scale2d:0.8;transform:translateY(-12px);}.OnHomePage #HomeButtonMap{opacity:0;}');
-    else if(id==='nav')home.push('.OnHomePage #TopBarBackground.TopBarHome{'+bg+'background-position:top;background-size:100% 78px;}');
+    if(id==='nav'&&!skin.transparent)home.push('.OnHomePage #TopBarBackground.TopBarHome{'+bg+'background-position:top;background-size:100% 78px;}');
     if(id==='guild')home.push('.OnHomePage #GuildsContainer #GuildButton{'+bg+'background-size:100% 100%;}');
     if(id==='play'&&skin.transparent){
       play.push('#PlayButton{background-image:url("'+url+'");background-color:transparent;box-shadow:none;border-color:transparent;}#PlayButton:hover{box-shadow:none;}');

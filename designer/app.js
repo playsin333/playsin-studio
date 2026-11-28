@@ -105,7 +105,7 @@ function inspectSceneObject(id){
   if(document.body.dataset.page!=='lobby')document.querySelector('.sections [data-page=lobby]').click();
   if(!editing)setMode(true);selection=id;showInspector(true);render();
 }
-const panelEditor=bindPanelEditor({board:$('board'),model,status,select(id){
+const panelEditor=bindPanelEditor({board:$('board'),model,status,sharedBackground:()=>features.dashboardBackground===true,select(id){
   if(!reference)inspectSceneObject(id);
 },apply(id,value){
   checkpoint();const skins=model().panelSkins??={};const safe=skinState(value,id);
@@ -518,6 +518,7 @@ document.addEventListener('studio-portrait-export',async e=>{
 const widgetOverlay=document.createElement('div');widgetOverlay.className='widget-readout';widgetOverlay.id='lobbyWidgets';$('board').append(widgetOverlay);
 bindLoadout(storage);
 const features=await setupSections(storage,status);
+document.addEventListener('studio-dashboard-background-change',render);
 bindWidgetSceneObjects({inspect:inspectSceneObject,rect,commit(id,r){
   const before=history.at(-1);selection=id;moveObject(id,r);return history.at(-1)!==before?history.at(-1):null;
 }});

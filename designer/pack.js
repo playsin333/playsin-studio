@@ -1,9 +1,9 @@
 import {originalLobbyMovie} from './original-lobby-movie.js';
-import {rewriteBlocks} from './resource-dependencies.js';
+import {addImageDependencies,rewriteBlocks} from './resource-dependencies.js';
 import {loadMatchImages} from './match-card.js';
 import {liveLobbyFiles,appendCss} from './live-scenes.js';
 import {studioLayers} from './lobby-layers.js';
-import {panelResources} from './panel-skins.js';
+import {panelResources,transparentHomeNav,homeLogoTexture} from './panel-skins.js';
 import {patchLanguage,selectedTranslations} from './english.js';
 import {abilityResources} from './abilities-pack.js';
 import {itemResources} from './items-pack.js';
@@ -90,18 +90,24 @@ export async function makePack(cards,movie,features={},options={}){
     files.push(...skins.files);
     const style=await lobbyPositions(live?{}:options.studioLayers,skins.home);
     const shared=features.dashboardBackground===true&&(live||movie);
+    const nav=options.panelSkins?.nav;
+    const simpleNav=clearNav||(shared&&!nav?.tone&&!nav?.media);
     let dashboardRules=live?.socialCss||'';
+    if(simpleNav)dashboardRules+=transparentHomeNav(shared?'DOTADashboard':'.OnHomePage');
     if(shared){
       files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/shared-dashboard.vxml_c')]);
       files.push(['vcss_c','panorama/styles','hero_loadout_background_images',await bytes('modules/shared-hero-loadout.vcss_c')]);
-      const nav=options.panelSkins?.nav;
-      if(clearNav||(!nav?.tone&&!nav?.media))dashboardRules+='DOTADashboard #TopBarBackground{opacity:0;}DOTADashboard #TopBarHome #SimpleDotaLogo{opacity:1;pre-transform-scale2d:0.8;transform:translateY(-12px);}DOTADashboard #HomeButtonMap{opacity:0;}';
+      files.push(['vcss_c','panorama/styles/events/dark_carnival','dark_carnival_shared',await bytes('modules/shared-dark-carnival.vcss_c')]);
       dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+(features.backgroundMono?'0':'1')+';}'+
-        'DOTADashboard #TopBarSecondaryTabs{background-color:#12192266;}DOTADashboard .TopBarMenuItem Label{color:#c4cdd6;text-shadow:0px 1px 4px #000e;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
+        'DOTADashboard #TopBarSecondaryTabs{background-color:#12192266;}DOTADashboard .TopBarMenuItem Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
+        'DOTADashboard.CrownfallBPHome.DarkCarnivalTabContent #TopBarSecondaryTabs{background-color:#0000;}'+
+        'DOTADashboard.CrownfallBPHome DOTADarkCarnivalTabs .SecondaryTabButton Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}'+
+        'DOTADashboard.CrownfallBPHome DOTADarkCarnivalTabs .SecondaryTabButton:selected Label,DOTADashboard.CrownfallBPHome DOTADarkCarnivalTabs .SecondaryTabButton:hover Label{color:white;}'+
         '#DashboardForeground DOTAWatchLivePage .WatchBGDark,#DashboardForeground DOTACollectionPage .ViewerContainer{background-color:#101820ce;}';
     }
     if(dashboardRules){
-      const resource=style?.[3]||await bytes('modules/lobby-positions.vcss_c');
+      let resource=style?.[3]||await bytes('modules/lobby-positions.vcss_c');
+      if(simpleNav)resource=addImageDependencies(resource,[homeLogoTexture]);
       files.push(['vcss_c','panorama/styles','dashboard',appendCss(resource,dashboardRules)]);
     }else if(style)files.push(style);
     if(skins.play){
@@ -110,6 +116,9 @@ export async function makePack(cards,movie,features={},options={}){
     }
   }
   if(features.compactRanked){
+    let dashboard=files.find(f=>f[0]==='vcss_c'&&f[2]==='dashboard');
+    if(!dashboard){dashboard=['vcss_c','panorama/styles','dashboard',await bytes('modules/lobby-positions.vcss_c')];files.push(dashboard);}
+    dashboard[3]=appendCss(dashboard[3],new TextDecoder().decode(await bytes('modules/ranked-dashboard.css')));
     const path='panorama/scripts',name='playsin_ranked_panel';
     const rankedSource=await bytes('modules/ranked-panel.js');
     const script=rewriteBlocks(await bytes('modules/dota_studio_clock.vjs_c'),(tag,data)=>tag==='DATA'?rankedSource:data);

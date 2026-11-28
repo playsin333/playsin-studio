@@ -226,7 +226,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
       for(const selector of ['.native-bar','.profile','.party-layer','.guild-surface','.chat','.play']){
         const source=$('board').querySelector(selector);if(!source)continue;
         if(source.dataset.panelSkin){
-          const id=source.dataset.panelSkin,node=buildPanelSurface(id,'div');paintPanels(node,state.panelSkins);
+          const id=source.dataset.panelSkin,node=buildPanelSurface(id,'div');paintPanels(node,state.panelSkins,features.dashboardBackground===true);
           if(id==='guild')placeGuild(node,studioLayerRect(state.studioLayers,'party'));
           box.append(node);continue;
         }

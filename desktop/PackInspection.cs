@@ -301,7 +301,7 @@ internal static class PackInspection {
         if(index.files.ContainsKey(Layout))modules.Add("Лобби");
         if(index.files.ContainsKey(SharedDashboard))modules.Add("Общий фон вкладок");
         if(index.files.ContainsKey(LiveScript))modules.Add("Автосмена сцен в игре");
-        if(index.files.ContainsKey(LobbyPositions)&&!index.files.ContainsKey(PanelNav)&&!index.files.ContainsKey(PanelGuild))modules.Add("Положение панелей лобби");
+        if(index.files.ContainsKey(Layout)&&index.files.ContainsKey(LobbyPositions)&&!index.files.ContainsKey(PanelNav)&&!index.files.ContainsKey(PanelGuild))modules.Add("Положение панелей лобби");
         if(index.files.ContainsKey(PanelNav))modules.Add("Фон верхней навигации");
         if(index.files.ContainsKey(RankedPanel))modules.Add("Компактная рейтинговая панель");
         if(index.files.ContainsKey(PanelPlay))modules.Add("Фон кнопки «Играть»");
@@ -429,12 +429,14 @@ internal static class PackInspection {
     }
     const string SharedDashboard="panorama/layout/dashboard.vxml_c";
     const string HeroLoadoutStyle="panorama/styles/hero_loadout_background_images.vcss_c";
+    const string CarnivalStyle="panorama/styles/events/dark_carnival/dark_carnival_shared.vcss_c";
     static Item[] CheckComposition(Index index,string assets){
         var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay};
         if(index.files.ContainsKey(SharedDashboard)){
             Require(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&index.files.ContainsKey(LobbyPositions),"Для общего фона вкладок нужны лобби, ролик и стиль панели.");
             known.Add(SharedDashboard);
             known.Add(HeroLoadoutStyle);
+            known.Add(CarnivalStyle);
         }
         known.UnionWith(new[]{RankedPanel,PlayStyle,PanelNav,PanelPlay,PanelGuild,PlayLayout,PanelPlayMotion});
         bool live=index.files.ContainsKey(LiveScript);
@@ -477,7 +479,10 @@ internal static class PackInspection {
             items.Add(row);
         }
         Require(!index.files.ContainsKey("panorama/styles/showcase/mini_showcase.vcss_c")||index.files.ContainsKey("panorama/styles/friend_menu.vcss_c"),"Для прозрачного профиля требуется стиль друзей.");
-        Require(index.files.ContainsKey(Layout)||(!index.files.ContainsKey(Movie)&&!index.files.ContainsKey(Widgets)&&!index.files.ContainsKey(LobbyPositions)),"Для фона и виджетов требуется ресурс лобби.");
+        if(!index.files.ContainsKey(Layout)){
+            Require(!index.files.ContainsKey(Movie)&&!index.files.ContainsKey(Widgets),"Для фона и виджетов требуется ресурс лобби.");
+            Require(ranked||!index.files.ContainsKey(LobbyPositions),"Для стиля главного меню требуется лобби или компактная рейтинговая панель.");
+        }
         foreach(var g in Groups){
             Require(!g.Value.Any(index.files.ContainsKey)||CompleteGroup(index,g.Value),"В пакете неполный набор ресурсов: "+g.Key+".");
         }

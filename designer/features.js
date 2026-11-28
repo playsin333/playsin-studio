@@ -161,6 +161,7 @@ export function bindFeatures(settings,persist,status,storage){
   empty.append(element('strong','','Фишки не найдены'),reset);$('featureList').append(empty);
 
   function render(){
+    const navChanged=document.body.classList.contains('dashboardBackground')!==!!settings.dashboardBackground;
     for(const key of lobbyEffects)document.body.classList.toggle(key,!!settings[key]);
     const query=$('search').value.trim().toLowerCase();
     const rows=catalog.filter(([key,title,sub])=>(title+' '+sub).toLowerCase().includes(query)&&(!$('enabledOnly').checked||included(key)));
@@ -199,6 +200,7 @@ export function bindFeatures(settings,persist,status,storage){
       return chip;
     });
     $('composition').replaceChildren(...(chips.length?chips:[element('small','','Пока ничего не выбрано')]));
+    if(navChanged)document.dispatchEvent(new Event('studio-dashboard-background-change'));
   }
 
   $('priorRolls').value=settings.prior;

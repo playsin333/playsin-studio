@@ -19,7 +19,7 @@ export function buildPanelSurface(id,tag='button'){
 // One cache per rendered canvas, including the rule tester. Previous blob URLs are released on replacement.
 export function createSkinPainter(){
   const cache=new Map();
-  function paint(node,settings){
+  function paint(node,settings,sharedBackground=false){
     const id=node.dataset.panelSkin,skin=skinState(settings?.[id],id),saved=cache.get(id);
     let url=saved?.url;
     if(saved?.media!==skin.media){
@@ -27,14 +27,16 @@ export function createSkinPainter(){
       url=skin.media?URL.createObjectURL(skin.media):'';
       cache.set(id,{media:skin.media,url});
     }
-    node.classList.toggle('skin-custom',!!(skin.transparent||skin.tone||skin.media));
+    const simpleNav=id==='nav'&&(skin.transparent||(sharedBackground&&!skin.tone&&!skin.media));
+    node.classList.toggle('skin-simple-nav',!!simpleNav);
+    node.classList.toggle('skin-custom',!!(simpleNav||skin.transparent||skin.tone||skin.media));
     node.classList.toggle('skin-motion',skin.media?.type==='image/gif');
     node.querySelector('.skin-art').style.backgroundImage=url?'url("'+url+'")':'none';
     const fill=node.querySelector('.skin-tone').style;fill.backgroundColor=skin.tone||'transparent';fill.opacity=skin.media?'0.38':'1';
   }
   return paint;
 }
-export function bindPanelEditor({board,model,select,apply,status}){
+export function bindPanelEditor({board,model,select,apply,status,sharedBackground}){
   const nodes={},paint=createSkinPainter();
   for(const [id,spec] of Object.entries(panelSpec)){
     const n=buildPanelSurface(id);nodes[id]=n;
@@ -44,7 +46,7 @@ export function bindPanelEditor({board,model,select,apply,status}){
   }
   function draw(state,selected,editing,reference){
     for(const [id,n] of Object.entries(nodes)){
-      n.disabled=!editing||reference;n.setAttribute('aria-pressed',String(!n.disabled&&id===selected));paint(n,state.panelSkins);
+      n.disabled=!editing||reference;n.setAttribute('aria-pressed',String(!n.disabled&&id===selected));paint(n,state.panelSkins,!reference&&sharedBackground());
     }
     board.classList.toggle('clear-social',state.panelSkins?.profile?.transparent===true);
     board.classList.toggle('flat-search',state.panelSkins?.search?.transparent===true);
@@ -53,7 +55,7 @@ export function bindPanelEditor({board,model,select,apply,status}){
   function inspect(id,pane,heading){
     const spec=panelSpec[id],scene=model(),skin=skinState(scene.panelSkins?.[id],id);
     heading.textContent=spec.title;pane.append(el('p','layer-scope',spec.note));
-    const sample=buildPanelSurface(id,'div');sample.classList.add('panel-inspect-sample');paint(sample,scene.panelSkins);pane.append(sample);
+    const sample=buildPanelSurface(id,'div');sample.classList.add('panel-inspect-sample');paint(sample,scene.panelSkins,sharedBackground());pane.append(sample);
     const colour=el('label','skin-colour','Тон фона'),picker=el('input');picker.type='color';picker.id='panelTone';picker.value=skin.tone||spec.colour;colour.append(picker);
     const set=tone=>apply(id,{...skin,transparent:false,tone});
     picker.onchange=()=>set(picker.value);
