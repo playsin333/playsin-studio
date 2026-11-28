@@ -4,11 +4,11 @@ export const homeLogoTexture='panorama/images/control_icons/dota_logo_white_png.
 export function transparentHomeNav(scope){
   const button=scope+' #TopBarHome';
   return scope+' #TopBarBackground{opacity:0;}'+
-    scope+' #HomeButtonMap,'+button+' #SimpleDotaLogoBackground,'+button+' .RadioBox{opacity:0;}'+
+    scope+' #HomeButtonMap,'+button+' #SimpleDotaLogoBackground,'+button+' .RadioBox,'+button+':hover .RadioBox,'+button+':selected:hover .RadioBox{visibility:collapse;background-image:none;}'+
     button+' #SimpleDotaLogo{opacity:1;width:30px;height:30px;pre-transform-scale2d:1;transform:translateY(-7px);'+
       'background-image:url("s2r://'+homeLogoTexture+'");background-size:contain;background-position:center;'+
       'wash-color:#c5cdd3;img-shadow:0px 1px 3px #000c;}'+
-    button+':selected #SimpleDotaLogo,'+button+':hover #SimpleDotaLogo{wash-color:white;brightness:1;}';
+    button+':selected #SimpleDotaLogo,'+button+':hover #SimpleDotaLogo{wash-color:white;brightness:1.2;}';
 }
 
 export const panelSpec={

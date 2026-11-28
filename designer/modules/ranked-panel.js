@@ -12,53 +12,38 @@
         if(!play)return;
         var dashboard=play.GetParent();
         while(dashboard&&dashboard.paneltype!=='DOTADashboard')dashboard=dashboard.GetParent();
-        var section=play.FindChildTraverse('RankedSection'),anchor=null;
-        var content=play.FindChildTraverse('PlaySlideOutContent'),hiddenPosters=[];
-        function bounds(panel){
-            var p=panel.GetPositionWithinWindow();
-            var x=p.x===undefined?p[0]:p.x,y=p.y===undefined?p[1]:p.y;
-            return {x:x,y:y,right:x+panel.actuallayoutwidth,bottom:y+panel.actuallayoutheight};
-        }
-        function restorePoster(entry){
-            if(!entry.card.IsValid())return;
-            // Panorama returns null for stock opacity. Assigning null leaves the last rendered value.
-            entry.card.style.opacity=entry.opacity==null||entry.opacity===''?'1':entry.opacity;
-            entry.card.hittest=entry.hit;
-            entry.card.hittestchildren=entry.children;
-        }
-        function overlappingCards(area,compact){
-            if(!area||!area.actuallayoutheight||!dashboard.BHasClass('OnHomePage'))return [];
-            if(!anchor||!anchor.IsValid())anchor=dashboard.FindChildTraverse('QuarteroCell')||dashboard.FindChildTraverse('DotaStudioCandyShop');
-            if(!anchor)return [];
-            var group=anchor.GetParent(),box=bounds(area),cards=[];
-            if(compact)box.bottom=Math.max(box.bottom,bounds(button).bottom);
-            for(var i=0;i<group.GetChildCount();i++){
-                var card=group.GetChild(i);
-                if(card.visible===false)continue;
-                if(!(card.BHasClass('FrontpageCell')||card.id==='QuarteroCell'||
-                     card.id==='DotaStudioCandyShop'||card.paneltype==='DOTAFrontpageCellDarkCarnival'))continue;
-                var r=bounds(card);
-                if(r.right>r.x&&r.bottom>r.y&&r.x<box.right&&r.right>box.x&&r.y<box.bottom&&r.bottom>box.y)cards.push(card);
+        var anchor, moved=[], wasOpen=false, closeSerial=0;
+        function updatePosters(open){
+            var home=open && dashboard.BHasClass('OnHomePage');
+            if(home && (!anchor || !anchor.IsValid()))
+                anchor=dashboard.FindChildTraverse('QuarteroCell') || dashboard.FindChildTraverse('DotaStudioCandyShop');
+            var group=home && anchor && anchor.GetParent(), next=[];
+            if(group){
+                var scale=dashboard.actualuiscale_x || 1;
+                var parentX=group.GetPositionWithinWindow();
+                var origin=parentX.x===undefined?parentX[0]:parentX.x;
+                var edge=dashboard.actuallayoutwidth-420*scale;
+                for(var i=0;i<group.GetChildCount();i++){
+                    var card=group.GetChild(i);
+                    if(!card.visible || !card.actuallayoutwidth ||
+                       !(card.BHasClass('FrontpageCell') || card.id==='QuarteroCell' ||
+                         card.id==='DotaStudioCandyShop' || card.paneltype==='DOTAFrontpageCellDarkCarnival'))continue;
+                    var left=origin+card.actualxoffset;
+                    var shift=Math.min(left, left+card.actuallayoutwidth-edge);
+                    if(shift<=0)continue;
+                    var entry=moved.filter(function(item){return item.card===card;})[0] ||
+                        {card:card,original:card.style.transform};
+                    var dx=Math.ceil(shift/scale);
+                    if(entry.dx!==dx)card.style.transform='translateX(-'+dx+'px)';
+                    entry.dx=dx;
+                    next.push(entry);
+                }
             }
-            return cards;
-        }
-        function updatePosters(open,compact){
-            if(!open&&!hiddenPosters.length)return false;
-            var hits=open?overlappingCards(compact?section:content,compact):[];
-            var covered=compact?[]:hits;
-            for(var n=hiddenPosters.length-1;n>=0;n--){
-                if(covered.indexOf(hiddenPosters[n].card)>=0)continue;
-                restorePoster(hiddenPosters[n]);
-                hiddenPosters.splice(n,1);
-            }
-            covered.forEach(function(card){
-                if(hiddenPosters.some(function(entry){return entry.card===card;}))return;
-                hiddenPosters.push({card:card,opacity:card.style.opacity,hit:card.hittest,children:card.hittestchildren});
-                card.style.opacity='0';
-                card.hittest=false;
-                card.hittestchildren=false;
+            moved.forEach(function(entry){
+                if(next.indexOf(entry)<0 && entry.card.IsValid())
+                    entry.card.style.transform=entry.original || 'none';
             });
-            return compact&&hits.length>0;
+            moved=next;
         }
         function setCompact(enabled){
             play.SetHasClass('PlaysinRankedCompact',enabled);
@@ -66,26 +51,33 @@
         }
         function syncDashboard(){
             if(!dashboard||!dashboard.IsValid())return;
-            var open=play.BHasClass('SlideOutVisible')&&
+            var ordinary=
                 !play.BHasClass('LobbyVisible')&&!play.BHasClass('LobbySelectorVisible')&&
                 !play.BHasClass('WeekendTourneySetupVisible')&&!play.BHasClass('FindMsgInFlight')&&
                 !play.BHasClass('FindingMatch')&&!play.BHasClass('InReadyUp')&&!play.BHasClass('MatchDenied');
-            if(play.BHasClass('PlaysinPlayGlass')!==open)play.SetHasClass('PlaysinPlayGlass',open);
-            if(dashboard.BHasClass('PlaysinPlayGlassOpen')!==open)dashboard.SetHasClass('PlaysinPlayGlassOpen',open);
+            play.SetHasClass('PlaysinNativePlay',!ordinary);
+            var open=ordinary && play.BHasClass('SlideOutVisible');
+            if(open!==wasOpen){
+                wasOpen=open;
+                var serial=++closeSerial;
+                dashboard.SetHasClass('PlaysinPlayClosing',true);
+                if(!open)$.Schedule(0.32,function(){
+                    if(dashboard.IsValid() && serial===closeSerial)dashboard.RemoveClass('PlaysinPlayClosing');
+                });
+            }
             var ranked=open&&play.BHasClass('SectionVisible_Ranked')&&play.BHasClass('EligibleForRanked');
             if(!ranked&&play.BHasClass('PlaysinRankedCompact'))setCompact(false);
-            var overlap=updatePosters(open,ranked&&play.BHasClass('PlaysinRankedCompact'));
-            if(play.BHasClass('PlaysinRankedOverPoster')!==overlap)play.SetHasClass('PlaysinRankedOverPoster',overlap);
+            updatePosters(open || dashboard.BHasClass('PlaysinPlayClosing'));
         }
         function watchNativeState(){
             if(!dashboard||!dashboard.IsValid())return;
             if(!play.IsValid()){
-                hiddenPosters.forEach(restorePoster);
-                if(!dashboard.FindChildTraverse('PlaysinRankedSettings'))dashboard.SetHasClass('PlaysinPlayGlassOpen',false);
+                updatePosters(false);
+                dashboard.RemoveClass('PlaysinPlayClosing');
                 return;
             }
             syncDashboard();
-            $.Schedule(dashboard.BHasClass('PlayTabVisible')?0.15:0.4,watchNativeState);
+            $.Schedule(0.05,watchNativeState);
         }
         function toggleSummary(){
             setCompact(!play.BHasClass('PlaysinRankedCompact'));

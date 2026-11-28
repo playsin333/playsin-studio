@@ -63,78 +63,53 @@ vm.runInNewContext(script, {
     $: { GetContextPanel: () => play, Schedule: (_, callback) => timers.push(callback) },
 });
 function tick() {
-    assert.equal(timers.length, 1, 'one pending Panorama callback');
-    timers.shift()();
+    const next = timers.splice(0);
+    next.forEach(callback => callback());
 }
-function check(glass, compact = false, overlap = false, context = '') {
-    assert.equal(play.BHasClass('PlaysinPlayGlass'), glass, 'drawer ' + context);
-    assert.equal(dashboard.BHasClass('PlaysinPlayGlassOpen'), glass, 'dashboard ' + context);
-    assert.equal(play.BHasClass('PlaysinRankedCompact'), compact, 'rank ' + context);
-    assert.equal(play.BHasClass('PlaysinRankedOverPoster'), overlap, 'poster ' + context);
-    assert.equal(label.text, compact ? 'Показать режимы' : 'Только звание', 'action ' + context);
-}
-
+dashboard.actuallayoutwidth = 1920;
+dashboard.actualuiscale_x = 1;
+posters.setBounds(0, 0, 1920, 1080);
+card.actualxoffset = 1550;
+outside.actualxoffset = 80;
+outside.visible = card.visible = true;
+dashboard.RemoveClass = name => dashboard.SetHasClass(name, false);
 tick();
-check(false);
 play.SetHasClass('SectionVisible_Ranked', true);
 play.SetHasClass('EligibleForRanked', true);
 play.SetHasClass('SlideOutVisible', true);
-dashboard.SetHasClass('PlayTabVisible', true);
 tick();
-check(true);
-assert.equal(card.style.opacity, '0');
-assert.equal(outside.style.opacity, '');
-assert.equal(card.hittestchildren, false);
-button.onactivate();
-check(true, true, true);
+assert.equal(card.style.transform, 'translateX(-380px)');
 assert.equal(card.style.opacity, '0.85');
-assert.equal(card.hittest, false);
+assert.equal(outside.style.transform, undefined);
 assert.equal(card.hittestchildren, true);
-card.style.opacity = null;
+button.onactivate();
+assert.equal(play.BHasClass('PlaysinRankedCompact'), true);
+assert.equal(label.text, 'Показать режимы');
 card.visible = false;
 tick();
-check(true, true, false);
+assert.equal(card.style.transform, 'none');
+assert.equal(card.visible, false);
 card.visible = true;
 tick();
-check(true, true, true);
-button.onactivate();
-check(true);
-
-button.onactivate();
-play.SetHasClass('SlideOutVisible', false);
-tick();
-check(false);
-play.SetHasClass('SlideOutVisible', true);
-tick();
-check(true);
-button.onactivate();
-play.SetHasClass('SectionVisible_Ranked', false);
-play.SetHasClass('SectionVisible_Normal', true);
-tick();
-check(true);
-play.SetHasClass('SectionVisible_Normal', false);
-play.SetHasClass('SectionVisible_PracticeBots', true);
-tick();
-check(true);
-play.SetHasClass('SectionVisible_PracticeBots', false);
-play.SetHasClass('SectionVisible_Ranked', true);
-tick();
-check(true);
-
+assert.equal(card.style.transform, 'translateX(-380px)');
 for (const state of ['LobbyVisible', 'LobbySelectorVisible', 'WeekendTourneySetupVisible',
     'FindMsgInFlight', 'FindingMatch', 'InReadyUp', 'MatchDenied']) {
-    button.onactivate();
     play.SetHasClass(state, true);
     tick();
-    check(false, false, false, state);
+    assert.equal(play.BHasClass('PlaysinNativePlay'), true);
+    assert.equal(play.BHasClass('PlaysinRankedCompact'), false);
+    tick();
+    assert.equal(card.style.transform, 'none');
     play.SetHasClass(state, false);
     tick();
-    check(true, false, false, state + ' cleared');
+    assert.equal(play.BHasClass('PlaysinNativePlay'), false);
 }
+play.SetHasClass('SlideOutVisible', false);
+tick();
+tick();
+assert.equal(card.style.transform, 'none');
+assert.equal(dashboard.BHasClass('PlaysinPlayClosing'), false);
 play.valid = false;
 tick();
-assert.equal(dashboard.BHasClass('PlaysinPlayGlassOpen'), false, 'destroyed drawer');
-assert.equal(card.style.opacity, '1');
-assert.equal(card.hittestchildren, true);
-assert.equal(timers.length, 0, 'watcher stopped');
-console.log('Play drawer passed: full view, rank toggle, posters, native transitions and teardown.');
+assert.equal(timers.length, 0);
+console.log('Play drawer, poster placement, native transitions and teardown passed.');

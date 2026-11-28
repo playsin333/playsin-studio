@@ -66,6 +66,6 @@ for(const resource of ['dashboard_page_profile_stats_shared','dashboard_page_pro
 }
 
 const rankedOnly=Buffer.from(await (await makePack(cards,null,{includeLobby:false,compactRanked:true})).arrayBuffer());
-assert(rankedOnly.includes(Buffer.from('DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen')));
+assert(rankedOnly.includes(Buffer.from('DOTADashboard.PlayTabVisible:not(.OnHomePage)')));
 assert(!rankedOnly.includes(Buffer.from('dark_carnival_shared')));
 console.log('PASS transparent Play drawer without a lobby scene.');
