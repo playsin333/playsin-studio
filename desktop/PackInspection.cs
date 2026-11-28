@@ -303,7 +303,7 @@ internal static class PackInspection {
         if(index.files.ContainsKey(LiveScript))modules.Add("Автосмена сцен в игре");
         if(index.files.ContainsKey(Layout)&&index.files.ContainsKey(LobbyPositions)&&!index.files.ContainsKey(PanelNav)&&!index.files.ContainsKey(PanelGuild))modules.Add("Положение панелей лобби");
         if(index.files.ContainsKey(PanelNav))modules.Add("Фон верхней навигации");
-        if(index.files.ContainsKey(RankedPanel))modules.Add("Компактная рейтинговая панель");
+        if(index.files.ContainsKey(RankedPanel))modules.Add("Панель «Играть»");
         if(index.files.ContainsKey(PanelPlay))modules.Add("Фон кнопки «Играть»");
         if(index.files.ContainsKey(PanelPlayMotion))modules.Add("GIF кнопки «Играть»");
         if(index.files.ContainsKey(PanelGuild))modules.Add("Фон гильдии");
@@ -481,7 +481,7 @@ internal static class PackInspection {
         Require(!index.files.ContainsKey("panorama/styles/showcase/mini_showcase.vcss_c")||index.files.ContainsKey("panorama/styles/friend_menu.vcss_c"),"Для прозрачного профиля требуется стиль друзей.");
         if(!index.files.ContainsKey(Layout)){
             Require(!index.files.ContainsKey(Movie)&&!index.files.ContainsKey(Widgets),"Для фона и виджетов требуется ресурс лобби.");
-            Require(ranked||!index.files.ContainsKey(LobbyPositions),"Для стиля главного меню требуется лобби или компактная рейтинговая панель.");
+            Require(ranked||!index.files.ContainsKey(LobbyPositions),"Для стиля главного меню требуется лобби или панель «Играть».");
         }
         foreach(var g in Groups){
             Require(!g.Value.Any(index.files.ContainsKey)||CompleteGroup(index,g.Value),"В пакете неполный набор ресурсов: "+g.Key+".");
@@ -564,7 +564,7 @@ internal static class PackInspection {
             lines.Add("Размер: "+(file.Length/1024.0).ToString("N0")+" КиБ. Ресурсов: "+index.files.Count+". Разметка лобби: "+(index.files.ContainsKey(Layout)?"есть":"отсутствует")+". Видеофон лобби: "+(index.files.ContainsKey(Movie)?"есть":"отсутствует")+".");
             lines.Add("Общий фон вкладок: "+(index.files.ContainsKey(SharedDashboard)?"есть":"выключен")+
                 ". Фон за героем: "+(index.files.ContainsKey("panorama/styles/hero_loadout_background_images.vcss_c")?"есть":"штатный")+
-                ". Компактный рейтинг: "+(index.files.ContainsKey(RankedPanel)?"есть":"выключен")+".");
+                ". Панель «Играть»: "+(index.files.ContainsKey(RankedPanel)?"есть":"выключен")+".");
             foreach(var other in Directory.GetFiles(Path.GetDirectoryName(path),"pak*_dir.vpk")){
                 string name=Path.GetFileName(other);
                 if(String.Equals(other,path,StringComparison.OrdinalIgnoreCase)||name.Equals("pak01_dir.vpk",StringComparison.OrdinalIgnoreCase))continue;

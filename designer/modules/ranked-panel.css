@@ -1,5 +1,5 @@
 #PlaysinRankedSettings{visibility:collapse;horizontal-align:right;padding:3px 8px;background-color:#0000;}
-DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked #PlaysinRankedSettings{visibility:visible;}
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass.SectionVisible_Ranked.EligibleForRanked #PlaysinRankedSettings{visibility:visible;}
 #PlaysinRankedSettings Label{color:#d3dce2;font-size:14px;text-shadow:0px 1px 3px black;}
 #PlaysinRankedSettings:hover Label{color:white;}
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #WeekendTourneyButton,
@@ -35,3 +35,78 @@ DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCo
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #PlaysinRankedSettings{horizontal-align:center;}
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankNameContainer #RankNameLarge,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #GameStyle_Ranked Label{color:white;text-shadow:0px 1px 3px black;}
+
+/* The scene art, bevel and shadow live in a separate, decorative subtree. */
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutBackground {
+    visibility: collapse;
+}
+
+/* Keep the native section sizes, selected stripe, hit targets and check marks. */
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .PlayTabSection,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent #WeekendTourneyButton,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent #RankDisplayContainer,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .RankedMMRSection,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .TeamIdentity,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .UnrankedGameModeContainer,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent #FeaturedGameModeContainer,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent #FeaturedGameModeHeader {
+    background-color: #0000;
+    background-image: none;
+    border-color: #0000;
+    box-shadow: none;
+}
+
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .GameStyle,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .GameStyle:hover,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .GameStyle:selected {
+    background-color: #0000;
+    background-image: none;
+    box-shadow: none;
+}
+
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent Label,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankedRolesTableSlideOut Label,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlayButton Label {
+    text-shadow: 0px 0px 2px 3.0 black;
+}
+
+/* The native rank label has its own two-ID shadow. Use a tight edge at HUD scale. */
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankNameContainer #RankNameLarge,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankedRolesContainer Label,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankedHighPriorityInfo #RankedHighPriorityTitleLabel,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RoleTokensPanel #RoleTokensLabel {
+    text-shadow: 0px 0px 2px 5.0 black;
+}
+
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .GameStyle:enabled Label,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #WeekendTourneyButton:enabled Label {
+    color: #cdd5d9;
+}
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .GameStyle:enabled:hover Label,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlaySlideOutContent .GameStyle:enabled:selected Label,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #WeekendTourneyButton:enabled:hover Label {
+    color: white;
+}
+
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankedRolesTableSlideOut,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankedRolesTableSlideOut #RankedRolesTableTitle,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankedRolesTableSlideOut .RowE,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #RankedRolesTableSlideOut .RowH {
+    background-color: #0000;
+    box-shadow: none;
+}
+
+/* Leave the native restriction and queue indicators intact. */
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass:not(.MatchDenied) #PlayButton,
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass:not(.MatchDenied) #PlayButton:enabled:hover {
+    background-color: #0000;
+    background-image: none;
+    border-color: #0000;
+    box-shadow: none;
+}
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass #PlayButton #DotaStudioPlayMotion {
+    visibility: collapse;
+}
+DOTAPlay.SlideOutVisible.PlaysinPlayGlass.PlayButtonStartsSearching #PlayButton:not(:activationdisabled):hover Label {
+    color: #c9f2dc;
+}

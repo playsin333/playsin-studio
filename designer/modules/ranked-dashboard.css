@@ -1,20 +1,20 @@
-DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen:not(.PopupBackgroundBlur) #DashboardPages,
-DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen:not(.PopupBackgroundBlur) #TopBarSecondaryContainer {
+DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen:not(.PopupBackgroundBlur) #DashboardPages,
+DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen:not(.PopupBackgroundBlur) #TopBarSecondaryContainer {
     blur: gaussian(0);
     wash-color: white;
     saturation: 1;
 }
-DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen:not(.PopupBackgroundBlur) #DashboardPages {
+DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen:not(.PopupBackgroundBlur) #DashboardPages {
     transform: none;
 }
-DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen:not(.PopupBackgroundBlur) #DashboardBackgroundManager,
-DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen:not(.PopupBackgroundBlur) #DashboardBackgroundManager #MainBackground,
-DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen:not(.PopupBackgroundBlur) #DashboardBackgroundCompendium {
+DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen:not(.PopupBackgroundBlur) #DashboardBackgroundManager,
+DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen:not(.PopupBackgroundBlur) #DashboardBackgroundManager #MainBackground,
+DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen:not(.PopupBackgroundBlur) #DashboardBackgroundCompendium {
     transform: none;
     blur: gaussian(0);
     wash-color: white;
     saturation: 1;
 }
-DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen:not(.PopupBackgroundBlur) #DashboardBackgroundOverlay {
+DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen:not(.PopupBackgroundBlur) #DashboardBackgroundOverlay {
     background-color: #0000;
 }

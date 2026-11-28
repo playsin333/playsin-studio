@@ -300,7 +300,7 @@ function props(){
   }
   if(Object.hasOwn(panelSpec,selection)){
     panelEditor.inspect(selection,pane,heading);
-    if(selection==='play')featureSwitch('compactRanked','Компактная рейтинговая панель');
+    if(selection==='play')featureSwitch('compactRanked','Прозрачная панель «Играть»');
     return;
   }
   if(selection==='background'){

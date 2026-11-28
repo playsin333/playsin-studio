@@ -43,6 +43,9 @@ for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]
   assert(shared.includes(Buffer.from('hero_loadout_background_images')));
   assert(shared.includes(Buffer.from('DOTAHeroPageNewV2 #HeroLoadoutBackgroundImageContainer{visibility:collapse;}')));
   assert(shared.includes(Buffer.from('DOTADarkCarnivalCandyShopPage .NavigationTabsBackground,')));
+  assert(shared.includes(Buffer.from('DOTADarkCarnivalStorePage .NavigationTabsBackground,')));
+  assert(shared.includes(Buffer.from('DOTADarkCarnivalStorePage .StoreItem > .FlagBackground')));
+  assert(shared.includes(Buffer.from('DOTADashboard.OnDarkCarnivalStorePage.DarkCarnivalTabContent #TopBarSecondaryTabs')));
   assert(shared.includes(Buffer.from('DOTADarkCarnivalFortuneTellerPage.FullDashboardPage{background-color:#0000;}')));
   assert(shared.includes(Buffer.from('s2r://panorama/images/control_icons/dota_logo_white_png.vtex')));
   assert(!packed.includes(Buffer.from('dark_carnival_shared')));
@@ -52,6 +55,6 @@ for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]
 console.log('PASS shared dashboard layer in static and live packages.');
 
 const rankedOnly=Buffer.from(await (await makePack(cards,null,{includeLobby:false,compactRanked:true})).arrayBuffer());
-assert(rankedOnly.includes(Buffer.from('DOTADashboard.PlayTabVisible.PlaysinRankedSummaryOpen')));
+assert(rankedOnly.includes(Buffer.from('DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen')));
 assert(!rankedOnly.includes(Buffer.from('dark_carnival_shared')));
-console.log('PASS compact ranked panel without a lobby scene.');
+console.log('PASS transparent Play drawer without a lobby scene.');

@@ -100,10 +100,14 @@ export async function makePack(cards,movie,features={},options={}){
       files.push(['vcss_c','panorama/styles/events/dark_carnival','dark_carnival_shared',await bytes('modules/shared-dark-carnival.vcss_c')]);
       dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+(features.backgroundMono?'0':'1')+';}'+
         'DOTADashboard #TopBarSecondaryTabs{background-color:#12192266;}DOTADashboard .TopBarMenuItem Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
-        'DOTADashboard.CrownfallBPHome.DarkCarnivalTabContent #TopBarSecondaryTabs{background-color:#0000;}'+
-        'DOTADashboard.CrownfallBPHome DOTADarkCarnivalTabs .SecondaryTabButton Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}'+
-        'DOTADashboard.CrownfallBPHome DOTADarkCarnivalTabs .SecondaryTabButton:selected Label,DOTADashboard.CrownfallBPHome DOTADarkCarnivalTabs .SecondaryTabButton:hover Label{color:white;}'+
         '#DashboardForeground DOTAWatchLivePage .WatchBGDark,#DashboardForeground DOTACollectionPage .ViewerContainer{background-color:#101820ce;}';
+      for(const page of ['CrownfallBPHome','OnDarkCarnivalStorePage']){
+        const root='DOTADashboard.'+page;
+        const tab=root+' DOTADarkCarnivalTabs .SecondaryTabButton';
+        dashboardRules+=root+'.DarkCarnivalTabContent #TopBarSecondaryTabs{background-color:#0000;}'+
+          tab+' Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}'+
+          tab+':selected Label,'+tab+':hover Label{color:white;}';
+      }
     }
     if(dashboardRules){
       let resource=style?.[3]||await bytes('modules/lobby-positions.vcss_c');
