@@ -2,7 +2,7 @@
 
 **Свой экран Dota 2 после каждой игры.** Поставьте любимый ролик на победу за Shadow Fiend, другой фон на поражение и спокойную сцену на ночь. После установки одного пакета Dota сама переключает сцены в открытом клиенте.
 
-**[Скачать Playsin Studio 1.1 для Windows x64](https://github.com/playsin333/playsin-studio/releases/download/v1.1.0/Playsin-Studio-1.1.0-win-x64.zip)** · [Выпуск и контрольная сумма](https://github.com/playsin333/playsin-studio/releases/tag/v1.1.0) · [Подробное руководство](GUIDE.md)
+**[Скачать Playsin Studio 1.1 для Windows x64](https://github.com/playsin333/playsin-studio/releases/download/v1.1.0/Playsin-Studio-1.1.0-win-x64.zip)** · [Выпуск и контрольная сумма](https://github.com/playsin333/playsin-studio/releases/tag/v1.1.0) · [Подробное руководство](docs/GUIDE.md)
 
 ![Лобби с игровым предпросмотром в Playsin Studio 1.1](docs/lobby-1.1.0.png)
 
@@ -54,4 +54,4 @@
 
 Уточнить кадрирование портрета в нижнем HUD, обновить каталог предметов и нейтральных артефактов и собрать первые скачиваемые темы со снимками из игры. В версии 1.1 личная коллекция начинается пустой.
 
-[Как проверить установку и вернуть оформление](INSTALL-TEST.md) · [Сборка из исходников](GUIDE.md#сборка-исходников) · [Лицензия кода](LICENSE) · [Игровые материалы и шрифты](ASSETS.md)
+[Как проверить установку и вернуть оформление](docs/INSTALL-TEST.md) · [Сборка из исходников](docs/GUIDE.md#сборка-исходников) · [Лицензия кода](LICENSE) · [Игровые материалы и шрифты](docs/ASSETS.md)

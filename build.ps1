@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Check-Exit { if($LASTEXITCODE -ne 0){throw "Build step failed ($LASTEXITCODE)"} }
 New-Item -ItemType Directory -Force "$OutputDirectory/www" | Out-Null
-Copy-Item designer/* "$OutputDirectory/www" -Recurse -Force
+Get-ChildItem designer -Exclude README.md | Copy-Item -Destination "$OutputDirectory/www" -Recurse -Force
 $sdk='.build/WebView'
 $pkg=Join-Path $sdk 'sdk.zip'
 New-Item -ItemType Directory -Force $sdk | Out-Null
@@ -31,11 +31,9 @@ $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 Check-Exit
 New-Item -ItemType Directory -Force $OutputDirectory/licenses | Out-Null
 Copy-Item LICENSE $OutputDirectory/licenses/Code-GPL-3.0.txt -Force
-Copy-Item ASSETS.md $OutputDirectory/licenses/Assets.md -Force
+Copy-Item docs/ASSETS.md $OutputDirectory/licenses/Assets.md -Force
 Get-ChildItem $sdk -File | Where-Object Name -Match 'license|notice' | Copy-Item -Destination $OutputDirectory/licenses -Force
-Copy-Item README.md,GUIDE.md,INSTALL-TEST.md $OutputDirectory -Force
-
-
-
-
-Copy-Item docs "$OutputDirectory" -Recurse -Force
+Copy-Item README.md $OutputDirectory -Force
+Copy-Item LICENSE $OutputDirectory -Force
+New-Item -ItemType Directory -Force "$OutputDirectory/docs" | Out-Null
+Copy-Item docs/* "$OutputDirectory/docs" -Recurse -Force
