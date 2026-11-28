@@ -1,0 +1,29 @@
+
+:root{color-scheme:dark;--copper:#e8b68f;--ink:#11151b;--rail:174px}
+body{background:#13171d;color:#eeefef;font-family:'Segoe UI Variable Text','Segoe UI',sans-serif}
+header{background:#15191f;border-bottom:1px solid #353941;gap:13px}
+header .brand{border-radius:5px}header strong{font-size:17px;letter-spacing:-.03em}
+header .primary{background:#e9c19f;border:1px solid #f4dac3;color:#281e18;display:inline-flex;align-items:center;gap:8px}
+header .primary:hover{background:#f6d6b9}header output{font-size:12px;color:#c5cbd2}
+.sections{background:linear-gradient(160deg,#1b2027,#13171c 72%);border-color:#34383d;padding:22px 10px;gap:7px}
+.sections button{border-radius:7px;gap:12px}
+.sections button[aria-current=page]{color:#f1d1b9;background:linear-gradient(100deg,#39332f,#272a2e);border-color:#4f443b}
+.sections button[aria-current=page]::before{background:#deac87;top:10px;bottom:10px}
+.sections svg{color:#b1b6bc}.sections button[aria-current=page] svg{color:var(--copper)}
+:focus-visible{outline:2px solid #efc29a;outline-offset:3px}
+#featurePage{background:radial-gradient(ellipse at top right,#29282a 0,transparent 58%),#15191f}
+#featurePage article:not([data-content=features]){max-width:920px}
+#featurePage article:not([data-content=features]) h1{font-weight:600;letter-spacing:-.045em}
+.settings-block{border-top:1px solid #45464a;padding:19px 0 16px}
+.settings-block h2{font:600 19px 'Segoe UI',sans-serif;letter-spacing:0;text-transform:none;color:#ebd5c2;margin:0 0 8px}
+.settings-block button,.font-row{border-radius:7px}
+#featurePage .settings-block p{margin-bottom:12px}.settings-block input[type=file]{max-width:100%;margin-bottom:6px}
+.settings-block input::file-selector-button{background:#353a40;color:#eae9e8;border:1px solid #4f555b;border-radius:4px;padding:7px 12px}
+#matchResult{display:block;padding:12px 0;color:#c8cdd3}
+.font-row{padding:15px 16px;border-color:#363c43;background:linear-gradient(115deg,#20252c,#212529)}
+.font-row[aria-pressed=true]{border-color:#ad8b72;background:#312d29}
+.font-download{background:#e9c19f;color:#281e18}
+.workspace{background:radial-gradient(ellipse at top,#2c3035,#161a20 80%)}#board{border-color:#46464a}
+@media(max-width:1100px){header{gap:8px;padding:0 12px}header .divider,header .appname{display:none}}
+@media(max-width:900px){:root{--rail:60px}.sections{padding:14px 5px}header .primary svg{display:none}}
+@media(max-width:780px){header{flex-wrap:wrap;height:auto;min-height:54px;padding:6px 10px}.sections{top:var(--header-height,54px)}#featurePage,#lobbyPage{height:calc(100vh - var(--header-height,54px))}header .modes button{padding:4px 8px}}

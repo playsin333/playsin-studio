@@ -1,0 +1,264 @@
+import {canvasHistory,recordCanvasEdit,discardCanvasEdit,undoCanvasEdit} from './canvas-history.js';
+import {setupMatchCardEditor} from './match-card-editor.js';
+import {loadMatchImages} from './match-card.js';
+import {arrangement,paintWidgets,palette,resetWidgetLayout,widgetConfig,widgetEntries,widgetSpecs} from './widgets.js';
+
+const scenes={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
+const notes={
+  clock:'Местное время компьютера.',utcClock:'Всемирное координированное время (UTC).',
+  date:'Текущая дата компьютера.',timer:'Время с первого открытия лобби за этот запуск Dota.',
+  signature:'Собственная строка в лобби. Текст попадёт в игровой ZIP.',
+  lastFive:'Последние пять исходов в журнале, слева самый новый. В — победа, П — поражение, ? — исход не указан.',
+  lastRanked:'Герой, исход, счёт и до шести предметов из журнала. В композиции можно выбрать обычную или рейтинговую историю и расставить элементы. Δ MMR доступна при известном рейтинге до и после.',
+  todayBalance:'Завершённые игры сегодняшнего календарного дня. Знак вопроса обозначает записи без известного исхода.',
+  todayHero:'Герой с наибольшим числом записей в журнале за сегодня. При одинаковом числе игр виджет показывает ничью.',
+  resultStreak:'Последовательность одинаковых исходов начиная с самой свежей игры. Неизвестный исход или неоднозначный порядок прерывает счёт.',
+  week:'Матчи за семь календарных дней, включая сегодня. Сумма Δ MMR и её покрытие учитывают рейтинговые игры с известными значениями до и после.',
+  candies:'Прежнее число круток плюс подтверждённые замены из импортированной истории.',
+  patch:'В игре открывает описание обновления 7.42.',shop:'В игре открывает страницу лавки Dark Carnival при её доступности.'
+};
+const snapshots=new Set(['lastFive','lastRanked','week','candies','todayBalance','todayHero','resultStreak']);
+function opt(select,key,title){select.add(new Option(title,key))}
+function element(tag,cls,text){
+  const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;
+}
+export function setupWidgetEditor(settings,persist,refresh){
+  const host=document.getElementById('gameWidgets');
+  if(!host)return;
+  settings.widgets??={};
+  const currentScene=()=>document.getElementById('scene')?.value||'normal';
+  const $=id=>host.querySelector('#'+id);
+  host.innerHTML=`
+    <div class="we-tools">
+      <label>Сцена <select id="weScene"></select></label>
+      <div class="we-tool-actions"><button type="button" id="weSnap" aria-pressed="true">Привязка</button><button type="button" id="weUndo" disabled>Отменить</button></div>
+    </div>
+    <div class="we-stage"><div data-scene-mirror aria-hidden="true"></div>
+      <div id="weOverlay"></div><i class="we-guide vertical" hidden></i><i class="we-guide horizontal" hidden></i>
+    </div>
+    <div class="we-desk">
+      <div class="we-library"><h2>Каталог виджетов</h2>
+        <div class="we-filter"><label>Вид <select id="weScope"><option value="all">Весь каталог</option><option value="scene">В этой сцене</option></select></label></div>
+        <div id="weCatalog"></div><small id="weNoWidgets" hidden>В этой сцене пока нет виджетов.</small>
+      </div>
+      <div class="we-inspector">
+        <div class="we-ins-head"><h2 id="weTitle"></h2><label class="we-toggle" for="weSelectedEnabled">В сборке <span id="weToggleHolder"></span></label></div>
+        <p id="weNote"></p><button id="weMatchComposition" type="button" hidden>Настроить композицию матча…</button>
+        <label class="we-sign" hidden>Текст подписи<input id="widget-text" type="text" maxlength="40" placeholder="Моё лобби"></label>
+        <label class="we-date" hidden>Формат даты<select id="widget-longDate"><option value="false">Числа</option><option value="true">Число и месяц</option></select></label>
+        <div class="we-grid">
+          <label>X, px<input id="weX" type="number" min="0" max="1920" step="1"></label>
+          <label>Y, px<input id="weY" type="number" min="0" max="1080" step="1"></label>
+          <label>Масштаб<select id="weSize"></select></label>
+          <label>Цвет<select id="widget-colour"></select></label>
+        </div>
+        <div class="we-ins-actions"><label><input id="weVisible" type="checkbox"> Показывать в этой сцене</label>
+          <button id="weCenter" type="button">По центру</button><button type="button" id="weResetWidget">По умолчанию</button></div>
+        <output id="weStatus" aria-live="polite"></output>
+      </div>
+    </div>`;
+  const sceneSelect=$('weScene'),holder=$('weToggleHolder'),catalog=$('weCatalog'),stage=host.querySelector('.we-stage');
+  const overlay=$('weOverlay'),guideX=stage.querySelector('.vertical'),guideY=stage.querySelector('.horizontal');
+  let selected='clock',snapping=true,drag=null,statusRevision=0;
+  const buttons=new Map(),checks=new Map();
+  for(const [k,t] of Object.entries(scenes))opt(sceneSelect,k,t);
+  for(const pct of [70,85,100,115,130,150,180])opt($('weSize'),String(pct/100),pct+' %');
+  for(const [k,[title]] of Object.entries(palette))opt($('widget-colour'),k,title);
+  const tell=text=>{$('weStatus').textContent=text};
+  const shot=()=>({clock:!!settings.clock,widgets:structuredClone(settings.widgets||{})});
+  const restore=prev=>{settings.clock=prev.clock;settings.widgets=prev.widgets};
+  function saveChange(change,message){
+    const before=shot();change();const after=shot();
+    if(JSON.stringify(before)===JSON.stringify(after)){draw();return}
+    const key=selected,scene=currentScene();
+    const entry=recordCanvasEdit({restoreWidget(){
+      restore(before);selected=key;const sceneInput=document.getElementById('scene');
+      if(sceneInput.value!==scene){sceneInput.value=scene;sceneInput.dispatchEvent(new Event('change'))}
+      ++statusRevision;persist();draw();refresh();tell('Изменение отменено.');
+    }});
+    const version=++statusRevision;
+    tell(message);draw();refresh();
+    Promise.resolve(persist()).then(ok=>{
+      if(ok!==false||version!==statusRevision)return;
+      restore(before);discardCanvasEdit(entry);draw();refresh();tell('Изменение не сохранено.');
+    });
+  }
+  function setRect(values){
+    const table=settings.widgets.layouts??={};
+    const row=table[currentScene()]??={};
+    row[selected]={...row[selected],...values};
+  }
+  function place(values,message='Положение сохранено.'){
+    saveChange(()=>setRect(values),message);
+  }
+  function select(key){
+    if(!Object.hasOwn(widgetSpecs,key))return;
+    document.dispatchEvent(new Event('studio-widget-selected'));selected=key;if($('weScope').value==='scene'&&!widgetConfig(settings)[key])$('weScope').value='all';
+    tell('');draw();
+  }
+  for(const [key,[title,group]] of Object.entries(widgetSpecs)){
+    const b=element('button','we-catalog-card');b.type='button';b.dataset.catalogKey=key;
+    b.append(element('b',null,title),element('small',null,group));
+    b.onclick=()=>select(key);catalog.append(b);buttons.set(key,b);
+    // Keep controls stable for keyboard focus, existing UI automation and labelled inputs.
+    const box=element('input');box.id='widget-'+key;box.type='checkbox';box.ariaLabel='Включить '+title;holder.append(box);
+    box.onchange=()=>saveChange(()=>{
+      if(key==='clock')settings.clock=box.checked;else settings.widgets[key]=box.checked;
+      if(box.checked&&widgetConfig(settings).layouts?.[currentScene()]?.[key]?.visible===false){
+        settings.widgets.layouts[currentScene()][key].visible=true;
+      }
+    },box.checked?'Виджет включён в сборку.':'Виджет выключен.');
+    checks.set(key,box);
+  }
+  function drawLayer(){
+    const entries=widgetEntries(settings,currentScene());
+    if(drag){
+      const active=entries.find(e=>e.key===drag.key);
+      if(active){active.x=drag.x;active.y=drag.y}
+    }
+    paintWidgets(overlay,entries,true);
+    for(const node of overlay.children)node.setAttribute('aria-pressed',!host.dataset.objectSelected&&node.dataset.widgetKey===selected);
+    return entries;
+  }
+  function draw(){
+    const config=widgetConfig(settings),scene=currentScene(),r=arrangement(config,scene,selected);
+    if(config.labels?.[scene])Object.assign(config,config.labels[scene]);
+    sceneSelect.value=scene;
+    const entries=drawLayer(),visible=new Set(entries.map(x=>x.key));
+    for(const [key,b] of buttons){
+      b.hidden=$('weScope').value==='scene'&&!visible.has(key);
+      b.setAttribute('aria-pressed',key===selected);
+      b.dataset.enabled=visible.has(key);
+      checks.get(key).checked=!!config[key];checks.get(key).hidden=key!==selected;
+    }
+    $('weNoWidgets').hidden=!!visible.size||$('weScope').value!=='scene';
+    host.querySelector('.we-toggle').htmlFor='widget-'+selected;
+    $('weTitle').textContent=widgetSpecs[selected][0];$('weMatchComposition').hidden=selected!=='lastRanked';
+    $('weNote').textContent=notes[selected]+(snapshots.has(selected)?' В игре показывается снимок на момент сборки.':'');
+    $('weX').max=1920-r.w;$('weY').max=1080-r.h;
+    $('weX').value=drag?.x??r.x;$('weY').value=drag?.y??r.y;
+    $('weVisible').checked=r.visible;$('widget-colour').value=r.colour;
+    const size=$('weSize');for(const option of [...size.options])if(option.dataset.custom)option.remove();
+    if(![...size.options].some(o=>Number(o.value)===r.scale)){
+      const option=new Option(Math.round(100*r.scale)+' %',r.scale);option.dataset.custom='1';size.add(option);
+    }
+    size.value=r.scale;
+    host.querySelector('.we-sign').hidden=selected!=='signature';host.querySelector('.we-date').hidden=selected!=='date';
+    if(document.activeElement!==$('widget-text'))$('widget-text').value=config.text;
+    $('widget-longDate').value=String(config.longDate);
+    $('weUndo').disabled=!canvasHistory.length;
+  }
+  const matchRect=()=>arrangement(widgetConfig(settings),currentScene(),'lastRanked');
+  const openCard=setupMatchCardEditor({
+    read:()=>matchRect().card,rows:()=>settings.matches,sceneTitle:()=>scenes[currentScene()],
+    colour:()=>(palette[matchRect().colour]||palette.ivory)[1],enabled:()=>Boolean(settings.widgets.lastRanked),
+    apply:(card,on)=>saveChange(()=>{
+      selected='lastRanked';setRect({card,...(on&&!settings.widgets.lastRanked?{visible:true}:{})});settings.widgets.lastRanked=on;
+    },'Композиция матча сохранена.')
+  });
+  $('weMatchComposition').onclick=openCard;
+  const shortcut=document.getElementById('lobbyEditMatch');
+  if(shortcut)shortcut.onclick=()=>{select('lastRanked');openCard()};
+  const allShortcut=document.getElementById('lobbyEditWidgets');
+  if(allShortcut){
+    const drawer=document.createElement('dialog');
+    drawer.id='lobbyWidgetsDialog';drawer.setAttribute('aria-labelledby','lobbyWidgetsTitle');
+    drawer.innerHTML='<div class="lobby-widgets-head"><h2 id="lobbyWidgetsTitle">Виджеты лобби</h2><button type="button">Готово</button></div>';
+    document.body.append(drawer);const anchor=document.createComment('game widget inspector');host.before(anchor);
+    let wasHidden=false;
+    allShortcut.onclick=()=>{
+      wasHidden=host.hidden;host.hidden=false;drawer.append(host);drawer.showModal();draw();
+      document.dispatchEvent(new Event('studio-preview-refresh'));
+    };
+    drawer.querySelector('button').onclick=()=>drawer.close();
+    drawer.onclose=()=>{anchor.after(host);host.hidden=wasHidden;cancelDrag()};
+  }
+  loadMatchImages().then(()=>{draw();document.dispatchEvent(new Event('studio-preview-refresh'))}).catch(()=>{});
+  $('weVisible').onchange=e=>place({visible:e.target.checked},e.target.checked?'Виджет виден в этой сцене.':'Виджет скрыт в этой сцене.');
+  $('weSize').onchange=e=>place({scale:e.target.valueAsNumber||Number(e.target.value)},'Размер сохранён.');
+  $('widget-colour').onchange=e=>place({colour:e.target.value},'Цвет сохранён.');
+  const sceneLabels=()=>settings.widgets.labels?.[currentScene()]||settings.widgets;
+  $('widget-text').onchange=e=>saveChange(()=>{sceneLabels().text=e.target.value},'Подпись сохранена.');
+  $('widget-longDate').onchange=e=>saveChange(()=>{sceneLabels().longDate=e.target.value==='true'},'Формат даты сохранён.');
+  for(const [id,axis] of [['weX','x'],['weY','y']])$(id).onchange=e=>{
+    if(!Number.isFinite(e.target.valueAsNumber)){draw();return}
+    place({[axis]:Math.round(Math.max(0,Math.min(Number(e.target.max),e.target.valueAsNumber)))});
+  };
+  function resetSelectedWidget(){
+    saveChange(()=>resetWidgetLayout(settings,currentScene(),selected),'Виджет убран из этой сцены. Его можно вернуть кнопкой «Отменить».');
+  }
+  $('weResetWidget').title='Убрать виджет из этой сцены, как в чистой Dota';
+  $('weResetWidget').onclick=resetSelectedWidget;
+  document.addEventListener('studio-reset-widget',e=>{select(e.detail);resetSelectedWidget()});
+  $('weCenter').onclick=()=>{const r=arrangement(widgetConfig(settings),currentScene(),selected);place({x:Math.round((1920-r.w)/2),y:Math.round((1080-r.h)/2)})};
+  $('weSnap').onclick=()=>{snapping=!snapping;$('weSnap').setAttribute('aria-pressed',snapping)};
+  const sceneInput=document.getElementById('scene');
+  sceneSelect.onchange=()=>{sceneInput.value=sceneSelect.value;sceneInput.dispatchEvent(new Event('change'))};
+  sceneInput?.addEventListener('change',()=>{cancelDrag();draw();document.dispatchEvent(new Event('studio-preview-refresh'))});
+  $('weScope').onchange=draw;
+  $('weUndo').onclick=()=>{if(undoCanvasEdit()){draw();tell('Изменение отменено.')}};
+  document.addEventListener('studio-canvas-history',()=>{$('weUndo').disabled=!canvasHistory.length});
+  function cancelDrag(){
+    if(!drag)return;const current=drag;drag=null;
+    window.removeEventListener('pointermove',moveWidget);window.removeEventListener('pointerup',releaseWidget);
+    window.removeEventListener('pointercancel',cancelWidget);
+    if(current.panel.hasPointerCapture(current.pointer))current.panel.releasePointerCapture(current.pointer);
+    guideX.hidden=guideY.hidden=true;draw();
+  }
+  overlay.onpointerdown=e=>{
+    const panel=e.target.closest('[data-widget-key]');if(!panel||e.button!==0||drag)return;
+    e.preventDefault();select(panel.dataset.widgetKey);
+    const bounds=stage.getBoundingClientRect(),r=arrangement(widgetConfig(settings),currentScene(),selected);
+    drag={pointer:e.pointerId,key:selected,panel,dx:e.clientX,dy:e.clientY,rect:r,x:r.x,y:r.y,bounds};
+    panel.setPointerCapture(e.pointerId);panel.focus({preventScroll:true});
+    window.addEventListener('pointermove',moveWidget);window.addEventListener('pointerup',releaseWidget);
+    window.addEventListener('pointercancel',cancelWidget);
+  };
+  function moveWidget(e){
+    if(!drag||drag.pointer!==e.pointerId)return;
+    const {rect:r,bounds}=drag;
+    const axis=(raw,span,length,extent)=>{
+      let value=Math.max(0,Math.min(span-length,raw));let guide=null;
+      if(snapping&&!e.altKey){
+        for(const mark of [0,(span-length)/2,span-length]){
+          if(Math.abs(mark-value)*extent/span<=6){value=mark;guide=mark===0?0:mark===span-length?100:50;break}
+        }
+      }
+      return [Math.round(value),guide];
+    };
+    const [x,gx]=axis(r.x+(e.clientX-drag.dx)*1920/bounds.width,1920,r.w,bounds.width);
+    const [y,gy]=axis(r.y+(e.clientY-drag.dy)*1080/bounds.height,1080,r.h,bounds.height);
+    drag.x=x;drag.y=y;guideX.hidden=gx===null;guideY.hidden=gy===null;
+    if(gx!==null)guideX.style.left=gx+'%';if(gy!==null)guideY.style.top=gy+'%';
+    $('weX').value=x;$('weY').value=y;drawLayer();
+  };
+  function releaseWidget(e){
+    if(!drag||drag.pointer!==e.pointerId)return;
+    const {x,y,rect}=drag;cancelDrag();if(x!==rect.x||y!==rect.y)place({x,y});
+  };
+  function cancelWidget(e){if(drag?.pointer===e.pointerId)cancelDrag()}
+  stage.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){e.preventDefault();cancelDrag()}});
+  window.addEventListener('blur',cancelDrag);
+  overlay.onkeydown=e=>{
+    const panel=e.target.closest('[data-widget-key]');if(!panel)return;
+    const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();select(panel.dataset.widgetKey);return}
+    if(!Object.hasOwn(arrows,e.key))return;
+    e.preventDefault();select(panel.dataset.widgetKey);const r=arrangement(widgetConfig(settings),currentScene(),selected);
+    const step=e.shiftKey?10:1,[dx,dy]=arrows[e.key];place({x:Math.max(0,Math.min(1920-r.w,r.x+dx*step)),y:Math.max(0,Math.min(1080-r.h,r.y+dy*step))});
+  };
+  host.onkeydown=e=>{if(e.ctrlKey&&e.key.toLowerCase()==='z'&&!e.target.matches('input,textarea')){e.preventDefault();e.stopPropagation();$('weUndo').click()}};
+  document.addEventListener('studio-widget-object-change',e=>{
+    draw();tell(e.detail.name+' · положение сохранено.');
+  });
+  document.addEventListener('studio-select-widget',e=>select(e.detail));
+  document.addEventListener('studio-widgets-change',()=>{if(!drag)draw()});
+  function enter(){
+    if(!host.offsetParent){cancelDrag();return}
+    draw();document.dispatchEvent(new Event('studio-preview-refresh'));
+  }
+  new MutationObserver(enter).observe(document.body,{attributes:true,attributeFilter:['data-page']});
+  new MutationObserver(enter).observe(host,{attributes:true,attributeFilter:['hidden']});
+  setInterval(()=>{if(host.offsetParent&&!drag)drawLayer()},1000);
+  draw();document.dispatchEvent(new Event('studio-preview-refresh'));
+}

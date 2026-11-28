@@ -1,0 +1,57 @@
+/* The canvas uses Dota's 1920 × 1080 coordinate system at every pane size. */
+#featurePage article[data-content=widgets] {max-width:1250px}
+#gameWidgets {color:#e7e9e7}
+.we-tools,.we-tool-actions,.we-ins-head,.we-ins-actions {display:flex;align-items:center;justify-content:space-between;gap:9px}
+.we-tools {margin:14px 0 10px;flex-wrap:wrap}
+.we-tools label,.we-filter label,.we-inspector label {color:#b0b8bd;font-size:12px}
+.we-tools select,.we-filter select {margin-left:6px}
+.we-tool-actions button,.we-ins-actions button {font-size:12px;padding:6px 11px}
+.we-tools button[aria-pressed=true] {border-color:#ac8e6d;background:#39332d}
+.we-stage {position:relative;width:100%;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;background:#15181c;border:1px solid #495159;border-radius:8px;isolation:isolate}
+.we-stage [data-scene-mirror] {position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.we-stage .we-guide {position:absolute;z-index:5;pointer-events:none;background:#9fe5df}
+.we-guide.vertical {inset-block:0;width:1px}.we-guide.horizontal {inset-inline:0;height:1px}
+.we-stage .studio-widget-layer,#lobbyWidgets.studio-widget-layer,.studio-widget-layer {
+  position:absolute;inset:0;padding:0;margin:0;border:0;border-radius:0;max-width:none;
+  width:100%;height:100%;background:transparent;transform:none;z-index:4;pointer-events:none;
+}
+.studio-widget-layer .studio-widget {
+  position:absolute;display:flex;align-items:center;justify-content:flex-start;
+  font-family:"Segoe UI",sans-serif;font-weight:500;line-height:1.17;letter-spacing:0;text-transform:none;
+  border:1px solid #68717b;border-radius:0;margin:0;padding-block:0;background:#161c22ee;
+  box-shadow:none;text-align:left;white-space:pre-line;overflow:hidden;overflow-wrap:anywhere;
+}
+.studio-widget-layer :is([data-widget-key=shop],[data-widget-key=patch]) {border-color:#bc946b;background:#303632f5}
+.we-stage .studio-widget {pointer-events:auto;touch-action:none;cursor:grab;user-select:none}
+.we-stage .studio-widget:active {cursor:grabbing}
+.we-stage .studio-widget[aria-pressed=true] {outline:2px solid #e5b58b;outline-offset:1px}
+.we-desk {margin-top:14px;display:grid;grid-template-columns:minmax(250px,1.15fr) minmax(285px,1fr);align-items:start;gap:14px}
+.we-library,.we-inspector {border:1px solid #3a4348;border-radius:8px;background:#202529;padding:16px}
+#gameWidgets :is(.we-library,.we-inspector) h2 {margin:0;color:#e8ebe8;font:600 18px "Segoe UI",sans-serif;text-transform:none;letter-spacing:0}
+.we-library {display:grid;grid-template-columns:1fr auto;gap:12px 6px}
+#weCatalog {grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:5px}
+.we-catalog-card {display:grid;align-content:center;gap:2px;text-align:left;position:relative;padding:8px 15px 8px 10px;min-height:41px;border:1px solid #41494f;background:#252b2f}
+.we-catalog-card b {font-size:12px;font-weight:600}
+.we-catalog-card small {font-size:10px;color:#b0b7bc}
+.we-catalog-card[data-enabled=true]::after {content:'';display:block;position:absolute;right:6px;top:9px;width:5px;height:5px;border-radius:50%;background:#a0d7c0}
+.we-catalog-card[aria-pressed=true] {border-color:#b39372;background:#35312d}
+.we-ins-head {margin-bottom:10px}.we-ins-head label {display:flex;align-items:center;gap:6px}
+#weNote {font-size:12px;margin:0 0 12px;line-height:1.45;min-height:2.9em}
+.we-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+.we-inspector :is(input[type=number],input[type=text],select) {display:block;width:100%;min-width:0;margin-top:4px;padding:6px 7px;color:#ece8e0;border:1px solid #414a50;border-radius:5px;background:#191e22}
+.we-toggle input,.we-ins-actions input {accent-color:#cfaa80}
+.we-ins-actions {flex-wrap:wrap}
+#weStatus {display:block;font-size:12px;color:#b2c9ba;min-height:1.45em;margin-top:8px}
+#weNoWidgets {grid-column:1/-1;font-size:12px;color:#afb8b9}
+#gameWidgets :is(button,input,select):focus-visible {outline:2px solid #e5bd97;outline-offset:2px}
+@media(max-width:950px){.we-desk {grid-template-columns:1fr 1fr}.we-grid{grid-template-columns:1fr 1fr}.we-library{grid-template-columns:1fr}.we-filter label{display:flex;align-items:center}.we-ins-head{align-items:flex-start}}
+@media(max-width:760px){.we-desk{grid-template-columns:1fr}.we-inspector,.we-library{padding:12px}.we-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1040px){
+  #gameWidgets:not([hidden]) {display:grid;grid-template-columns:minmax(0,2.15fr) minmax(242px,1fr);grid-template-areas:"tools tools" "stage details" "catalog catalog";align-items:start;gap:12px}
+  .we-tools {grid-area:tools;margin:0}
+  .we-stage {grid-area:stage}
+  .we-desk {display:contents}
+  .we-library {grid-area:catalog}
+  .we-inspector {grid-area:details}
+  .we-grid {grid-template-columns:1fr 1fr}
+}

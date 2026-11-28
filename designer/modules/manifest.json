@@ -1,0 +1,10 @@
+{
+  "accept": [
+    "panorama/styles/popups/popup_accept_match.vcss_c",
+    "panorama/layout/popups/popup_accept_match.vxml_c"
+  ],
+  "candy": [
+    "panorama/scripts/ancient_candy_tracker.vjs_c",
+    "panorama/layout/events/dark_carnival/page_dark_carnival_candy_shop.vxml_c"
+  ]
+}

@@ -1,0 +1,12 @@
+.sound-workspace{display:grid;grid-template-columns:minmax(220px,1fr) minmax(280px,1.6fr);gap:18px;align-items:start}
+#soundEventList{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#soundEventList button{text-align:left;min-height:40px;line-height:1.2}
+#soundEventList button[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
+#soundEventList button small{display:block;font-size:10px;color:var(--accent)}
+.sound-details{padding:20px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+.sound-details h2{margin-top:0;font-size:22px;letter-spacing:0;text-transform:none}.sound-details p{overflow-wrap:anywhere}
+.sound-volume{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:18px 0}
+.sound-volume input{min-width:0;width:100%;accent-color:var(--accent)}
+.sound-actions{display:flex;gap:6px;flex-wrap:wrap}
+#soundStatus{display:block;min-height:1.5em;margin-top:12px}
+@media(max-width:840px){.sound-workspace{grid-template-columns:1fr}#soundEventList{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}

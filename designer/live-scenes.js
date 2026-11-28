@@ -1,0 +1,95 @@
+import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
+import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
+import {loadMatchImages} from './match-card.js';
+import {studioLayers} from './lobby-layers.js';
+import {rewriteBlocks,addImageDependencies} from './resource-dependencies.js';
+
+const encoder=new TextEncoder(),decoder=new TextDecoder();
+const selectorForWidget={BOX:'StudioWidget_',TEXT:'StudioWidgetText_',MATCH:'StudioMatchPart_'};
+const moduleDir='panorama/scripts';
+const sceneTitles={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
+
+export async function collectLiveScenes(storage,settings,project){
+  const rules=normaliseSceneRules(settings.sceneRules), scenes=new Map();
+  const library=await storage('readonly',s=>s.get('sceneLibraryIndex'))||[];
+  const needed=new Set(['normal',...rules.filter(r=>r.enabled).map(r=>r.target)]);
+  for(const target of needed){
+    const row=library.find(r=>r.key===target);
+    const state=project[target]||(row&&await storage('readonly',s=>s.get(target)));
+    if(state)scenes.set(target,{state:structuredClone(state),slot:row?.scene||target,title:row?.name||sceneTitles[target]});
+  }
+  const keys=[...scenes.keys()];
+  return {scenes:[...scenes.values()],rules:rules.flatMap((r,i)=>r.enabled&&scenes.has(r.target)?
+    [{index:i+1,hero:ruleHeroKey(r.hero),outcome:r.outcome,time:r.time,target:keys.indexOf(r.target)}]:[])};
+}
+
+function cardRules(cards,scope,quiet){
+  return cards.map((c,i)=>{
+    const w=Math.round(c.w*19.2),h=Math.round(w*234/330);
+    return scope+' .DotaStudioCard'+i+'{horizontal-align:left;vertical-align:top;x:'+Math.round(c.x*19.2)+'px;y:'+Math.round(c.y*10.8)+'px;width:'+w+'px;height:'+h+'px;visibility:'+(c.visible&&!quiet?'visible':'collapse')+';}';
+  }).join('');
+}
+
+function socialRules(state,scope){
+  const saved=studioLayers(state.studioLayers), selector='.OnHomePage'+scope+' ';
+  let css='';
+  if(saved.profile)css+=selector+'#FriendMenuContainer{margin-left:'+saved.profile.x+'px;transform:translateY('+(saved.profile.y-100)+'px);}';
+  if(saved.party)css+=selector+'#SocialControls{margin-left:'+saved.party.x+'px;margin-bottom:'+(1010-saved.party.y)+'px;}';
+  return css;
+}
+
+function appendCss(resource,css){
+  const bytes=encoder.encode(css);
+  return rewriteBlocks(resource,(tag,data)=>{
+    if(tag!=='DATA')return data;
+    const result=new Uint8Array(data.length+bytes.length);
+    result.set(data);result.set(bytes,data.length);return result;
+  });
+}
+
+export async function liveLobbyFiles(live,features,read){
+  const files=[],scenes=[],homeCss=[],socialCss=[];
+  let mediaSize=0;
+  const byDigest=new Map(), references=new Set();
+  for(const [i,{state,slot,title}] of live.scenes.entries()){
+    const settings=withSceneWidgets(features,slot,state.widgetSnapshot);
+    if(settings.widgets?.lastRanked)await loadMatchImages();
+    const entries=widgetEntries(settings,slot),scope='.DotaStudioScene'+i;
+    const css=cardRules(state.cards,scope,settings.quietLobby);
+    homeCss.push(css);
+    patchWidgetLayout(null,entries,(_,marker,capacity,style)=>{
+      const [,type,key]=/^DS_(BOX|TEXT|MATCH)_(\w+)_$/.exec(marker);
+      homeCss.push(scope+' #'+selectorForWidget[type]+key+'{'+style+'}');
+    });
+    for(const entry of entries)for(const part of entry.matchParts||[])if(part.resource)references.add(part.resource);
+    socialCss.push(socialRules(state,scope));
+    const blob=await live.movie(state,i), raw=new Uint8Array(await blob.arrayBuffer());
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw))).join('.');
+    let movie=byDigest.get(hash);
+    if(!movie){
+      movie=i===0?'lobby':'scene_'+i;
+      mediaSize+=raw.byteLength;
+      if(mediaSize>512*1024*1024)throw Error('Фоны сцен превышают 512 МиБ. Сократите ролики в редакторе.');
+      files.push(['webm','panorama/videos/dota_studio',movie,raw]);byDigest.set(hash,movie);
+    }
+    scenes.push({movie,title,widgets:widgetScriptConfig(entries)});
+  }
+  if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':'')+'}');
+  const home=await read('assets/layout-live.bin');
+  files.push(['vxml_c','panorama/layout','dashboard_page_home',home]);
+  let css=appendCss(await read('modules/live-home.vcss_c'),homeCss.join(''));
+  if(references.size)css=addImageDependencies(css,[...references]);
+  files.push(['vcss_c','panorama/styles','dashboard_page_home',css]);
+  const config=JSON.stringify({rules:live.rules,scenes}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  if(config.length>4*1024*1024)throw Error('Описание сцен превышает 4 МиБ. Сократите количество правил или виджетов.');
+  const script=rewriteBlocks(await read('modules/live-scenes.vjs_c'),(tag,data)=>{
+    if(tag!=='DATA')return data;
+    const source=decoder.decode(data),marker='/*LIVE_CONFIG*/null';
+    if(source.split(marker).length!==2)throw Error('Повреждён сценарий смены фона.');
+    return encoder.encode(source.replace(marker,()=>config));
+  });
+  files.push(['vjs_c',moduleDir,'dota_studio_live',script]);
+  return {files,socialCss:socialCss.join('')};
+}
+
+export {appendCss};

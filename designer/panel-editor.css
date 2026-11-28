@@ -1,0 +1,25 @@
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .skin-surface {
+  display:block;position:absolute;padding:0;border:0;border-radius:0;min-width:0;min-height:0;margin:0;background:transparent;overflow:hidden;pointer-events:auto;line-height:0;
+}
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .native-bar.skin-surface {inset:0 0 auto;width:100%;height:7.22%}
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .play.skin-surface {left:auto;right:3.02%;top:auto;bottom:1.94%;width:17.19%;height:4.54%}
+.skin-surface .skin-stock,.skin-surface .skin-face,.skin-surface .skin-tone,.skin-surface .skin-art {
+  display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;pointer-events:none;object-fit:fill;background-size:100% 100%;
+}
+.skin-surface .skin-face,.skin-surface.skin-custom .skin-stock {visibility:hidden}
+.skin-surface.skin-motion .skin-art {background-size:cover;background-position:center}
+.skin-surface.skin-custom .skin-face,.guild-surface .skin-face {visibility:visible}
+.skin-surface.guild-surface .skin-face {inset:6%;width:88%;height:88%;object-fit:contain}
+.skin-surface.guild-surface {border-radius:10%;background:linear-gradient(155deg,#20282d,#10171b)}
+#board:not([data-input=pointer]) .skin-surface:focus-visible {outline:2px solid #d7dccd;outline-offset:-2px}
+#board .skin-surface:disabled {opacity:1}
+#board .skin-surface[aria-pressed=true] {box-shadow:inset 0 0 0 1px #c6d0c3}
+#props .panel-inspect-sample {position:relative;inset:auto;margin:14px 0;width:100%;height:auto;padding:0;background:#171d20;pointer-events:none}
+#props .panel-inspect-sample.native-bar {aspect-ratio:1920/78;min-height:16px}
+#props .panel-inspect-sample.play {aspect-ratio:330/49;min-height:30px}
+#props .panel-inspect-sample.guild-surface {width:56px;height:60px}
+#props .skin-colour {display:flex;align-items:center;justify-content:space-between}
+.skin-colour input {width:42px;height:27px;padding:0;border:1px solid #66706a;background:transparent;cursor:pointer}
+#props .panel-palette {display:flex;gap:5px}
+#props .panel-palette button {width:30px;height:24px;margin:0;padding:0;border:1px solid #717771}
+.panel-format {display:block;margin-top:5px}

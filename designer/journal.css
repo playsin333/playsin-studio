@@ -1,0 +1,49 @@
+#matchJournal { display:grid; gap:14px; min-width:0 }
+#matchJournal[hidden],#journalClearDay[hidden] { display:none }
+#matchJournal .journal-toolbar,#matchJournal .journal-title { margin:0 }
+.journal-filters { display:flex; gap:10px; flex-wrap:wrap; align-items:end }
+.journal-filters label,#replayDialog label { display:grid; gap:5px; color:#bbc2c8; font-size:12px }
+.journal-filters :is(input,select),#replayHero { font:inherit; font-size:14px; min-height:35px; padding:6px 10px; border-radius:6px; color:#efece7; background:#181d22; border:1px solid #464c50; max-width:100% }
+.journal-filters input { width:190px }
+.week-panel { border:1px solid #3d434a; border-radius:10px; padding:clamp(12px,2vw,21px); background:#20252a }
+.week-heading,.week-navigation { display:flex; align-items:center; gap:6px }
+.week-heading { justify-content:space-between; gap:12px; margin-bottom:13px }
+#matchJournal h2,#journalDetail h2,#replayDialog h2 { font-size:18px; margin:0; color:#edeae6; text-transform:none; letter-spacing:-.015em }
+#featurePage #weekRange { margin:3px 0 0; font-size:13px; color:#b9bdc0 }
+.week-navigation button { padding:4px 9px; min-width:32px }
+#weekGrid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }
+#weekGrid .journal-day { display:grid; gap:2px; justify-items:start; padding:7px clamp(4px,1vw,12px); margin:0; border:1px solid #41464b; border-radius:6px; background:#252b30; color:#e0e1e0; text-align:left; font-variant-numeric:tabular-nums }
+#weekGrid .journal-day small { text-transform:capitalize; color:#b8bec2; font-size:11px }
+#weekGrid .journal-day strong { font-size:18px; line-height:1.3 }
+#weekGrid .journal-day span { font-size:11px; color:#a2a9af }
+#weekGrid .journal-day[data-played=true] span { color:var(--accent,#e0b99a); font-weight:600 }
+#weekGrid .journal-day[aria-current=date] { box-shadow:inset 0 -2px var(--accent,#d7b89f) }
+#weekGrid .journal-day[aria-pressed=true] { background:#3a3e40; border-color:var(--accent,#d7b89f) }
+#weekGrid .journal-day:hover,#matchJournal .journal-row-link:hover { background:#343a40 }
+#matchJournal .stats-grid { margin:11px 0 0; gap:0 }
+#matchJournal .metric { border:0; padding:0 8px 0 0; border-radius:0; background:transparent }
+#matchJournal .metric strong { font-size:19px }
+#matchJournal .recent-match { background:linear-gradient(125deg,#252b30,#20252a); padding:15px 19px }
+#matchJournal .recent-match h3 { font-size:25px; margin:4px 0 }
+#matchJournal .recent-match button { margin-top:9px }
+#matchJournal .journal-row-link { display:grid; justify-content:start; text-align:left; border:1px solid transparent; background:transparent; color:inherit; border-radius:4px; padding:4px 6px; width:fit-content }
+#matchJournal .journal-row-link b { color:var(--accent,#dfbda3) }
+#journalScope { color:#b6bec5; font-size:12px }
+#journalDetail,#replayDialog { background:#21262c; color:#edeae6; border:1px solid #4c5359; padding:clamp(16px,3vw,27px); border-radius:12px; width:min(460px,92vw); max-height:85vh; overflow:auto; box-sizing:border-box }
+#journalDetail::backdrop,#replayDialog::backdrop { background:#0b0e12a8 }
+#journalDetail .dialog-heading,#replayDialog .dialog-heading { justify-content:space-between; flex-wrap:nowrap }
+#journalDetail h2 { overflow-wrap:anywhere }
+#detailFields { display:grid; grid-template-columns:minmax(105px,.9fr) minmax(0,1.25fr); margin:16px 0; gap:0; align-items:baseline }
+#detailFields :is(dt,dd) { margin:0; padding:7px 0; border-top:1px solid #3a4045; overflow-wrap:anywhere }
+#detailFields dt { font-size:12px; color:#b9bfc4; padding-right:8px }
+#replayDialog p { color:#bec4c9; line-height:1.5; font-size:13px }
+#journalStatus:empty { display:none }
+@media(max-width:650px) {
+  .week-heading { flex-wrap:wrap }
+  #weekGrid { gap:2px }
+  #weekGrid .journal-day { justify-items:center; padding:6px 1px; min-width:0 }
+  .journal-filters { width:100% }
+  .journal-filters label { flex:1 1 100px; min-width:0 }
+  .journal-filters input { width:100% }
+  #matchJournal .journal-toolbar { gap:12px }
+}

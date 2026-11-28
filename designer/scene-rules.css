@@ -1,0 +1,42 @@
+#sceneRulesDialog {width:min(900px,94vw);max-width:94vw;max-height:88vh;box-sizing:border-box;margin:auto;overflow:auto;padding:22px 24px 14px;color:#eef0ec;background:#1d211f;border:1px solid #474f49;border-radius:9px;box-shadow:0 20px 70px #050706a0}
+#sceneRulesDialog::backdrop {background:#090c0bb3}
+.rules-heading,.rules-tools,.rules-source,.rules-result-actions,.rule-actions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.rules-heading {justify-content:space-between;align-items:flex-start;border-bottom:1px solid #3b413c;padding-bottom:15px;margin-bottom:15px}
+#sceneRulesDialog h2,#sceneRulesDialog h3 {font:600 23px/1.2 "Segoe UI",sans-serif;text-transform:none;letter-spacing:-.025em;color:#edf0ed;margin:0}
+#sceneRulesDialog h3 {font-size:16px;letter-spacing:0}
+#sceneRulesDialog p {color:#b4bdb5;font-size:12px;line-height:1.45}
+.rules-heading p {margin:5px 0 0}
+.rules-heading>button {padding:3px 10px;font-size:18px}
+.rules-workspace {display:grid;grid-template-columns:minmax(260px,1.35fr) minmax(235px,1fr);align-items:start;gap:18px}
+.rules-column,.rules-test {min-width:0}
+.rules-test {background:#242a26;padding:16px;border:1px solid #3a433c;border-radius:6px}
+.rules-tools h3 {margin-right:auto!important}
+.rules-tools button,.rules-source button,.rule-actions button,.rules-result-actions button {font-size:12px;padding:6px 9px}
+#ruleList {list-style:none;margin:12px 0 0;padding:0;counter-reset:conditions}
+.rule-row {counter-increment:conditions;display:grid;grid-template-columns:18px 18px minmax(0,1fr);align-items:center;gap:6px;padding:10px 9px;border:1px solid #414740;border-radius:5px;background:#252a27;margin:6px 0}
+.rule-row::before {content:counter(conditions);font-size:12px;color:#a6afa7;font-variant-numeric:tabular-nums}
+.rule-row.matches {border-color:#9aaa91}
+.rule-label strong,.rule-label small {display:block;overflow-wrap:anywhere}.rule-label strong {font-size:14px}.rule-label small {font-size:12px;color:#bcc6bd;margin-top:3px}
+.rule-actions {grid-column:3;justify-content:flex-start}.rule-actions button {padding:3px 6px;font-size:11px}
+#ruleForm,.rule-switch {padding:13px 0;border-top:1px solid #39413a;margin-top:14px}
+#ruleForm:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#ruleForm h3,#ruleForm .rule-wide,#ruleForm .rules-tools,#ruleFormError {grid-column:1/-1}
+#ruleForm label,#ruleDemoFields label {min-width:0;display:grid;gap:4px;font-size:12px;color:#bdc5bd}
+#ruleForm [hidden] {display:none}
+#ruleTimeHint {margin:0}
+#sceneRulesDialog :is(input[type=text],input[type=time],input:not([type]),select) {width:100%;min-width:0;box-sizing:border-box;border:1px solid #464d48;border-radius:4px;background:#181c19;color:#e9ede9;padding:7px}
+#sceneRulesDialog input[type=time] {color-scheme:dark}
+#sceneRulesDialog input[type=checkbox] {accent-color:#b8c8ad}
+.rule-switch label {display:flex;align-items:center;gap:6px;font-size:13px}
+.rule-switch p {margin:4px 0 0 22px}
+.rules-source {margin:12px 0 10px}.rules-source button[aria-pressed=true] {border-color:#8d9b89;background:#343c35}
+#ruleDemoFields:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:8px}
+.rules-choice {margin:14px 0;padding:12px 0;border-top:1px solid #465047;border-bottom:1px solid #465047}
+.rules-choice small,.rules-choice strong {display:block}.rules-choice strong {font-size:18px;margin-top:3px;overflow-wrap:anywhere}
+.rules-choice small,.rules-choice p {font-size:12px;margin:5px 0 0;color:#b4c0b4}
+#rulesStatus,#ruleFormError {display:block;min-height:1em;margin-top:9px;font-size:12px;color:#c3d2bb}
+@media(max-width:680px){#sceneRulesDialog {padding:14px}.rules-workspace{grid-template-columns:1fr}.rules-test{padding:12px}.rule-actions{grid-column:2/-1}}
+#ruleThumbnail {position:relative;container-type:inline-size;aspect-ratio:16/9;width:100%;margin:10px 0 5px;overflow:hidden;isolation:isolate;background:#181c19;border-radius:3px}
+#ruleThumbnail .rule-background {display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#ruleThumbnail .lobby-object {margin:0;bottom:auto;border-radius:0}
+#ruleDefaults {margin-bottom:12px;font-size:12px}

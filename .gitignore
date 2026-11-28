@@ -1,0 +1,9 @@
+/.build/
+/dist/
+/*.zip
+/release/
+__pycache__/
+/editor/
+/frontend/
+/.gitmodules
+/release-*/

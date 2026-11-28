@@ -1,0 +1,821 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+[assembly: System.Reflection.AssemblyVersion("0.14.1.0")]
+[assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
+
+internal sealed class Studio : Form {
+    const string Repo = "https://github.com/playsin333/playsin-studio";
+    const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
+    const string Home = "https://studio.local/customize.html";
+    static readonly Version Current = new Version("0.14.1");
+    readonly WebView2 view = new WebView2();
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly string data;
+    readonly string testReport;
+    readonly ToolStripMenuItem updates = new ToolStripMenuItem("Проверить обновления");
+    bool exiting;
+    ItemInstallDownload itemDownloads;
+    int statusRequest, fontStatusRequest;
+
+    [STAThread] static int Main(string[] args) {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        string report = args.Length == 2 && args[0] == "--test-window" ? Path.GetFullPath(args[1]) : null;
+        string channel=report==null?@"Local\DotaStudio."+Current:@"Local\DotaStudio.Tests";
+        bool first;
+        using(var signal = new EventWaitHandle(false, EventResetMode.AutoReset, report==null?channel+".Show":null))
+        using(var instance = new Mutex(true, channel, out first)) {
+            if(!first) { if(report!=null)return 2; signal.Set(); return 0; }
+            using(var app = new Studio(report)) {
+                var wake = ThreadPool.RegisterWaitForSingleObject(signal, (s,t) => { if(app.IsHandleCreated) app.BeginInvoke((Action)app.OpenWindow); }, null, -1, false);
+                try {Application.Run(app);} finally {wake.Unregister(null);}
+            }
+        }
+        return Environment.ExitCode;
+    }
+    Studio(string report) {
+        testReport=report;
+        data=report==null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DotaStudio") : Path.Combine(Path.GetDirectoryName(report),"test-profile");
+        Directory.CreateDirectory(data);
+        Text="Playsin Studio"; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        BackColor=Color.FromArgb(22,23,25); StartPosition=FormStartPosition.CenterScreen; Size=new Size(1450,850); MinimumSize=new Size(900,580);
+        if(report!=null){
+            Text="Playsin Studio "+Current+" · проверка";
+            bool review=Environment.GetEnvironmentVariable("DOTA_STUDIO_REVIEW_WINDOW")=="1";
+            ShowInTaskbar=review;
+            StartPosition=FormStartPosition.Manual;
+            Location=review?Screen.PrimaryScreen.WorkingArea.Location:new Point(SystemInformation.VirtualScreen.Right+64,SystemInformation.VirtualScreen.Top);
+            if(review)Shown+=(s,e)=>SendToBack();
+        }
+        var menu=new ContextMenuStrip{ShowImageMargin=false};
+        var renderer=new StudioMenuRenderer();
+
+        menu.Items.Add("Открыть Playsin Studio",null,(s,e)=>OpenWindow());
+        menu.Items.Add("Установить оформление Dota из ZIP…",null,(s,e)=>RunFileAction(false));
+        menu.Items.Add("Убрать оформление Playsin Studio…",null,(s,e)=>RunFileAction(true));
+        menu.Items.Add(updates); updates.Click+=async(s,e)=>await CheckUpdate();
+        menu.Items.Add("О программе",null,(s,e)=>MessageBox.Show("Playsin Studio "+Current+"\nСамостоятельный конструктор лобби Dota 2.\nИсходники и лицензии — в репозитории и папке licenses.","Playsin Studio"));
+        menu.Items.Add("Свернуть в трей",null,(s,e)=>Hide());
+        menu.Items.Add("Выход",null,(s,e)=>ExitStudio());
+        renderer.Apply(menu);
+        tray.Icon=Icon; tray.ContextMenuStrip=menu;tray.Text="Playsin Studio";tray.Visible=report==null;tray.DoubleClick+=(s,e)=>OpenWindow();
+        view.DefaultBackgroundColor=StudioMenuRenderer.Surface;
+        view.Dock=DockStyle.Fill;Controls.Add(view);Shown+=async(s,e)=>await Boot();
+        FormClosing+=(s,e)=>{if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();tray.ShowBalloonTip(1800,"Playsin Studio","Редактор доступен в области уведомлений.",ToolTipIcon.Info);}};
+    }
+    // Keep the automated rendering pass away from the user's foreground window.
+    protected override bool ShowWithoutActivation { get { return testReport!=null; } }
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
+
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);
+        if(SystemInformation.HighContrast)return;
+        int enabled=1;
+        if(DwmSetWindowAttribute(Handle,20,ref enabled,4)!=0)
+            DwmSetWindowAttribute(Handle,19,ref enabled,4);
+        // Windows 11 supports explicit caption colors. Windows 10 uses immersive dark mode.
+        int caption=ColorTranslator.ToWin32(StudioMenuRenderer.Surface);
+        int text=ColorTranslator.ToWin32(StudioMenuRenderer.Ink);
+        DwmSetWindowAttribute(Handle,35,ref caption,4);
+        DwmSetWindowAttribute(Handle,36,ref text,4);
+    }
+    async Task VerifyJournal(){
+        // Exercise form submission and file import through their ordinary DOM entry points.
+        await view.ExecuteScriptAsync(@"(async()=>{
+          const id=k=>document.getElementById(k);
+          const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}))};
+          const check=(value,msg)=>{if(!value)throw Error(msg)};
+          const wait=async(predicate,msg)=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,30))}throw Error(msg)};
+          try{
+            document.querySelector('[data-page=settings]').click();
+            change(id('tone'),'ice');if(!id('lessMotion').checked)id('lessMotion').click();
+            check(document.body.dataset.tone==='ice'&&document.body.classList.contains('low-motion'),'Настройки вида');
+            document.querySelector('[data-page=widgets]').click();id('openMatchJournal').click();
+            change(id('matchFilter'),'all');id('openMatchEntry').click();
+            const form=id('matchForm'),f=form.elements,today=f.when.value.slice(0,10);
+            f.hero.value='Puck';f.when.value=today+'T09:35';f.ranked.value='yes';f.result.value='win';
+            f.score.value='7 / 2 / 15';f.items.value='Blink Dagger, Witch Blade';f.before.value='3400';f.after.value='3424';
+            check(form.checkValidity(),'Поля формы');form.requestSubmit();
+            await wait(()=>!id('matchDialog').open,'Форма сохранения не закрылась');
+            const rankedTime=Math.floor(new Date(today+'T09:35').getTime()/1000);
+            const ranked={hero:'Puck',time:rankedTime,ranked:true,score:'7 / 2 / 15',result:'win',items:['Blink Dagger','Witch Blade'],mmrBefore:3400,mmrAfter:3424};
+            const normal={hero:'Axe',time:rankedTime+3600,ranked:false,score:'4 / 5 / 10',result:'loss',items:['Vanguard']};
+            const importRows=async rows=>{
+              const transfer=new DataTransfer();
+              transfer.items.add(new File([JSON.stringify(rows)],'history.json',{type:'application/json'}));
+              const picker=id('matches');picker.files=transfer.files;
+              await picker.onchange({target:picker});
+              return id('journalStatus').textContent;
+            };
+            await importRows([normal]);
+            const size=id('matchList').querySelectorAll('.log-row').length;
+            check((await importRows([ranked])).endsWith(': 0'),'Повторная запись учтена');
+            check((await importRows([ranked])).endsWith(': 0')&&id('matchList').querySelectorAll('.log-row').length===size,'Повторный импорт увеличил историю');
+            check(id('recentMatch').querySelector('h3').textContent==='Axe'&&!id('recentMatch').textContent.includes('MMR'),'Обычная игра без MMR');
+            change(id('matchFilter'),'ranked');
+            check(id('recentMatch').querySelector('h3').textContent==='Puck'&&id('recentMatch').textContent.includes('+24 MMR')&&id('recentMatch').textContent.includes('Witch Blade'),'Фильтр и MMR рейтинговой игры');
+            window.journalCheck='OK';
+          }catch(e){window.journalCheck=e.message}
+        })()");
+        string result="null";
+        for(int i=0;i<140&&result=="null";i++){await Task.Delay(50);result=await view.ExecuteScriptAsync("window.journalCheck||null");}
+        if(result!="\"OK\"")throw new IOException("Журнал матчей: "+result);
+        var loaded=new TaskCompletionSource<bool>();
+        EventHandler<CoreWebView2NavigationCompletedEventArgs> handler=(s,e)=>loaded.TrySetResult(e.IsSuccess);
+        view.CoreWebView2.NavigationCompleted+=handler;
+        try{
+            view.CoreWebView2.Reload();
+            if(await Task.WhenAny(loaded.Task,Task.Delay(10000))!=loaded.Task||!loaded.Task.Result)throw new IOException("Страница не перезагрузилась");
+        }finally{view.CoreWebView2.NavigationCompleted-=handler;}
+        for(int i=0;i<100;i++){if(await view.ExecuteScriptAsync("document.body.dataset.ready==='true'")=="true")break;await Task.Delay(50);}
+        var retained=await view.ExecuteScriptAsync(@"(()=>{
+          const id=k=>document.getElementById(k);
+          document.querySelector('[data-page=widgets]').click();id('openMatchJournal').click();
+          return id('matchFilter').value==='ranked'&&id('recentMatch').textContent.includes('Puck')&&
+            id('recentMatch').textContent.includes('+24 MMR')&&id('tone').value==='ice'&&
+            document.body.dataset.tone==='ice'&&id('lessMotion').checked&&document.body.classList.contains('low-motion')
+        })()");
+        if(retained!="true")throw new IOException("После перезагрузки потеряны настройки или журнал");
+        await Task.Delay(150);
+        using(var shot=File.Create(testReport+".journal.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+    }
+    async Task Boot() {
+        try {
+            var folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www");
+            if(!File.Exists(Path.Combine(folder,"customize.html"))) throw new IOException("Распакуйте весь архив программы в одну папку.");
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView2"));
+            await view.EnsureCoreWebView2Async(env);
+            view.CoreWebView2.SetVirtualHostNameToFolderMapping("studio.local",folder,CoreWebView2HostResourceAccessKind.DenyCors);
+            view.CoreWebView2.Settings.AreDevToolsEnabled=testReport!=null;
+            itemDownloads=new ItemInstallDownload(view.CoreWebView2,data,action=>BeginInvoke(action),zip=>MenuPack.ApplyItems(this,data,zip),zip=>MenuPack.ApplyProject(this,data,zip));
+            view.CoreWebView2.NavigationStarting+=(s,e)=>{
+                var u=new Uri(e.Uri);
+                if(u.Scheme=="https" && u.Host=="studio.local"){
+                    if(u.AbsolutePath=="/customize"||u.AbsolutePath=="/background"||u.AbsolutePath=="/"){e.Cancel=true;view.CoreWebView2.Navigate(Home+u.Query);}
+                    else if(!File.Exists(Path.Combine(folder,u.AbsolutePath.TrimStart('/'))) && !u.AbsolutePath.EndsWith("customize.html")){e.Cancel=true;MessageBox.Show("Страница отсутствует в локальной сборке.","Playsin Studio");}
+                }else e.Cancel=true;
+            };
+            view.CoreWebView2.NewWindowRequested+=(s,e)=>{e.Handled=true;Uri u;if(Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.Host!="studio.local"&&MessageBox.Show("Открыть сайт "+u.Host+" в браузере?","Playsin Studio",MessageBoxButtons.YesNo)==DialogResult.Yes)OpenUrl(u.AbsoluteUri);};
+            view.CoreWebView2.WebMessageReceived+=async(s,e)=>{
+                if(e.Source!=Home)return;
+                var command=e.TryGetWebMessageAsString();
+                if(command.StartsWith("fontInstall:",StringComparison.Ordinal)){await RunFontAction(command.Substring("fontInstall:".Length));return;}
+                switch(command){
+                    case "fontRestore":await RunFontAction(null);break;
+                    case "fontStatus":await SendFontStatus();break;
+                    case "inspectPack":await PackInspection.Show(this,data,view.CoreWebView2);break;
+                    case "tray":Hide();break;
+                    case "exit":ExitStudio();break;
+                    case "statusInstall":await SendInstallStatus();break;
+                    case "install":RunFileAction(false);break;
+                    case "restore":RunFileAction(true);break;
+                    case "restoreBackup":await RunProjectRestore(true);break;
+                    case "updates":await CheckUpdate();break;
+                }
+            };
+            if(testReport!=null)await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(@"window.addEventListener('error',e=>{window.testStartupError=e.error?.stack||e.message});
+                window.addEventListener('unhandledrejection',e=>{window.testStartupError=e.reason?.stack||String(e.reason)})");
+            view.CoreWebView2.Navigate(Home);
+            if(testReport!=null){
+                for(int i=0;i<100;i++){await Task.Delay(150);if(await view.ExecuteScriptAsync("document.body.dataset.ready==='true'")=="true")break;}
+                if(await view.ExecuteScriptAsync("document.body.dataset.page==='home'")!="true")throw new IOException("Начальный экран не открылся: "+await view.ExecuteScriptAsync("window.testStartupError||'нет сообщения'"));
+                using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                foreach(var zoom in new[]{1.25,1.5}){
+                    Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;
+                    await Task.Delay(220);
+                    foreach(string section in new[]{"home","features","settings","items","heroes","widgets","hud","lobby"}){
+                        await view.ExecuteScriptAsync("document.querySelector('.sections [data-page="+section+"]').click()");
+                        await Task.Delay(65);
+                        if(await view.ExecuteScriptAsync("document.documentElement.scrollWidth <= document.documentElement.clientWidth+1")!="true")
+                            throw new IOException("Горизонтальная прокрутка: "+section+", "+zoom);
+                    }
+                    await view.ExecuteScriptAsync("document.querySelector('.sections [data-page=home]').click()");
+                    string suffix=zoom==1.25?"compact":"compact150";
+                    using(var shot=File.Create(testReport+"."+suffix+".png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                }
+                Size=new Size(1420,850);view.ZoomFactor=1;
+                foreach(var page in new[]{"settings","fonts","widgets","portrait","items","heroes","hud","features"}){
+                    var shown=await view.ExecuteScriptAsync("(()=>{const b=document.querySelector('[data-page="+page+"]');if(!b)return false;b.click();return document.body.dataset.page==='"
+                                                            +page+"';})()");
+                    if(shown!="true")throw new IOException("Не открылась страница "+page);
+
+                    await Task.Delay(200);
+                    using(var shot=File.Create(testReport+"."+page+".png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                    if(page=="heroes"&&Environment.GetEnvironmentVariable("DOTA_STUDIO_REVIEW_WINDOW")=="1")
+                        await Task.Delay(18000); // Leave the non-activating window available for a native capture.
+                    if(page=="widgets"){
+                        await view.ExecuteScriptAsync("document.getElementById('openMatchJournal').click()");
+                        await Task.Delay(150);
+                        using(var shot=File.Create(testReport+".journal-start.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                    }
+
+                }
+                await view.ExecuteScriptAsync(@"window.chrome.webview.addEventListener('message',e=>{
+                    if(e.data.type==='installStatus')window.testInstallState=e.data.state;
+                    if(e.data.type==='fontStatus')window.testFontState=e.data.state;
+                });window.chrome.webview.postMessage('statusInstall');window.chrome.webview.postMessage('fontStatus')");
+                for(int i=0;i<100;i++){
+                    await Task.Delay(80);
+                    if(await view.ExecuteScriptAsync("!!(window.testInstallState&&window.testFontState)")=="true")break;
+                }
+                if(await view.ExecuteScriptAsync("['available','occupied','installed','unknown','running'].includes(window.testInstallState)")!="true")
+                    throw new IOException("Нет состояния установки");
+                if(await view.ExecuteScriptAsync("['available','external','installed','changed','unknown','running'].includes(window.testFontState)")!="true")
+                    throw new IOException("Нет состояния каталога шрифтов");
+                await view.ExecuteScriptAsync(@"(async()=>{try{
+                  const q=s=>document.querySelector(s);
+                  if(document.body.dataset.page!=='features')throw Error('First screen');
+                  q('[data-page=lobby]').click();
+                  if(q('#editMode').getAttribute('aria-pressed')!=='true'||q('.card').disabled)throw Error('Lobby should open in the editor');
+                  q('.card').click();
+                  if(q('#editMode').getAttribute('aria-pressed')!=='true'||q('.inspect').hidden||!q('#props').textContent.includes('7.42'))throw Error('Card was not interactive');
+                  q('#viewMode').click();
+                  if(!q('#board .native-bar .skin-stock')?.naturalWidth || q('#board .mini').textContent!=='Мини-профиль')throw Error('Stock lobby');
+                  const bar=q('#board .native-bar');
+                  if(Math.abs(bar.clientHeight/bar.clientWidth-76/1919)>.002)throw Error('Navigation proportions');
+                  q('[data-page=features]').click();q('#acceptEnabled').checked=false;q('#acceptEnabled').click();
+                  q('#candyEnabled').checked=false;q('#candyEnabled').click();
+                  q('[data-feature=candy] .feature-pick').click();q('#priorRolls').value=123;q('#priorRolls').dispatchEvent(new Event('input'));
+                  if(!q('#preview').textContent.includes('123'))throw Error('Candy counter');
+                  q('#englishEnabled').checked=false;q('#englishEnabled').click();q('[data-page=widgets]').click();q('#openGameWidgets').click();q('[data-catalog-key=clock]').click();q('#widget-clock').checked=false;q('#widget-clock').click();
+                  q('[data-page=fonts]').click();q('[data-font=monocraft]').click();
+                  if(!q('#fontDownload').href.endsWith('/monocraft/dota-font.zip'))throw Error('Font download');
+                  q('[data-page=lobby]').click();
+                  q('#editMode').click();q('[data-layer=carnival]').click();
+                  [...q('#props').querySelectorAll('button')].find(b=>b.textContent==='По центру').click();
+                  const x=+q('#x').value,y=+q('#y').value;
+                  if(Math.abs(x-795)>1||Math.abs(y-423)>1)throw Error('Unexpected center '+x+','+y);
+                  const nativeUrl=URL.createObjectURL.bind(URL);
+                  URL.createObjectURL=blob=>{
+                    if(blob.type==='application/zip'){
+                      const reader=new FileReader();reader.onload=()=>window.testArchive=reader.result.split(',')[1];reader.readAsDataURL(blob);
+                    }
+                    return nativeUrl(blob);
+                  };
+                  HTMLAnchorElement.prototype.click=function(){};
+                  await q('#export').onclick();
+                  if(q('#status').textContent!=='Архив подготовлен')throw Error(q('#status').textContent);
+                  q('#undo').click();q('#viewMode').click();
+                  if(!q('#board .card').disabled||!q('.inspect').hidden)throw Error('Mode switch');
+                }catch(e){window.testFailure=e.message}})()");
+                string archive="null";
+                for(int i=0;i<100;i++){await Task.Delay(100);archive=await view.ExecuteScriptAsync("window.testArchive||null");if(archive!="null")break;}
+                if(archive=="null")throw new IOException("Проверка сцены и экспорта: "+await view.ExecuteScriptAsync("window.testFailure"));
+                File.WriteAllBytes(testReport+".zip",Convert.FromBase64String(archive.Trim('"')));
+                using(var screenshot=File.Create(testReport+".png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,screenshot);
+                MenuPack.Verify(testReport+".zip");
+                FontPack.Verify(testReport);
+                await VerifyJournal();
+                await view.ExecuteScriptAsync("window.chrome.webview.postMessage('tray')");
+                for(int i=0;i<30&&Visible;i++)await Task.Delay(50);
+                if(Visible)throw new IOException("Окно осталось видимым");
+                OpenWindow();
+                if(!Visible)throw new IOException("Окно не восстановилось");
+                var exitTimer=new System.Windows.Forms.Timer{Interval=2500};
+                exitTimer.Tick+=(s,e)=>{
+                    exitTimer.Stop();
+                    Environment.ExitCode=1;File.WriteAllText(testReport,"Команда выхода не получена");ExitStudio();
+                };
+                FormClosed+=(s,e)=>{
+                    exitTimer.Dispose();
+                    if(Environment.ExitCode==0)File.WriteAllText(testReport,"font install, switch, backup, restore, conflict, manual match, MMR, filter, idempotent import, persisted settings and journal after reload, navigation, settings, fonts, widgets, install status, install, reinstall, rollback, occupied slot, scene, properties, undo, export, tray, restore window, exit: OK");
+                };
+                exitTimer.Start();
+                await view.ExecuteScriptAsync("window.chrome.webview.postMessage('exit')");
+
+            }
+        }catch(Exception ex){if(testReport!=null)File.WriteAllText(testReport,ex.ToString());else MessageBox.Show(this,ex.Message,"Не удалось открыть Playsin Studio");Environment.ExitCode=1;exiting=true;Close();}
+    }
+    void ExitStudio(){exiting=true;Close();}
+    void OpenWindow(){Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(testReport==null)Activate();}
+    static void OpenUrl(string url){Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
+    sealed class Release{public string tag_name{get;set;} public bool draft{get;set;}}
+    async Task CheckUpdate(){
+        if(!updates.Enabled)return; updates.Enabled=false;
+        try{
+            using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(12)}){
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("DotaStudio/"+Current);
+                using(var resp=await client.GetAsync(UpdateApi)){
+                    if(resp.StatusCode==HttpStatusCode.NotFound){MessageBox.Show("Публичный релиз недоступен. Локальная версия "+Current+".","Обновления Playsin Studio");return;}
+                    resp.EnsureSuccessStatusCode();
+                    var releases=new JavaScriptSerializer().Deserialize<Release[]>(await resp.Content.ReadAsStringAsync());
+                    Version available=null;
+                    string tag=null;
+                    foreach(var release in releases){
+                        Version version;
+                        if(release.draft||!Version.TryParse((release.tag_name??"").TrimStart('v','V').Split('-')[0],out version))continue;
+                        if(available==null||version>available){available=version;tag=release.tag_name;}
+                    }
+                    if(available==null){MessageBox.Show("Пока нет доступных выпусков. Локальная версия "+Current+".","Playsin Studio");return;}
+                    if(available>Current){if(MessageBox.Show("Доступна версия "+available+". Открыть официальный релиз?","Playsin Studio",MessageBoxButtons.YesNo)==DialogResult.Yes) OpenUrl(Repo+"/releases/tag/"+Uri.EscapeDataString(tag));}
+                    else MessageBox.Show("Установлена актуальная версия "+Current+".","Playsin Studio");
+                }
+            }
+        }catch(Exception e){MessageBox.Show("Проверка не удалась. "+e.Message,"Обновления Playsin Studio");}finally{updates.Enabled=true;}
+    }
+    async Task SendFontStatus(){
+        int request=++fontStatusRequest;
+        var state=await Task.Run(()=>FontPack.Status(data));
+        if(request==fontStatusRequest&&!IsDisposed&&!Disposing&&view.CoreWebView2!=null)
+            view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(state));
+    }
+    async Task RunFontAction(string key){
+        try{FontPack.Apply(this,data,key);}catch(Exception e){MessageBox.Show(this,e.Message,"Шрифты Playsin Studio");}
+        await SendFontStatus();
+    }
+    async Task SendInstallStatus(){
+        int request=++statusRequest;
+        var state=await Task.Run(()=>MenuPack.Describe(data));
+        if(request==statusRequest&&!IsDisposed&&!Disposing&&view.CoreWebView2!=null)
+            view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(state));
+    }
+    async void RunFileAction(bool remove){
+        if(remove){await RunProjectRestore(false);return;}
+        try{MenuPack.Apply(this,data,false);}
+        catch(Exception e){MessageBox.Show(this,e.Message,"Оформление меню");}
+        await SendInstallStatus();
+    }
+    bool restoringProject;
+    async Task RunProjectRestore(bool backup){
+        if(restoringProject)return;
+        restoringProject=true;
+        string message;
+        try{message=backup?MenuPack.RestoreBackup(this,data):ProjectRemoval.Show(this,data);}
+        catch(Exception e){message=e.Message;}
+        finally{restoringProject=false;}
+        if(view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="projectRollback",message=message}));
+        if(!Visible)tray.ShowBalloonTip(4000,"Playsin Studio",message,ToolTipIcon.Info);
+        await SendInstallStatus();await SendFontStatus();
+    }
+    protected override void Dispose(bool disposing){if(disposing){if(itemDownloads!=null)itemDownloads.Dispose();tray.Visible=false;tray.Dispose();}base.Dispose(disposing);}
+}
+
+internal sealed class StudioMenuRenderer : ToolStripRenderer {
+    internal static readonly Color Surface=Color.FromArgb(23,25,29);
+    internal static readonly Color Ink=Color.FromArgb(239,240,242);
+    static readonly Color Hover=Color.FromArgb(48,52,59);
+    static readonly Color Pressed=Color.FromArgb(63,67,74);
+    static readonly Color Edge=Color.FromArgb(69,73,81);
+    static readonly Color Muted=Color.FromArgb(149,153,161);
+
+    internal void Apply(ToolStrip strip){
+        if(SystemInformation.HighContrast){
+            strip.RenderMode=ToolStripRenderMode.System;
+            strip.BackColor=SystemColors.Menu;
+            strip.ForeColor=SystemColors.MenuText;
+            return;
+        }
+        strip.Renderer=this;
+        strip.BackColor=Surface;
+        strip.ForeColor=Ink;
+        if(strip is ToolStripDropDown){
+            strip.Padding=new Padding(4);
+            foreach(ToolStripItem item in strip.Items)
+                item.Padding=new Padding(8,5,12,5);
+        }
+    }
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e){
+        e.Graphics.Clear(Surface);
+    }
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e){
+        if(!(e.ToolStrip is ToolStripDropDown))return;
+        using(var pen=new Pen(Edge))
+            e.Graphics.DrawRectangle(pen,0,0,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
+    }
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
+        if(!e.Item.Enabled||(!e.Item.Selected&&!e.Item.Pressed))return;
+        using(var brush=new SolidBrush(e.Item.Pressed?Pressed:Hover))
+            e.Graphics.FillRectangle(brush,new Rectangle(Point.Empty,e.Item.Size));
+    }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){
+        e.TextColor=e.Item.Enabled?Ink:Muted;
+        base.OnRenderItemText(e);
+    }
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e){
+        e.ArrowColor=e.Item.Enabled?Ink:Muted;
+        base.OnRenderArrow(e);
+    }
+}
+
+internal static class MenuPack {
+    static string Hash(string path){using(var sha=SHA256.Create())using(var f=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","");}
+    static string SteamGame() {
+        var root=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam","SteamPath",null) as string;
+        if(root!=null){
+            var libs=new System.Collections.Generic.List<string>{root};
+            var cfg=Path.Combine(root,"steamapps","libraryfolders.vdf");
+            if(File.Exists(cfg))foreach(Match match in Regex.Matches(File.ReadAllText(cfg),"\"path\"\\s+\"([^\"]+)\""))libs.Add(match.Groups[1].Value.Replace(@"\\",@"\"));
+            foreach(var lib in libs){var dir=Path.Combine(lib,"steamapps","common","dota 2 beta");if(Valid(dir))return dir;}
+        }
+        return null;
+    }
+    internal static string KnownGame(string data){
+        string marker=Path.Combine(data,"menu-owned.txt");
+        if(File.Exists(marker)){
+            string dest=File.ReadLines(marker).FirstOrDefault();
+            if(!String.IsNullOrWhiteSpace(dest)&&Path.IsPathRooted(dest)){
+                var parent=new FileInfo(dest).Directory;
+                if(parent!=null&&parent.Parent!=null&&parent.Parent.Parent!=null){
+                    string game=parent.Parent.Parent.FullName;
+                    if(Valid(game)&&String.Equals(dest,Slot(game),StringComparison.OrdinalIgnoreCase))return game;
+                }
+            }
+        }
+        string saved=Path.Combine(data,"game-folder.txt");
+        if(File.Exists(saved)){
+            string game=File.ReadAllText(saved).Trim();
+            if(Path.IsPathRooted(game)&&Valid(game))return game;
+        }
+        return SteamGame();
+    }
+    internal static string Slot(string game){return Path.Combine(game,"game","dota_russian","pak02_dir.vpk");}
+    internal static string FindGame(IWin32Window owner,string data){
+        string game=KnownGame(data);
+        if(game!=null)return game;
+        using(var pick=new FolderBrowserDialog{Description="Выберите папку dota 2 beta",ShowNewFolderButton=false}){
+            if(pick.ShowDialog(owner)!=DialogResult.OK)return null;
+            if(!Valid(pick.SelectedPath))throw new IOException("В выбранной папке нет базового пакета Dota 2 или каталога game/dota_russian.");
+            MenuBackup.WriteAtomic(Path.Combine(data,"game-folder.txt"),new[]{pick.SelectedPath});
+            return pick.SelectedPath;
+        }
+    }
+    internal static bool Valid(string dir){return File.Exists(Path.Combine(dir,"game","dota","pak01_dir.vpk"))&&Directory.Exists(Path.Combine(dir,"game","dota_russian"));}
+    internal static string SlotState(string dest,string marker){
+        if(!File.Exists(dest))return "available";
+        var owned=File.Exists(marker)?File.ReadAllLines(marker):new string[0];
+        string current=Hash(dest);
+        bool ours=owned.Length>=2 && String.Equals(owned[0],dest,StringComparison.OrdinalIgnoreCase) && (owned[1]==current||(owned.Length>=3&&owned[2]==current));
+        return ours?"installed":"occupied";
+    }
+    internal static object Describe(string data){
+        string dir=null,slot="unknown",packageName=null;
+        try{
+            dir=KnownGame(data);
+            if(dir!=null){
+                var marker=Path.Combine(data,"menu-owned.txt");
+                slot=SlotState(Slot(dir),marker);
+                if(slot=="installed"){
+                    var lines=File.ReadAllLines(marker);
+                    if(lines.Length==4&&lines[3].StartsWith("zip:")&&Hash(Slot(dir))==lines[2])packageName=lines[3].Substring(4);
+                }
+            }
+        }catch(Exception e){
+            if(!(e is IOException||e is UnauthorizedAccessException||e is ArgumentException||e is NotSupportedException||e is System.Security.SecurityException))throw;
+        }
+        string state=Process.GetProcessesByName("dota2").Length>0?"running":slot;
+        bool backup=false;try{backup=MenuBackup.Latest(Path.Combine(data,"menu-owned.txt"))!=null;}catch(IOException){}
+        return new {type="installStatus",state=state,slot=slot,game=dir,packageName=packageName,hasBackup=backup};
+    }
+    static string OwnedOrFree(string dest,string marker){
+        if(!File.Exists(dest))return null;
+        string current=Hash(dest);
+        string[] lines=File.Exists(marker)?File.ReadAllLines(marker):new string[0];
+        if(lines.Length<2||!String.Equals(lines[0],dest,StringComparison.OrdinalIgnoreCase)||
+           !lines.Skip(1).Take(2).Contains(current))
+            throw new IOException("Слот pak02 занят другим или изменённым файлом. Его содержимое сохранено.");
+        return current;
+    }
+    static FileStream LockSlot(string marker){
+        try{return new FileStream(marker+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose);}
+        catch(IOException e){throw new IOException("Слот уже изменяется в другом окне студии.",e);}
+    }
+    static void CheckOwner(string dest,string marker){
+        if(SlotState(dest,marker)=="occupied")throw new IOException("Слот pak02 занят другим оформлением. Его файл сохранён.");
+    }
+    static void Remove(string dest,string marker){RemoveOwned(dest,marker,null);}
+    internal static void RemoveOwned(string dest,string marker,Action checkGame){
+        using(LockSlot(marker)){
+            if(checkGame!=null)checkGame();
+            string hash=OwnedOrFree(dest,marker);
+            if(hash==null)throw new IOException("В слоте pak02 нет установленной сборки студии.");
+            MenuBackup.Retire(dest,marker,hash,checkGame);
+            File.Delete(marker);
+        }
+    }
+    static string Assets{get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www","assets");}}
+    internal static void RequireClosed(){
+        var running=Process.GetProcessesByName("dota2");
+        try{if(running.Length>0)throw new IOException("Закройте Dota 2 перед изменением оформления.");}
+        finally{foreach(var process in running)process.Dispose();}
+    }
+    static void Install(string zip,string dest,string marker,string assets){
+        InstallChecked(zip,dest,marker,assets,Path.GetFileName(zip),false,null,null);
+    }
+    static bool InstallChecked(string zip,string dest,string marker,string assets,string label,bool itemsOnly,Func<bool> confirm,Action checkGame){
+        using(LockSlot(marker)){
+        if(checkGame!=null)checkGame();
+        string initialHash=OwnedOrFree(dest,marker);
+        bool installed=false;
+        PackInspection.WithValidatedEntry(zip,assets,itemsOnly,entry=>{
+            if(checkGame!=null)checkGame();
+            if(confirm!=null&&!confirm())return;
+            if(checkGame!=null)checkGame();
+            string tmp=dest+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                entry.ExtractToFile(tmp);
+                string next=Hash(tmp);
+                if(checkGame!=null)checkGame();
+                if(OwnedOrFree(dest,marker)!=initialHash)throw new IOException("Содержимое слота изменилось во время сборки.");
+                string[] settled={dest,next,next,"zip:"+label};
+                if(next==initialHash){
+                    MenuBackup.WriteAtomic(marker,settled);installed=true;return;
+                }
+                // On a free slot only an exclusive move may publish the file. A new foreign
+                // destination is never replaced. A crash leaves either hash identifiable.
+                MenuBackup.WriteAtomic(marker,new[]{dest,initialHash??next,next,"zip:"+label});
+                string backup=null;
+                if(initialHash!=null)backup=MenuBackup.Retire(dest,marker,initialHash,checkGame);
+                try{
+                    if(checkGame!=null)checkGame();
+                    File.Move(tmp,dest);
+                }catch{
+                    if(checkGame!=null)checkGame();
+                    if(backup!=null)MenuBackup.RecoverIfFree(backup,dest,initialHash);
+                    throw;
+                }
+                MenuBackup.WriteAtomic(marker,settled);
+                installed=true;
+            }finally{if(File.Exists(tmp))File.Delete(tmp);}
+        });
+        return installed;
+        }
+    }
+    static bool ConfirmInstall(IWin32Window owner,string dir,string dest,bool itemsOnly){
+        string effect=File.Exists(dest)?"Новый ZIP целиком заменит предыдущий пакет студии в слоте pak02.":"Сборка займёт свободный слот pak02.";
+        string request=itemsOnly?"Применить выбранные иконки предметов?":"Применить оформление?";
+        return MessageBox.Show(owner,request+"\n"+dir+"\n\n"+effect+" Ресурсы других пакетов с теми же путями могут иметь приоритет.","Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    }
+    internal static bool ApplyItems(IWin32Window owner,string data,string zip){
+        RequireClosed();
+        var dir=FindGame(owner,data);if(dir==null)return false;
+        string dest=Slot(dir);
+        return InstallChecked(zip,dest,Path.Combine(data,"menu-owned.txt"),Assets,"Иконки предметов",true,()=>ConfirmInstall(owner,dir,dest,true),RequireClosed);
+    }
+    internal static bool ApplyProject(IWin32Window owner,string data,string zip){
+        RequireClosed();
+        string game=FindGame(owner,data);if(game==null)return false;
+        string dest=Slot(game);
+        return InstallChecked(zip,dest,Path.Combine(data,"menu-owned.txt"),Assets,"Текущий проект",false,
+            ()=>!File.Exists(dest)||ConfirmInstall(owner,game,dest,false),RequireClosed);
+    }
+    internal static string RestoreBackup(IWin32Window owner,string data){
+        RequireClosed();
+        string marker=Path.Combine(data,"menu-owned.txt"),backup=MenuBackup.Latest(marker);
+        if(backup==null)throw new IOException("Резервная копия пакета пока не создана.");
+        // Pin the archive against external writes and renames across both its ownership
+        // digest check and PackInspection's read-only validation/install callback.
+        using(var held=new FileStream(backup,FileMode.Open,FileAccess.Read,FileShare.Read)){
+        MenuBackup.Verify(backup);
+        string dir=FindGame(owner,data);if(dir==null)return "Восстановление отменено.";
+        string dest=Slot(dir);
+        bool done=InstallChecked(backup,dest,marker,Assets,"Из резервной копии",false,
+            ()=>MessageBox.Show(owner,"Вернуть сохранённую сборку в pak02?"+Environment.NewLine+dir+
+                (File.Exists(dest)?Environment.NewLine+"Текущая сборка будет сохранена в резервной копии.":""),
+                "Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes,RequireClosed);
+        return done?"Сборка восстановлена из резервной копии.":"Восстановление отменено.";
+        }
+    }
+    internal static void Verify(string archive){
+        var folder=Path.Combine(Path.GetDirectoryName(archive),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var dest=Path.Combine(folder,"pak02_dir.vpk");var marker=Path.Combine(folder,"owner");
+        if(SlotState(dest,marker)!="available")throw new IOException("Проверка свободного слота");
+        Install(archive,dest,marker,Assets);
+        if(SlotState(dest,marker)!="installed")throw new IOException("Проверка установленной сборки");
+        Install(archive,dest,marker,Assets);Remove(dest,marker);
+        if(File.Exists(dest)||File.Exists(marker))throw new IOException("Rollback failed");
+        File.WriteAllText(dest,"foreign");
+        if(SlotState(dest,marker)!="occupied")throw new IOException("Проверка занятого слота");
+        try{Install(archive,dest,marker,Assets);}catch(IOException){if(File.ReadAllText(dest)=="foreign"){File.Delete(dest);MenuBackup.ClearFixture(marker);Directory.Delete(folder);return;}}
+        throw new IOException("Foreign VPK guard failed");
+    }
+    public static void Apply(IWin32Window owner,string data,bool remove){
+        RequireClosed();
+        var dir=FindGame(owner,data);if(dir==null)return;
+        var dest=Slot(dir);
+        var marker=Path.Combine(data,"menu-owned.txt");
+        CheckOwner(dest,marker);
+        if(remove){
+            if(!File.Exists(dest)){MessageBox.Show("В этой папке нет установленного пакета Playsin Studio.");return;}
+            if(MessageBox.Show(owner,"Убрать весь игровой пакет Playsin Studio из слота pak02?","Playsin Studio",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            RemoveOwned(dest,marker,RequireClosed);return;
+        }
+        using(var pick=new OpenFileDialog{Filter="Архив оформления (*.zip)|*.zip",Title="Выберите ZIP, собранный в редакторе"}) {
+            if(pick.ShowDialog(owner)!=DialogResult.OK)return;
+            if(!InstallChecked(pick.FileName,dest,marker,Assets,Path.GetFileName(pick.FileName),false,()=>ConfirmInstall(owner,dir,dest,false),RequireClosed))return;
+            MessageBox.Show(owner,"Оформление установлено. Запустите Dota 2 из Steam.","Playsin Studio");
+        }
+    }
+}
+
+
+
+
+internal static class FontPack {
+    const string Resource="game/dota/panorama/fonts/radiance-regular.otf";
+    const string Missing="-";
+    static readonly string[] Keys={"badscript","caveat","comfortaa","commissioner","exo2","jetbrainsmono","jura","literata","lora","manrope","monocraft","play","pressstart2p","ptsans","rubikglitch","rubikmonoone","russoone","unbounded","vollkorn"};
+
+    // The transition is persisted before the game's single-file atomic swap. Either side
+    // remains identifiable after an interrupted install, family switch, or restoration.
+    sealed class Transition {
+        public string game{get;set;}
+        public string original{get;set;}
+        public string beforeHash{get;set;}
+        public string beforeKey{get;set;}
+        public string afterHash{get;set;}
+        public string afterKey{get;set;}
+    }
+    internal sealed class Info {
+        public string type{get{return "fontStatus";}}
+        public string state{get;set;}
+        public string currentKey{get;set;}
+    }
+    static Info State(string state,string key=null){return new Info{state=state,currentKey=key};}
+    static string Target(string game){return Path.Combine(game,Resource.Replace('/',Path.DirectorySeparatorChar));}
+    static string Marker(string data){return Path.Combine(data,"font-owned.json");}
+    static string Backup(string data,string hash){return Path.Combine(data,"font-original-"+hash+".bak");}
+    static string Hash(string path){
+        if(!File.Exists(path))return Missing;
+        using(var h=SHA256.Create())using(var file=File.OpenRead(path))return BitConverter.ToString(h.ComputeHash(file)).Replace("-","");
+    }
+    static void ReplaceOrMove(string staged,string target){
+        if(File.Exists(target))File.Replace(staged,target,null);else File.Move(staged,target);
+    }
+    static bool ValidHash(string value){return value==Missing||Regex.IsMatch(value??"", "^[0-9A-F]{64}$");}
+    static Transition Load(string data){
+        if(!File.Exists(Marker(data)))return null;
+        var t=new JavaScriptSerializer().Deserialize<Transition>(File.ReadAllText(Marker(data)));
+        if(t==null||!Path.IsPathRooted(t.game??"")||!ValidHash(t.original)||!ValidHash(t.beforeHash)||!ValidHash(t.afterHash)
+           ||(t.beforeKey!=null&&!Keys.Contains(t.beforeKey))||(t.afterKey!=null&&!Keys.Contains(t.afterKey))
+           ||(t.beforeKey==null&&t.beforeHash!=t.original)||(t.afterKey==null&&t.afterHash!=t.original))
+            throw new InvalidDataException("Повреждена запись о предыдущей установке шрифта.");
+        return t;
+    }
+    static void Save(string data,Transition t){
+        var tmp=Marker(data)+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(t));ReplaceOrMove(tmp,Marker(data));}
+        finally{if(File.Exists(tmp))File.Delete(tmp);}
+    }
+    static Info Inspect(string data,string game,Transition t,string hash){
+        if(t==null)return State(hash==Missing?"available":"external");
+        if(!String.Equals(t.game,game,StringComparison.OrdinalIgnoreCase)||
+          (t.original!=Missing&&Hash(Backup(data,t.original))!=t.original))return State("changed");
+        string key;
+        if(hash==t.afterHash)key=t.afterKey;
+        else if(hash==t.beforeHash)key=t.beforeKey;
+        else return State("changed");
+        return key!=null?State("installed",key):State(hash==Missing?"available":"external");
+    }
+    static string Locate(string data,Transition t){
+        return t==null?MenuPack.KnownGame(data):MenuPack.Valid(t.game)?t.game:null;
+    }
+    static bool Running(){
+        var processes=Process.GetProcessesByName("dota2");
+        try{return processes.Length>0;}finally{foreach(var p in processes)p.Dispose();}
+    }
+    internal static Info Status(string data){
+        if(Running())return State("running");
+        try{
+            var t=Load(data);var game=Locate(data,t);
+            if(game==null)return State(t==null?"unknown":"changed");
+            return Inspect(data,game,t,Hash(Target(game)));
+        }catch(InvalidDataException){return State("changed");}
+        catch(IOException){return State("changed");}
+        catch(UnauthorizedAccessException){return State("changed");}
+        catch(ArgumentException){return State("changed");}
+        catch(InvalidOperationException){return State("changed");}
+        catch(System.Security.SecurityException){return State("unknown");}
+    }
+    static void Extract(string catalog,string key,string staged){
+        if(!Keys.Contains(key))throw new InvalidDataException("Неизвестный шрифт каталога.");
+        using(var zip=ZipFile.OpenRead(Path.Combine(catalog,key,"dota-font.zip"))){
+            var entry=zip.Entries.SingleOrDefault(e=>e.FullName==Resource);
+            if(entry==null||entry.Length<12||entry.Length>8*1024*1024)throw new InvalidDataException("Нет поддерживаемого шрифта Radiance.");
+            entry.ExtractToFile(staged);
+        }
+        using(var stream=new BinaryReader(File.OpenRead(staged))){
+            uint signature=stream.ReadUInt32();
+            if(signature!=0x00000100&&signature!=0x4f54544f)throw new InvalidDataException("Неверный формат файла шрифта.");
+        }
+    }
+    static void ProtectOriginal(string data,string dest,string hash){
+        if(hash==Missing)return;
+        string bak=Backup(data,hash);
+        if(!File.Exists(bak)){
+            string tmp=bak+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                File.Copy(dest,tmp);
+                if(Hash(tmp)!=hash)throw new IOException("Прежний шрифт изменился во время копирования.");
+                File.Move(tmp,bak);
+            }finally{if(File.Exists(tmp))File.Delete(tmp);}
+        }
+        if(Hash(bak)!=hash)throw new InvalidDataException("Контрольная сумма резервной копии не совпала.");
+    }
+    static void Change(string data,string game,string catalog,string key,string expected,bool requireClosed){
+        string dest=Target(game),hash=Hash(dest);
+        if(hash!=expected)throw new IOException("Шрифт изменился после открытия диалога. Повторите проверку.");
+        var t=Load(data);
+        var info=Inspect(data,game,t,hash);
+        if(info.state=="changed"||(key==null&&info.state!="installed"))
+            throw new IOException("Файл изменён или отсутствует проверенная копия. Изменения остановлены.");
+        if(key!=null&&key==info.currentKey)return;
+        if(requireClosed&&Running())throw new IOException("Закройте Dota 2 перед заменой шрифта.");
+        if(File.Exists(dest)&&(File.GetAttributes(dest)&FileAttributes.ReparsePoint)!=0)
+            throw new IOException("Файл шрифта является ссылкой. Выберите обычный файл.");
+        string original=info.state=="installed"?t.original:hash;
+        Directory.CreateDirectory(Path.GetDirectoryName(dest));
+        string staged=dest+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            if(key!=null){
+                Extract(catalog,key,staged);
+                if(info.state!="installed")ProtectOriginal(data,dest,original);
+            }else if(original!=Missing){
+                File.Copy(Backup(data,original),staged);
+                if(Hash(staged)!=original)throw new InvalidDataException("Не удалось проверить восстановленный шрифт.");
+            }
+            string next=Hash(staged);
+            if(Hash(dest)!=hash||(requireClosed&&Running()))throw new IOException("Состояние игры изменилось. Повторите операцию.");
+            var transition=new Transition{game=game,original=original,beforeHash=hash,beforeKey=info.currentKey,afterHash=next,afterKey=key};
+            Save(data,transition);
+            if(next==Missing)File.Delete(dest);else ReplaceOrMove(staged,dest);
+            if(Hash(dest)!=next)throw new IOException("Шрифт изменился после замены. Сохранена запись восстановления.");
+            if(key==null){
+                File.Delete(Marker(data));
+                if(original!=Missing)File.Delete(Backup(data,original));
+            }else{
+                transition.beforeHash=next;transition.beforeKey=key;Save(data,transition);
+            }
+        }finally{if(File.Exists(staged))File.Delete(staged);}
+    }
+    internal static void Apply(IWin32Window owner,string data,string key){
+        if(key!=null&&!Keys.Contains(key))throw new InvalidDataException("Неизвестный шрифт каталога.");
+        if(Running())throw new IOException("Закройте Dota 2 перед изменением шрифта.");
+        var t=Load(data);var game=Locate(data,t);
+        if(t!=null&&game==null)throw new IOException("Папка прежней установки недоступна.");
+        if(game==null)game=MenuPack.FindGame(owner,data);
+        if(game==null)return;
+        string expected=Hash(Target(game));var info=Inspect(data,game,t,expected);
+        if(info.state=="changed")throw new IOException("Файл или резервная копия изменились. Операция остановлена.");
+        if(key==null&&info.state!="installed")throw new IOException("Установленный студией шрифт не найден.");
+        string prompt=key==null?"Восстановить прежний шрифт?":info.state=="external"?
+            "Сохранить резервную копию существующего Radiance и установить выбранный шрифт?":"Установить выбранный шрифт в Dota 2?";
+        if(MessageBox.Show(owner,prompt+"\n"+Target(game),"Шрифты Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        Change(data,game,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www","fonts"),key,expected,true);
+    }
+    internal static void RestoreOwned(string data){
+        MenuPack.RequireClosed();
+        var t=Load(data);var game=Locate(data,t);
+        if(t==null||game==null)throw new IOException("Установленный студией шрифт не найден.");
+        string expected=Hash(Target(game));
+        if(Inspect(data,game,t,expected).state!="installed")throw new IOException("Шрифт или его резервная копия изменились.");
+        Change(data,game,null,null,expected,true);
+    }
+    internal static void Verify(string report){
+        var temp=Path.Combine(Path.GetDirectoryName(report),"font-test-"+Guid.NewGuid().ToString("N"));
+        var data=Path.Combine(temp,"profile");var game=Path.Combine(temp,"game-root");
+        var catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www","fonts");
+        Directory.CreateDirectory(data);string dest=Target(game);Directory.CreateDirectory(Path.GetDirectoryName(dest));
+        string sample=Path.Combine(temp,"font-sample.otf");
+        foreach(var family in Keys){Extract(catalog,family,sample);File.Delete(sample);}
+        File.WriteAllText(dest,"pre-existing font");string original=Hash(dest);
+        Change(data,game,catalog,"play",original,false);string first=Hash(dest);
+        Change(data,game,catalog,"jura",first,false);string second=Hash(dest);
+        if(first==second||Inspect(data,game,Load(data),second).currentKey!="jura")throw new IOException("Смена шрифта");
+        Change(data,game,catalog,null,second,false);
+        if(Hash(dest)!=original||File.Exists(Marker(data)))throw new IOException("Восстановление прежнего шрифта");
+        File.Delete(dest);Change(data,game,catalog,"play",Missing,false);Change(data,game,catalog,null,first,false);
+        if(File.Exists(dest))throw new IOException("Откат свежей установки");
+        Change(data,game,catalog,"jura",Missing,false);File.WriteAllText(dest,"changed externally");
+        var foreign=Hash(dest);
+        foreach(var key in new string[]{"play",null}){
+            bool refused=false;
+            try{Change(data,game,catalog,key,foreign,false);}catch(IOException){refused=true;}
+            if(!refused||Hash(dest)!=foreign)throw new IOException("Защита изменённого шрифта");
+        }
+        File.Delete(dest);File.Delete(Marker(data));Directory.Delete(data);
+        for(var dir=new DirectoryInfo(Path.GetDirectoryName(dest));dir!=null;dir=dir.Parent){
+            Directory.Delete(dir.FullName);if(dir.FullName==temp)break;
+        }
+    }
+}

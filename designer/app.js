@@ -1,0 +1,506 @@
+import {isMoving,loopCanvas,loopSummary} from './loop-media.js';
+import {editLoop} from './loop-editor.js';
+import {canvasHistory as history,recordCanvasEdit,bindSceneUndo,undoCanvasEdit as undo} from './canvas-history.js';
+import {bindWidgetSceneObjects} from './widget-scene-objects.js';
+import {bindProjectActions} from './project-actions.js';
+import {widgetKey,canvasWidgetRect,setCanvasWidgetPosition,snapshotWidgetPosition,restoreWidgetPosition,widgetProperties} from './canvas-widgets.js';
+import {bindLoadout} from './loadout.js';
+import {bindPanelEditor} from './panel-editor.js';
+import {panelSpec,skinState} from './panel-skins.js';
+import {defaultLobbyScene as defaults,layerAnchorHeight,studioLayerRect,studioLayers} from './lobby-layers.js';
+import {applySceneWidgets,bindSceneRules,captureSceneWidgets,resolveJournalScene,withSceneWidgets} from './scene-rules.js';
+import {readAbilityMedia} from './heroes.js';
+import {readItemIcons} from './items.js';
+import {bindProjectTransfer} from './transfer.js';
+import {paintWidgets,widgetEntries} from './widgets.js';
+import {bindWorkspace} from './workspace.js';
+import { setupSections } from './sections.js';
+import { makePack, movieFor } from './pack.js';
+import {collectLiveScenes} from './live-scenes.js';
+import { readPortrait,readHeroPortraits } from './portrait.js';
+import { encodePortrait } from './encode-portrait.js';
+const $=id=>document.getElementById(id);
+$('sceneSelect').append($('scene'));
+const inspector=document.querySelector('.inspect');
+const showInspector=show=>{inspector.hidden=!show;$('toggleProperties').setAttribute('aria-expanded',String(show))};
+$('closeprops').onclick=()=>{showInspector(false);$('toggleProperties').focus()};
+$('toggleProperties').onclick=()=>{if(!editing)setMode(true);else showInspector(inspector.hidden)};
+
+const catalog=[['patch','Обновление 7.42'],['carnival','Dark Carnival'],['quartero','Квортеро']];
+const social={profile:['Профиль и друзья','assets/profile-head.webp'],party:['Группа','assets/party-neutral.webp']};
+const project={normal:defaults(),win:defaults(),loss:defaults()};
+let active='normal',selection='background',snap=true,reference=false,drag=null,assetUrl=null,revision=0;
+let editing=false;
+function setMode(edit){
+  if(drag)return;
+  editing=edit;
+  showInspector(edit);
+  document.body.classList.toggle('editing',edit);
+  $('viewMode').setAttribute('aria-pressed',!edit);
+  $('editMode').setAttribute('aria-pressed',edit);
+  $('board').classList.remove('zones');
+  $('zones').setAttribute('aria-pressed',false);
+  render();
+}
+$('viewMode').onclick=()=>setMode(false);
+$('editMode').onclick=()=>setMode(true);
+document.querySelector('.sections [data-page=lobby]').addEventListener('click',()=>setMode(true));
+$('board').addEventListener('pointerdown',()=>{$('board').dataset.input='pointer'},true);
+document.addEventListener('keydown',()=>{$('board').dataset.input='keyboard'},true);
+const themes={
+  stock:['Графит','neutral'],torii:['Тории','torii'],aurora:['Полярная ночь','aurora'],sunset:['Медный закат','sunset']
+};
+const themeFor=state=>Object.hasOwn(themes,state.preset)?themes[state.preset]:themes.stock;
+const wallpaper=state=>'assets/'+themeFor(state)[1]+'.webp';
+const moviePath=state=>'assets/'+themeFor(state)[1]+'.webm';
+const db=await new Promise((resolve,reject)=>{
+  const r=indexedDB.open('DotaStudio.Designer',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('project');
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+});
+function storage(mode,action){
+  return new Promise((ok,fail)=>{const tx=db.transaction('project',mode);const req=action(tx.objectStore('project'));tx.oncomplete=()=>ok(req.result);tx.onabort=()=>fail(tx.error);});
+}
+const saved=await storage('readonly',s=>s.get('scenes'));
+if(saved)for(const key of Object.keys(project)){
+  const previous=saved[key];if(previous?.cards?.length!==3)continue;
+  const oldDefaults=previous.cards.every((c,i)=>c.x===1558/19.2&&c.y===(i===2?600:100)/10.8&&c.w===330/19.2&&c.visible===(i===1));
+  project[key]={...previous,preset:previous.preset||'stock',cards:!previous.preset&&oldDefaults?defaults().cards:previous.cards};
+}
+const model=()=>project[active];
+const lastView=await storage('readonly',s=>s.get('workspaceView'));
+if(lastView&&Object.hasOwn(project,lastView.scene))active=lastView.scene;
+$('scene').value=active;
+let hasWorked=!!(lastView||saved),statusTimer;
+function rememberScene(){
+  hasWorked=true;
+  storage('readwrite',s=>s.put({scene:active},'workspaceView')).catch(()=>status('Не удалось сохранить выбранную сцену'));
+}
+function status(text){
+  clearTimeout(statusTimer);$('status').textContent=text;
+  $('status').classList.toggle('shown',!!text);
+  statusTimer=setTimeout(()=>$('status').classList.remove('shown'),4500);
+}
+function save(withWidgets=false){
+  rememberScene();document.dispatchEvent(new Event('studio-scene-change'));
+  const current=++revision;
+  storage('readwrite',s=>{if(withWidgets)s.put(features,'features');return s.put(project,'scenes')}).then(()=>{if(current===revision){
+    const n=$('sceneSaveFeedback');n.textContent='Сохранено';clearTimeout(save.notice);
+    save.notice=setTimeout(()=>{n.textContent=''},2200);
+  }},()=>status('Ошибка локального сохранения'));
+  $('undo').disabled=!history.length;
+}
+function checkpoint(){recordCanvasEdit([active,structuredClone(model())])}
+bindSceneUndo(([scene,state,widgets,position])=>{active=scene;$('scene').value=scene;project[scene]=state;
+  if(widgets){applySceneWidgets(features,scene,widgets);document.dispatchEvent(new Event('studio-widgets-change'))}
+  if(position){restoreWidgetPosition(features,scene,position);selection='widget:'+position.key;document.dispatchEvent(new Event('studio-widgets-change'))}
+  render();save(!!(widgets||position))});
+document.addEventListener('studio-canvas-history',()=>{$('undo').disabled=!history.length});
+$('undo').onclick=undo;
+document.onkeydown=e=>{if(document.body.dataset.page==='lobby'&&editing&&!document.querySelector('dialog[open]')&&e.ctrlKey&&e.key.toLowerCase()==='z'&&!e.target.matches('input,textarea,select')){e.preventDefault();undo()}};
+function btn(label,click){const b=document.createElement('button');b.textContent=label;b.onclick=click;return b}
+function photo(path){const img=new Image();img.alt='';img.src=path;img.draggable=false;return img}
+function inspectSceneObject(id){
+  if(document.body.dataset.page!=='lobby')document.querySelector('.sections [data-page=lobby]').click();
+  if(!editing)setMode(true);selection=id;showInspector(true);render();
+}
+const panelEditor=bindPanelEditor({board:$('board'),model,status,select(id){
+  if(!reference)inspectSceneObject(id);
+},apply(id,value){
+  checkpoint();const skins=model().panelSkins??={};const safe=skinState(value,id);
+  if(Object.keys(safe).length)skins[id]=safe;else delete skins[id];
+  render();save();
+}});
+function layer(id,label,path){
+  const item=btn(label,()=>{selection=id;showInspector(true);render();if(catalog.some(([key])=>key===id))focusLayer(id)});item.prepend(photo(path));item.setAttribute('aria-pressed',selection===id);return item;
+}
+const cardArt=id=>'assets/ground-'+(id==='quartero'?'quartero-card':id)+'.webp';
+const cardDestinations={patch:'Открывает заметки об обновлении 7.42.',carnival:'Открывает карту события Dark Carnival.',quartero:'Открывает сезон Квортеро.'};
+function layers(){
+  $('layers').replaceChildren(layer('background','Фон',wallpaper(model())),...Object.entries(social).map(([id,[label,path]])=>layer(id,label,path)),...Object.entries(panelSpec).map(([id,s])=>layer(id,s.title,s.stock)),...catalog.map(([id,label],i)=>{
+    const item=layer(id,label,cardArt(id));item.dataset.selectLayer=id;
+    if(model().cards[i].visible!==false)return item;
+    const group=document.createElement('span');group.className='hidden-layer-group';
+    item.title=label+' · скрыта';item.classList.add('layer-hidden');
+    const restore=btn('Вернуть',()=>{selection=id;changeCardVisibility(id,true);focusLayer(id)});
+    restore.dataset.restoreLayer=id;restore.ariaLabel='Вернуть на экран: '+label;group.append(item,restore);return group;
+  }));
+}
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.key!=='Delete'||document.body.dataset.page!=='lobby'||!editing||reference||drag||document.querySelector('dialog[open]'))return;
+  if((e.target!==document.body&&!e.target.closest('#layers,#props'))||e.target.matches('input,textarea,select,[contenteditable=true]'))return;
+  if(catalog.some(([id])=>id===selection)&&rect(selection).visible){
+    e.preventDefault();changeCardVisibility(selection,false);focusLayer(selection);
+  }
+});
+function focusLayer(id){
+  const node=$('board').querySelector('[data-layer="'+id+'"]');
+  if(node&&!node.hidden)node.focus({preventScroll:true});else $('layers').querySelector('[data-restore-layer="'+id+'"]')?.focus({preventScroll:true});
+}
+function changeCardVisibility(id,visible){
+  const i=catalog.findIndex(([key])=>key===id);
+  if(i<0||!editing||reference||model().cards[i].visible===visible)return;
+  checkpoint();model().cards[i].visible=visible;render();save();
+}
+const hideCardButton=btn('Убрать с экрана',()=>{const id=selection;changeCardVisibility(id,false);focusLayer(id)});
+hideCardButton.id='canvasHideCard';hideCardButton.type='button';hideCardButton.hidden=true;$('board').append(hideCardButton);
+function cardAction(){
+  const available=editing&&!reference&&!drag&&catalog.some(([id])=>id===selection)&&rect(selection).visible;
+  hideCardButton.hidden=!available;if(!available)return;
+  const r=rect(selection);hideCardButton.style.left=Math.min(91,Math.max(1,(r.x+r.w/2)/19.2))+'%';
+  hideCardButton.style.top=(r.y/10.8)+'%';hideCardButton.dataset.inside=r.y<68?'true':'false';
+}
+function geometry(node,r){
+  if(node.dataset.layer==='party')panelEditor.moveParty(r);
+  Object.assign(node.style,{left:r.x/19.2+'%',top:r.y/10.8+'%',width:r.w/19.2+'%',height:r.h/10.8+'%'});
+  node.hidden=r.visible===false;
+}
+function rect(id,state=model()){
+  if(widgetKey(id))return canvasWidgetRect(features,active,id);
+  if(social[id])return studioLayerRect(state.studioLayers,id);
+  const row=state.cards[catalog.findIndex(([key])=>key===id)];
+  return {x:row.x*19.2,y:row.y*10.8,w:row.w*19.2,h:row.w*19.2*156/220,visible:row.visible};
+}
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+function setRect(id,r){
+  const key=widgetKey(id);
+  if(key){
+    const x=clamp(Math.round(r.x),0,1920-r.w),y=clamp(Math.round(r.y),0,1080-r.h);
+    setCanvasWidgetPosition(features,active,key,x,y);return {...r,x,y};
+  }
+  const state=model(),w=social[id]?r.w:clamp(Math.round(r.w),115,749);
+  const h=social[id]?r.h:w*156/220;
+  const x=clamp(Math.round(r.x),0,Math.floor(1920-w)),y=clamp(Math.round(r.y),0,Math.floor(1080-layerAnchorHeight(id,h)));
+  if(social[id])state.studioLayers=studioLayers({...state.studioLayers,[id]:{x,y}});
+  else Object.assign(state.cards[catalog.findIndex(([key])=>id===key)],{x:x/19.2,y:y/10.8,w:w/19.2});
+  return {x,y,w,h,visible:r.visible};
+}
+function moveObject(id,r){
+  const key=widgetKey(id),old=rect(id);
+  const x=clamp(Math.round(r.x),0,Math.floor(1920-r.w)),y=clamp(Math.round(r.y),0,Math.floor(1080-layerAnchorHeight(id,r.h)));
+  if(old.x===x&&old.y===y)return;
+  checkpoint();if(key)history[history.length-1][3]=snapshotWidgetPosition(features,active,key);
+  setRect(id,{...r,x,y});render();if(key)document.dispatchEvent(new Event('studio-widgets-change'));save(!!key);
+}
+function decorate(node,id,state){
+  geometry(node,rect(id,state));
+  node.classList.toggle('selected',editing&&!reference&&selection===id);
+  node.disabled=reference||!editing;
+  node.setAttribute('aria-pressed',String(editing&&!reference&&selection===id));
+}
+function initObject(node,id,label){
+  node.ariaLabel=label;if(!widgetKey(id))node.dataset.layer=id;node.title=label;
+  node.onpointerdown=e=>startDrag(e,id,node);
+  node.onclick=e=>{
+    if(reference||!editing||e.detail>0)return;
+    selection=id;showInspector(true);render();
+    if(!e.detail)node.focus({preventScroll:true});
+  };
+  node.onkeydown=e=>{
+    const vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    if(!editing||reference)return;
+    if(e.key==='Delete'&&catalog.some(([key])=>key===id)){
+      e.preventDefault();selection=id;changeCardVisibility(id,false);focusLayer(id);return;
+    }
+    if(!Object.hasOwn(vectors,e.key))return;
+    e.preventDefault();const [dx,dy]=vectors[e.key],r=rect(id),step=e.shiftKey?10:1;
+    selection=id;showInspector(true);moveObject(id,{...r,x:r.x+dx*step,y:r.y+dy*step});
+  };
+}
+function renderCards(state){
+  if(!$('cards').children.length){
+    for(const [id,label] of catalog){
+      const node=document.createElement('button');node.type='button';node.className='card lobby-object';
+      node.append(photo(cardArt(id)));initObject(node,id,label);$('cards').append(node);
+    }
+    for(const [id,[label]] of Object.entries(social))initObject($('board').querySelector('[data-layer="'+id+'"]'),id,label);
+  }
+  for(const node of $('board').querySelectorAll('.lobby-object'))decorate(node,node.dataset.layer,state);
+}
+function startDrag(e,id,node){
+  if(!editing||reference||e.button!==0||drag)return;
+  e.preventDefault();selection=id;layers();props();hideCardButton.hidden=true;
+  for(const n of $('board').querySelectorAll('.lobby-object,#lobbyWidgets .studio-widget')){
+    n.classList.toggle('selected',n===node);n.setAttribute('aria-pressed',String(n===node));
+  }
+  const initial=rect(id),board=$('board').getBoundingClientRect(),scene=active;
+  drag={x:e.clientX,y:e.clientY,next:initial,initial,id,scene,moved:false,pointer:e.pointerId,node};
+  node.setPointerCapture(e.pointerId);node.focus({preventScroll:true});
+  const move=ev=>{
+    if(!drag||ev.pointerId!==drag.pointer)return;
+    const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)<3)return;
+    drag.moved=true;
+    let x=initial.x+dx*1920/board.width,y=initial.y+dy*1080/board.height;
+    const cx=(1920-initial.w)/2,cy=(1080-initial.h)/2;
+    const sx=snap&&!ev.altKey&&Math.abs(x-cx)*board.width/1920<6,sy=snap&&!ev.altKey&&Math.abs(y-cy)*board.height/1080<6;
+    drag.next={...initial,x:Math.round(clamp(sx?cx:x,0,1920-initial.w)),y:Math.round(clamp(sy?cy:y,0,1080-layerAnchorHeight(id,initial.h)))};
+    geometry(node,drag.next);updateFields(drag.next);
+    $('gx').style.display=sx?'block':'';$('gy').style.display=sy?'block':'';
+  };
+  const up=ev=>{if(drag?.pointer===ev.pointerId)endDrag(true)};
+  const cancel=ev=>{if(drag?.pointer===ev.pointerId)endDrag(false)};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',cancel);
+  drag.cleanup=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',cancel)};
+
+}
+function endDrag(commit){
+  if(!drag)return;
+  const last=drag;drag=null;last.cleanup?.();
+  if(last.node.hasPointerCapture(last.pointer))last.node.releasePointerCapture(last.pointer);
+  $('gx').style.display=$('gy').style.display='';
+  if(last.scene===active&&commit){
+    if(!last.moved)showInspector(true);
+    if(last.moved)moveObject(last.id,last.next);
+  }
+  render();
+}
+window.addEventListener('blur',()=>endDrag(false));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){e.preventDefault();endDrag(false)}});
+function updateFields(r){for(const key of ['x','y','w'])if($(key))$(key).value=Math.round(r[key])}
+function props(){
+  const pane=$('props');pane.replaceChildren();const heading=document.createElement('h3');pane.append(heading);
+  const chosen=widgetKey(selection);
+  if(chosen){
+    widgetProperties(pane,heading,chosen,rect(selection),r=>moveObject(selection,r));
+    const reset=btn('По умолчанию',()=>{
+      document.dispatchEvent(new CustomEvent('studio-reset-widget',{detail:chosen}));
+      status('Виджет убран из этой сцены. Доступна отмена.');
+    });
+    reset.title='Убрать виджет из этой сцены, как в чистой Dota';
+    reset.id='canvasResetWidget';pane.append(reset);return;
+  }
+  if(selection==='chat'){
+    heading.textContent='Чат группы';const text=document.createElement('p');text.className='layer-scope';
+    text.textContent='Положение и внешний вид чата задаёт Dota. В этой области можно настроить фон лобби.';pane.append(text,btn('Настроить фон лобби',()=>inspectSceneObject('background')));return;
+  }
+  if(Object.hasOwn(panelSpec,selection)){panelEditor.inspect(selection,pane,heading);return}
+  if(selection==='background'){
+    heading.textContent='Фон лобби';
+    if(model().media){const info=document.createElement('p');info.textContent=model().media.name||'Свой фон';pane.append(info)}
+    const palette=document.createElement('div');palette.className='theme-palette';
+    for(const [preset,[label,asset]] of Object.entries(themes)){
+      const button=btn(label,()=>{checkpoint();model().media=null;delete model().loop;model().preset=preset;render();save()});
+      button.dataset.theme=preset;button.prepend(photo('assets/'+asset+'.webp'));
+      button.setAttribute('aria-pressed',!model().media&&(model().preset||'stock')===preset);palette.append(button);
+    }
+    pane.append(palette,btn('Выбрать файл…',()=>$('file').click()));
+    if(!model().media||isMoving(model().media)){
+      const edit=btn('Монтаж петли…',()=>{
+        const scene=active,state=model(),source=state.media||moviePath(state);
+        editLoop({source,loop:state.loop,title:state.media?.name||themeFor(state)[0],save:loop=>{
+          if(active!==scene||model()!==state||(state.media||moviePath(state))!==source)throw Error('Фон изменился. Откройте монтаж ещё раз.');
+          checkpoint();if(loop)state.loop=loop;else delete state.loop;render();save();
+        }});
+      });
+      edit.id='lobbyLoop';const description=document.createElement('small');description.textContent=loopSummary(model().loop);pane.append(edit,description);
+    }
+    return;
+  }
+  const id=selection,isSocial=!!social[id],index=catalog.findIndex(([key])=>key===id);
+  const r=rect(id);heading.textContent=isSocial?social[id][0]:catalog[index][1];
+  const detail=document.createElement('p');detail.className='layer-scope';
+  detail.textContent=isSocial?(id==='profile'?'Игровой слой · мини-профиль, поиск и список друзей перемещаются вместе.':'Игровой слой · нижняя строка группы перемещается отдельно.'):'Игровой слой · '+cardDestinations[id];
+  pane.append(detail);
+  if(!isSocial){
+    const notice=document.createElement('div');notice.className='quiet-lobby-hint';
+    const text=document.createElement('p');text.textContent='Фишка «Скрыть афиши» скрывает всю ленту.';
+    notice.append(text,btn('Отключить фишку',()=>{if($('quietLobbyEnabled').checked)$('quietLobbyEnabled').click()}));pane.append(notice);
+  }
+  const fields=document.createElement('div');fields.className='insfields';
+  for(const [key,label] of [['x','X, px'],['y','Y, px'],...(!isSocial?[['w','Ширина, px']]:[])]){
+    const l=document.createElement('label'),input=document.createElement('input');l.textContent=label;input.type='number';input.id=key;input.step='1';
+    input.min=key==='w'?115:0;input.max=key==='w'?749:key==='x'?Math.floor(1920-r.w):Math.floor(1080-layerAnchorHeight(id,r.h));
+    input.onchange=()=>{if(!Number.isFinite(input.valueAsNumber)){updateFields(r);return}checkpoint();setRect(id,{...rect(id),[key]:input.valueAsNumber});render();save()};
+    l.append(input);fields.append(l);
+  }
+  pane.append(fields);updateFields(r);
+  if(!isSocial){
+    const l=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=r.visible;
+    check.onchange=()=>changeCardVisibility(id,check.checked);l.append(check,' Показывать в меню');pane.append(l);
+    const toggle=btn(r.visible?'Убрать с экрана':'Вернуть на экран',()=>{changeCardVisibility(id,!r.visible);focusLayer(id)});
+    toggle.id='toggleCardVisibility';pane.append(toggle);
+  }
+  pane.append(btn('По центру',()=>{checkpoint();setRect(id,{...r,x:(1920-r.w)/2,y:(1080-r.h)/2});render();save()}));
+  const stockCard=isSocial?null:defaults().cards[index];
+  const reset=btn('По умолчанию',()=>{
+    checkpoint();
+    if(isSocial)delete model().studioLayers[id];
+    else model().cards[index]=stockCard;
+    render();save();
+  });
+  reset.id='canvasResetLayer';reset.disabled=isSocial?!studioLayers(model().studioLayers)[id]:
+    ['x','y','w','visible'].every(key=>model().cards[index][key]===stockCard[key]);
+  reset.title=isSocial?'Вернуть штатное положение':'Вернуть штатное положение, размер и видимость';
+  pane.append(reset);
+}
+let lastBackground,lastLoop;
+function background(state){
+  const media=state.media,key=media||moviePath(state);
+  const loop=state.loop,tag=loop?loop.start+'-'+loop.end:'';
+  if(lastBackground===key&&lastLoop===tag)return;lastBackground=key;lastLoop=tag;
+  $('back').firstElementChild?.closeLoop?.();
+  $('back').replaceChildren();if(assetUrl)URL.revokeObjectURL(assetUrl);assetUrl=null;
+  if(loop){$('back').append(loopCanvas(key,loop));return;}
+  const film=!media||media.type.startsWith('video/');
+  const el=document.createElement(film?'video':'img');
+  if(media)assetUrl=URL.createObjectURL(media);
+  if(film){el.muted=true;el.autoplay=document.body.dataset.page==='lobby'&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches;el.loop=true;el.playsInline=true;if(!media)el.poster=wallpaper(state)}
+  el.src=assetUrl||key;$('back').append(el);
+}
+function syncPlayback(){
+  const video=$('back').querySelector('video');if(!video)return;
+  if(document.hidden||document.body.dataset.page!=='lobby'||matchMedia('(prefers-reduced-motion: reduce)').matches)video.pause();
+  else video.play().catch(()=>{});
+}
+new MutationObserver(()=>{if(document.body.dataset.page!=='lobby')endDrag(false);syncPlayback()})
+  .observe(document.body,{attributes:true,attributeFilter:['data-page']});
+document.addEventListener('visibilitychange',syncPlayback);
+function render(){
+  const state=reference?defaults():model();$('back').style.backgroundImage='url('+wallpaper(state)+')';
+  const chat=$('board').querySelector('.chat');
+  chat.disabled=!editing||reference;chat.setAttribute('aria-pressed',String(!chat.disabled&&selection==='chat'));
+  background(state);updateWidgetOverlay();renderCards(state);panelEditor.draw(state,selection,editing,reference);layers();props();cardAction();$('title').textContent=$('scene').selectedOptions[0].textContent;
+  document.dispatchEvent(new Event('studio-scene-change'));
+}
+async function importFile(file){
+  if(!file||reference)return;
+  if(!/^(image|video)\//.test(file.type)){status('Выберите изображение, GIF или видео');return}
+  const scene=active,revisionWhenOpened=revision;
+  const url=URL.createObjectURL(file),el=document.createElement(file.type.startsWith('video/')?'video':'img');
+  try{
+    await new Promise((ok,fail)=>{el.onload=el.onloadeddata=ok;el.onerror=fail;el.src=url});
+    if(active!==scene||revision!==revisionWhenOpened){status('Сцена изменилась. Перетащите файл ещё раз.');return}
+    if(!editing)setMode(true);
+    checkpoint();model().media=file;delete model().loop;selection='background';render();save();
+  }catch{status('Не удалось открыть этот файл')}finally{el.removeAttribute('src');URL.revokeObjectURL(url)}
+}
+$('file').onchange=()=>{importFile($('file').files[0]);$('file').value=''};
+$('board').ondragover=e=>e.preventDefault();$('board').ondrop=e=>{e.preventDefault();importFile(e.dataTransfer.files[0])};
+$('scene').onchange=()=>{endDrag(false);active=$('scene').value;rememberScene();render()};
+$('zones').onclick=()=>{$('zones').setAttribute('aria-pressed',$('board').classList.toggle('zones'))};
+$('snap').onclick=()=>{snap=!snap;$('snap').setAttribute('aria-pressed',snap)};
+function compare(on){if(!editing)return;reference=on;$('board').classList.toggle('compare',on);render()}
+$('compare').onpointerdown=e=>{$('compare').setPointerCapture(e.pointerId);compare(true)};$('compare').onlostpointercapture=()=>compare(false);
+$('compare').onkeydown=e=>{if(e.key===' '){e.preventDefault();compare(true)}};$('compare').onkeyup=()=>compare(false);
+let building=false;
+function savePack(blob,name){
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,selectedScene=null,onProgress=null){
+  if(building)throw Error('Дождитесь завершения текущей сборки.');
+  building=true;$('export').disabled=true;
+  const progress=message=>{if(onProgress)onProgress(message);else status(message);if(portraitOnly)portraitOnly.setBusy(message)};
+  try{
+    const settings=structuredClone(features);
+    const useRules=!selectedScene&&!portraitOnly&&!itemsOnly&&settings.includeLobby!==false;
+    const live=useRules&&settings.sceneRulesLive ? await collectLiveScenes(storage,settings,project) : null;
+    const auto=useRules&&!live&&settings.sceneRulesAtBuild;
+    const picked=selectedScene||(auto?await resolveJournalScene(storage,settings,project):null);
+    const scene=live?live.scenes[0].state:structuredClone(picked?.state||model()),sceneName=live?'normal':picked?.slot||active;
+    const modules=portraitOnly||itemsOnly?{includeLobby:false}:live?settings:withSceneWidgets(settings,sceneName,scene.widgetSnapshot);
+    if(selectedScene)modules.includeLobby=true;
+    const record=itemsOnly||portraitOnly?.heroKey?null:portraitOnly?portraitOnly.portrait:await readPortrait(storage);
+    const assigned=itemsOnly?{}:portraitOnly?(portraitOnly.heroKey?{[portraitOnly.heroKey]:portraitOnly.portrait}:{}):await readHeroPortraits(storage);
+    const items=portraitOnly?[]:Object.entries(await readItemIcons(storage)).map(([key,media])=>({key,media}));
+    const abilityMedia=portraitOnly||itemsOnly?{icons:{},gifs:{},animations:{}}:await readAbilityMedia(storage);
+    const abilities=Object.entries(abilityMedia.icons).map(([key,media])=>({key,media,gif:abilityMedia.gifs[key],animate:abilityMedia.animations[key]===true}));
+    if(itemsOnly&&!items.length)throw Error('Измените иконку хотя бы одного предмета.');
+    let movie=null,portraitMovie=null;
+    if(record&&(portraitOnly||record.enabled!==false)){
+      progress('Подготовка портрета…');
+      portraitMovie=await encodePortrait(record,progress);
+    }
+    const heroPortraitMovies={};
+    for(const [hero,entry] of Object.entries(assigned)){
+      if(!portraitOnly&&!entry.enabled)continue;
+      heroPortraitMovies[hero]=await encodePortrait(entry,msg=>progress(hero+' · '+msg));
+    }
+    async function background(state){
+      if(state.media)return movieFor(state.media,state.loop,progress);
+      const response=await fetch(moviePath(state));
+      if(!response.ok)throw Error('Видео темы недоступно');
+      const blob=await response.blob();
+      return state.loop?movieFor(blob,state.loop,progress):blob;
+    }
+    if(live)live.movie=(state,i)=>{progress('Фон '+(i+1)+' из '+live.scenes.length+'…');return background(state)};
+    else if(modules.includeLobby!==false){progress('Подготовка фона…');movie=await background(scene)}
+    const hudOverlay=modules.hud==='custom'?await storage('readonly',s=>s.get('hudOverlay')):null;
+    const soundOverrides=portraitOnly||itemsOnly?{}:await storage('readonly',s=>s.get('soundOverrides'));
+    const pack=await makePack(scene.cards,movie,modules,{hudOverlay,portraitMovie,heroPortraitMovies,items,abilities,soundOverrides,live,scene:sceneName,studioLayers:scene.studioLayers,panelSkins:scene.panelSkins});
+    const name=itemsOnly?'items':portraitOnly?'portrait':modules.includeLobby===false?'modules':live?'live':sceneName;
+    const fileName=installToken?'Dota-Studio-'+(itemsOnly?'items':'project')+'-install-'+installToken+'.zip':'Dota-Studio-'+name+'.zip';
+    savePack(pack,fileName);
+    if(!installToken)$('inspectBuilt').hidden=false;
+    const completion=installToken?'Сборка готова к установке':'Архив подготовлен';
+    status(live?completion+' · Автосмена в Dota · сцен: '+live.scenes.length:auto?completion+' · '+picked.title+'. '+picked.reason:completion);
+  }finally{building=false;$('export').disabled=false}
+}
+$('export').onclick=()=>exportPack().catch(e=>status('Ошибка сборки: '+e.message));
+document.addEventListener('studio-items-export',e=>{exportPack(null,true,e.detail.installToken).then(e.detail.resolve,e.detail.reject)});
+document.addEventListener('studio-portrait-export',async e=>{
+  const detail=e.detail;
+  try{await exportPack(detail);detail.finish('ZIP портрета подготовлен. Применить его можно в настройках.')}
+  catch(err){detail.finish(err.message,false);status('Ошибка сборки: '+err.message)}
+});
+const widgetOverlay=document.createElement('div');widgetOverlay.className='widget-readout';widgetOverlay.id='lobbyWidgets';$('board').append(widgetOverlay);
+bindLoadout(storage);
+const features=await setupSections(storage,status);
+bindWidgetSceneObjects({inspect:inspectSceneObject,rect,commit(id,r){
+  const before=history.at(-1);selection=id;moveObject(id,r);return history.at(-1)!==before?history.at(-1):null;
+}});
+let resetSlot=null;
+$('resetCurrentScene').onclick=()=>{
+  resetSlot=active;$('resetCurrentText').textContent='«'+$('scene').selectedOptions[0].textContent+'»: фон, афиши и игровые панели вернутся на штатные места, их оформление будет сброшено. Виджеты этой сцены будут скрыты. Доступна отмена.';
+  $('resetCurrentSceneDialog').showModal();
+};
+$('cancelCurrentReset').onclick=()=>$('resetCurrentSceneDialog').close();
+$('confirmCurrentReset').onclick=()=>{
+  $('resetCurrentSceneDialog').close();if(resetSlot!==active)return;
+  checkpoint();history.at(-1)[2]=captureSceneWidgets(features,active);project[active]=defaults();
+  applySceneWidgets(features,active,captureSceneWidgets({},active));selection='background';
+  document.dispatchEvent(new Event('studio-widgets-change'));render();save(true);
+};
+$('back').onclick=()=>{if(editing&&!reference)inspectSceneObject('background')};
+$('board').querySelector('.chat').addEventListener('click',()=>{if(editing&&!reference)inspectSceneObject('chat')});
+bindProjectActions((token,progress)=>exportPack(null,false,token,null,progress),status);
+function updateWidgetOverlay(){
+  const entries=widgetEntries(reference?{}:features,active);
+  if(widgetKey(selection)&&!reference&&!entries.some(e=>e.key===widgetKey(selection)))selection='background';
+  paintWidgets(widgetOverlay,entries,true);
+  for(const node of widgetOverlay.children){
+    const id='widget:'+node.dataset.widgetKey;
+    if(!node.dataset.canvasReady){initObject(node,id,node.ariaLabel);node.dataset.canvasReady='true'}
+    node.disabled=!editing||reference;
+    node.setAttribute('aria-pressed',String(editing&&!reference&&selection===id));
+    if(drag?.id===id)geometry(node,drag.next);
+  }
+}
+document.addEventListener('studio-widgets-change',()=>{updateWidgetOverlay();if(document.body.dataset.page==='lobby'&&!drag){props();cardAction()}});
+setInterval(()=>{if(document.body.dataset.page==='lobby')updateWidgetOverlay()},1000);
+$('undo').disabled=true;render();document.body.dataset.ready='true';
+bindWorkspace({current:()=>({name:$('scene').selectedOptions[0].textContent,theme:model().media?.name||themeFor(model())[0]}),
+  first:()=>!hasWorked,openScene:()=>{document.querySelector('.sections [data-page=lobby]').click();setMode(true);rememberScene()}});
+
+
+import { bindScenes } from './scene-library.js';
+async function selectRuleScene(slot,state){
+  if(!state){$('scene').value=slot;$('scene').dispatchEvent(new Event('change'));return}
+  const {widgetSnapshot,...nextState}=state;
+  const oldState=structuredClone(project[slot]),oldWidgets=widgetSnapshot?captureSceneWidgets(features,slot):null;
+  const nextFeatures={...features,widgets:structuredClone(features.widgets||{})};
+  applySceneWidgets(nextFeatures,slot,widgetSnapshot);
+  await storage('readwrite',s=>{
+    if(widgetSnapshot)s.put(nextFeatures,'features');
+    return s.put({...project,[slot]:nextState},'scenes');
+  });
+  recordCanvasEdit([slot,oldState,oldWidgets]);
+  project[slot]=nextState;
+  if(widgetSnapshot){features.clock=nextFeatures.clock;features.widgets=nextFeatures.widgets}
+  $('scene').value=slot;$('scene').dispatchEvent(new Event('change'));document.dispatchEvent(new Event('studio-widgets-change'));
+}
+bindScenes({storage,model:()=>({...model(),widgetSnapshot:captureSceneWidgets(features,active)}),active:()=>active,restore:state=>selectRuleScene(active,state),status});
+bindSceneRules({storage,features,project,selectScene:selectRuleScene,buildScene:(slot,state)=>exportPack(null,false,null,{state,slot})});
+
+bindProjectTransfer({storage,project,features});

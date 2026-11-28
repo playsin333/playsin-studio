@@ -1,0 +1,41 @@
+﻿param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release')
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+function Check-Exit { if($LASTEXITCODE -ne 0){throw "Build step failed ($LASTEXITCODE)"} }
+New-Item -ItemType Directory -Force "$OutputDirectory/www" | Out-Null
+Copy-Item designer/* "$OutputDirectory/www" -Recurse -Force
+$sdk='.build/WebView'
+$pkg=Join-Path $sdk 'sdk.zip'
+New-Item -ItemType Directory -Force $sdk | Out-Null
+if(!(Test-Path $pkg)){
+    [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+    $client=New-Object Net.WebClient
+    $download="$pkg.$([guid]::NewGuid().ToString('N')).tmp"
+    try{
+        $client.DownloadFile('https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg',[IO.Path]::GetFullPath($download))
+        Move-Item -LiteralPath $download -Destination $pkg
+    }finally{$client.Dispose();if(Test-Path -LiteralPath $download){Remove-Item -LiteralPath $download}}
+}
+$sha=[Security.Cryptography.SHA256]::Create()
+$stream=[IO.File]::OpenRead((Resolve-Path $pkg).Path)
+try{$checksum=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')}finally{$stream.Dispose();$sha.Dispose()}
+if($checksum -ne 'EF128016DD1E51C59178C827ED5B8AA3322C57AFA8675D930F8109505542AD74'){throw 'SDK checksum mismatch'}
+if(!(Test-Path "$sdk/lib/net462/Microsoft.Web.WebView2.Core.dll")){
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $pkg).Path,(Resolve-Path $sdk).Path)
+}
+foreach($file in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll'){Copy-Item "$sdk/lib/net462/$file" $OutputDirectory -Force}
+Copy-Item "$sdk/runtimes/win-x64/native/WebView2Loader.dll" $OutputDirectory -Force
+$csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+& $csc /nologo /win32icon:designer/assets/studio.ico /target:winexe /platform:x64 /optimize+ /utf8output /out:$OutputDirectory\PlaysinStudio.exe /r:$OutputDirectory\Microsoft.Web.WebView2.Core.dll /r:$OutputDirectory\Microsoft.Web.WebView2.WinForms.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\*.cs
+Check-Exit
+New-Item -ItemType Directory -Force $OutputDirectory/licenses | Out-Null
+Copy-Item LICENSE $OutputDirectory/licenses/Code-GPL-3.0.txt -Force
+Copy-Item ASSETS.md $OutputDirectory/licenses/Assets.md -Force
+Get-ChildItem $sdk -File | Where-Object Name -Match 'license|notice' | Copy-Item -Destination $OutputDirectory/licenses -Force
+Copy-Item README.md,GUIDE.md,INSTALL-TEST.md $OutputDirectory -Force
+
+
+
+
+Copy-Item docs "$OutputDirectory" -Recurse -Force

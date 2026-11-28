@@ -1,0 +1,55 @@
+#themesPage { max-width:1280px }
+#themesPage .themes-heading {position:static;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;height:auto;padding:0;margin:0 0 28px;background:none;border:0}
+.themes-heading h1,.theme-heading h2,#themeSaveTitle {margin:0;color:#edece7;font-weight:600;letter-spacing:-.03em}
+.themes-heading p,.theme-heading p,.theme-empty p {color:#aeb8b4;margin:6px 0 0;line-height:1.5}
+.theme-actions,.theme-feedback,.theme-card-actions,.theme-view-tools,.theme-options-head,.theme-footer {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.theme-empty {padding:clamp(22px,5vw,64px);border-block:1px solid #404641;background:#1c201e}
+.theme-empty button {margin-top:14px}
+#themesPage .theme-empty h2 {margin:0;font:500 22px/1.2 "Segoe UI",sans-serif;text-transform:none;letter-spacing:-.03em;color:#ebeee8}
+.themes-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:18px}
+.theme-card-wrap {border:1px solid #424844;border-radius:8px;overflow:hidden;max-width:460px;background:#202422}
+.theme-tile {width:100%;display:block;border:0;padding:0;margin:0;background:none;color:inherit;text-align:left;border-radius:0}
+.theme-tile:hover {background:#282e29}
+.theme-tile img {width:100%;aspect-ratio:16/9;object-fit:cover;display:block;border:0;border-bottom:1px solid #424844}
+.theme-legend {display:block;padding:15px 17px 12px}
+.theme-legend strong {display:block;font-size:21px;line-height:1.15;font-weight:600;overflow-wrap:anywhere}
+.theme-blurb {display:block;margin-top:6px;color:#b7c1ba;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.theme-preview-link {display:block;margin-top:14px;color:var(--accent);font-size:13px}
+.theme-card-actions {border-top:1px solid #363d37;padding:7px 12px;justify-content:space-between}
+.theme-card-actions button,.theme-disclose,#themeSelectAll {font-size:12px;padding:4px 6px;background:transparent;border:0;color:#c0c8bf}
+.theme-feedback {margin-top:15px}.theme-feedback output {font-size:13px;color:var(--accent)}
+#themeDialog,#saveThemeDialog {width:min(1100px,95vw);max-height:93dvh;overflow:auto;padding:0;border:1px solid #515a52;border-radius:10px;color:#e8ece7;background:#202423}
+#themeDialog[open] {display:flex;flex-direction:column;overflow:hidden}
+#saveThemeDialog {width:min(420px,92vw);padding:22px}
+#themeDialog::backdrop,#saveThemeDialog::backdrop {background:#080c0ed9}
+.theme-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:19px 22px;border-bottom:1px solid #424843}
+#themeDialog .theme-heading h2,#themeSaveTitle {font:600 24px/1.15 "Segoe UI",sans-serif;text-transform:none;color:inherit;overflow-wrap:anywhere}
+.theme-heading p {font-size:13px}
+.theme-workspace {display:grid;min-height:0;overflow-y:auto;grid-template-columns:minmax(0,1.8fr) minmax(220px,1fr);gap:20px;padding:18px 22px}
+.theme-view-tools {justify-content:space-between;margin-bottom:9px}
+.theme-view-tools :is(select,button) {font-size:12px}
+.theme-view-tools [aria-pressed=true] {color:#f4efdf;border-color:#9f9474;background:#35352a}
+#themeScenePreview {position:relative;width:100%;aspect-ratio:16/9;isolation:isolate;container-type:inline-size;overflow:hidden;border:1px solid #4a524c;background:#161a17;pointer-events:none}
+#themeScenePreview .theme-back {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#themeScenePreview .theme-card {object-fit:contain}
+.theme-options {min-width:0;border-left:1px solid #414741;padding-left:18px}
+.theme-options-head {justify-content:space-between;margin-bottom:6px}
+#themeDialog h3,.theme-samples h4 {margin:0;font:600 15px/1.3 "Segoe UI",sans-serif;color:#e3e7e1;letter-spacing:0;text-transform:none}
+.theme-group {border-bottom:1px solid #3c433e}
+.theme-group-head {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.theme-group-head label,.theme-part-list label,.theme-scope {display:flex;align-items:center;gap:8px;padding:8px 0;font-size:13px;line-height:1.35}
+.theme-group-head label {flex:1}.theme-part-list {padding:0 0 6px 13px;max-height:200px;overflow:auto}
+.theme-part-list label {align-items:flex-start;padding:4px 0;font-size:12px;color:#c1c9c1;overflow-wrap:anywhere}
+.theme-group input,.theme-scope input {flex:none;accent-color:var(--accent)}
+.theme-scope {color:#e0c9a8}.theme-scope[hidden],.theme-part-list[hidden],.theme-feedback button[hidden] {display:none}
+#themeDialog .theme-footer {position:static;flex:none;display:flex;justify-content:flex-end;padding:12px 22px;min-height:54px;border-top:1px solid #424843}
+.theme-footer output {min-width:130px;flex:1;font-size:12px;color:#c4cfc4}
+.theme-samples {display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:10px}
+.theme-samples h4 {width:100%;font-size:12px;color:#b8c3b9}
+.theme-swatch {width:clamp(30px,4vw,52px);aspect-ratio:1;object-fit:cover;border:1px solid #4c524e}
+.theme-sound-preview {font-size:12px;display:grid;gap:3px;width:min(230px,100%)}.theme-sound-preview audio {width:100%;height:32px}
+#themeSaveForm label {display:grid;gap:3px;margin-top:12px;color:#c4cdc4;font-size:13px}
+#themeSaveForm input {width:100%;padding:7px;min-width:0}
+#themeSaveForm p,#themeSaveError {display:block;font-size:12px;color:#bdc7bd;line-height:1.5}
+#themeSaveForm .theme-actions {justify-content:flex-end;margin-top:12px}
+@media(max-width:760px){.theme-workspace{grid-template-columns:1fr;padding:13px;gap:12px}.theme-options{border-left:0;border-top:1px solid #414741;padding:10px 0 0}.theme-heading,#themeDialog .theme-footer{padding:12px}.theme-workspace .theme-preview{min-width:0}}
