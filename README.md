@@ -4,7 +4,7 @@
 
 **[Скачать Playsin Studio 1.0 для Windows x64](https://github.com/playsin333/playsin-studio/releases/download/v1.0.0/Playsin-Studio-1.0.0-win-x64.zip)** · [Выпуск и контрольная сумма](https://github.com/playsin333/playsin-studio/releases/tag/v1.0.0) · [Подробное руководство](GUIDE.md)
 
-![Лобби с игровым предпросмотром в Playsin Studio 1.0](docs/lobby.png)
+![Лобби с игровым предпросмотром в Playsin Studio 1.0](docs/lobby-1.0.0.png)
 
 ## Первый фон за четыре шага
 
