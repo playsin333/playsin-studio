@@ -219,7 +219,7 @@ function renderCards(state){
     }
     for(const [id,[label]] of Object.entries(social))initObject($('board').querySelector('[data-layer="'+id+'"]'),id,label);
   }
-  for(const node of $('board').querySelectorAll('.lobby-object')){decorate(node,node.dataset.layer,state);if(node.dataset.layer==='picker')node.hidden=reference||!features.backgroundButtons?.length||!features.sceneRulesLive}
+  for(const node of $('board').querySelectorAll('.lobby-object')){decorate(node,node.dataset.layer,state);if(node.dataset.layer==='picker')node.hidden=reference||!features.backgroundButtons?.length||!features.sceneRulesLive||(!editing&&features.pickerHidden===true)}
 }
 function startDrag(e,id,node){
   if(!editing||reference||e.button!==0||drag)return;
@@ -282,7 +282,7 @@ function props(){
   }
   if(selection==='picker'){
     heading.textContent='Кнопка «Фон»';
-    const help=document.createElement('p');help.textContent='Перетащите кнопку в лобби. Для точной настройки используйте стрелки.';pane.append(help,btn('По умолчанию',()=>moveObject('picker',{...rect('picker'),x:908,y:66})));return;
+    const help=document.createElement('p');help.textContent='Перетащите кнопку в лобби. Для точной настройки используйте стрелки.';pane.append(help,btn('Настроить кнопку…',async()=>{await $('sceneRules').onclick();if($('sceneRulesDialog').open)$('pickerKey').focus()}),btn('По умолчанию',()=>moveObject('picker',{...rect('picker'),x:908,y:66})));return;
   }
   if(selection==='chat'){
     heading.textContent='Чат группы';const text=document.createElement('p');text.className='layer-scope';
@@ -322,6 +322,14 @@ function props(){
   const detail=document.createElement('p');detail.className='layer-scope';
   detail.textContent=isSocial?(id==='profile'?'Игровой слой · мини-профиль, поиск и список друзей перемещаются вместе.':'Игровой слой · нижняя строка группы перемещается отдельно.'):'Игровой слой · '+cardDestinations[id];
   pane.append(detail);
+  if(id==='profile'){
+    const enabled=model().panelSkins?.profile?.transparent===true;
+    const toggle=btn(enabled?'Вернуть подложку':'Убрать подложку',()=>{
+      checkpoint();const skins=model().panelSkins??={};
+      if(enabled)delete skins.profile;else skins.profile={transparent:true};
+      render();save();
+    });toggle.id='profileClear';toggle.setAttribute('aria-pressed',String(enabled));pane.append(toggle);
+  }
   if(!isSocial){
     const notice=document.createElement('div');notice.className='quiet-lobby-hint';
     const text=document.createElement('p');text.textContent='Фишка «Скрыть афиши» скрывает всю ленту.';

@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.4.0");
+    static readonly Version Current = new Version("1.5.0");
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -215,7 +215,7 @@ internal sealed class Studio : Form {
                     await Task.Delay(100);
                 }
                 if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.state==='unknown'")!="true")
-                    throw new IOException("Проверка запуска без Dota: ожидался статус отсутствующей игры.");
+                    throw new IOException("Проверка запуска без Dota: "+await view.ExecuteScriptAsync("JSON.stringify([document.getElementById('slotState').dataset.state,window.testStartupError])"));
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 foreach(var zoom in new[]{1.25,1.5}){
                     Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;
@@ -326,11 +326,18 @@ internal sealed class Studio : Form {
                          await q('#gridBatchAdd').onclick();
                          const names=[...q('#backgroundList').querySelectorAll('label')].filter(label=>label.querySelector('input').checked).map(label=>label.textContent);
                          if(names.length!==2||!names[0].includes('GridStudio 270')||!names[1].includes('GridStudio 233'))throw Error(q('#gridBatchStatus').textContent);
+                         const key=q('#pickerKey'),hidden=q('#pickerHidden');
+                         if(key.value!=='F8'||hidden.checked)throw Error('Начальные настройки кнопки «Фон»');
+                         key.value='F9';await key.onchange();
+                         hidden.checked=true;await hidden.onchange();
                          q('#sceneRulesDialog').close();await new Promise(ok=>setTimeout(ok,100));
                          const picker=q('#board .picker-preview');
                          if(picker.hidden)throw Error('Picker missing from editor');
                          picker.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
                          if(Math.abs(parseFloat(picker.style.left)*19.2-918)>1)throw Error('Picker position');
+                         q('#board [data-panel-skin=nav]').click();q('#navTextOnly').click();
+                         q('#board [data-layer=profile]').click();q('#profileClear').click();
+                         if(!q('#board').classList.contains('clear-social'))throw Error('Profile background');
                          q('#board [data-panel-skin=play]').click();q('#playTextOnly').click();
                          if(!q('#board .play').classList.contains('skin-custom'))throw Error('Play text only');
                          q('#lobbyEditWidgets').click();q('#weAddType').value='lastRanked';q('#weAddType').dispatchEvent(new Event('change'));q('#weAdd').click();
@@ -344,6 +351,8 @@ internal sealed class Studio : Form {
                          try{await q('#export').onclick()}finally{HTMLAnchorElement.prototype.click=click}
                          if(!packed)throw Error('Нет игрового ZIP: '+q('#status').textContent);
                          const archive=new TextDecoder('latin1').decode(await packed);
+                         if(!archive.includes('""pickerKey"":""F9""')||!archive.includes('""pickerHidden"":true'))throw Error('Настройки кнопки не попали в игровой ZIP');
+                         if(!archive.includes('#TopBarHome #SimpleDotaLogo{opacity:1;')||!archive.includes('padding-top:0px;')||!archive.includes('PlaysinPageContent')||!archive.includes('#FriendMenu .LeftRailContain')||!archive.includes('#MiniShowcase .ShowcaseData'))throw Error('Нет стилей прозрачности в ZIP');
                          if(!archive.includes('margin-right:898px')||!archive.includes('background-color:transparent;box-shadow:none;border-color:transparent;'))
                            throw Error('В игровом ZIP нет позиции кнопки или прозрачного фона');
                          window.gridQA=video.videoWidth+'x'+video.videoHeight+' '+video.duration;

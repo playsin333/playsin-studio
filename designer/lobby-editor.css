@@ -109,3 +109,9 @@ body.editing #board.zones:not(.compare) :is(.skin-surface,.chat,.profile,.party-
 #gridImport .panel-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:6px}
 
 #board .picker-preview{position:absolute;z-index:5;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:#202631ef;color:#e4e6ef;font-size:.88cqw;cursor:grab}#board .picker-preview[hidden]{display:none}#board .picker-preview.selected{outline:1px solid #dfc9a7}
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview).clear-social .profile,
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview).clear-social .profile .mini,
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview).clear-social .friend-rail{background:transparent;box-shadow:none}
+.clear-social .native-profile-head{content:url("assets/profile-head-clear.webp")}
+.clear-social .friend-rail .friends{content:url("assets/search-clear.webp")}
+.clear-social .native-party{content:url("assets/party-neutral-clear.webp")}

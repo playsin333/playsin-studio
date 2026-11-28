@@ -1,4 +1,4 @@
-import {backgroundKeys} from './background-choices.js';
+import {backgroundKeys,pickerSettings} from './background-choices.js';
 import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
 import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
 import {loadMatchImages} from './match-card.js';
@@ -21,7 +21,7 @@ export async function collectLiveScenes(storage,settings,project){
     if(state)scenes.set(target,{state:structuredClone(state),slot:row?.scene||target,title:row?.name||sceneTitles[target]});
   }
   const keys=[...scenes.keys()];
-  return {buttons:buttons.filter(key=>scenes.has(key)).map(key=>keys.indexOf(key)),scenes:[...scenes.values()],rules:rules.flatMap((r,i)=>r.enabled&&scenes.has(r.target)?
+  return {...pickerSettings(settings),buttons:buttons.filter(key=>scenes.has(key)).map(key=>keys.indexOf(key)),scenes:[...scenes.values()],rules:rules.flatMap((r,i)=>r.enabled&&scenes.has(r.target)?
     [{index:i+1,hero:ruleHeroKey(r.hero),outcome:r.outcome,time:r.time,target:keys.indexOf(r.target)}]:[])};
 }
 
@@ -49,17 +49,21 @@ function appendCss(resource,css){
   });
 }
 
-export async function liveLobbyFiles(live,features,read){
+export async function liveLobbyFiles(live,features,read,clearNav){
   const files=[],scenes=[],homeCss=[],socialCss=[];
   if(live.buttons?.length)homeCss.push(
     '#PlaysinBackgroundPicker{horizontal-align:center;vertical-align:top;margin-top:66px;flow-children:down;}',
-    '#PlaysinBackgroundToggle{horizontal-align:center;}',
-    '#PlaysinBackgroundMenu{flow-children:down;background-color:#171b23fa;padding:4px;border:1px solid #565c70;}',
-    '.PlaysinBackgroundButton{background-color:#202631f5;padding:4px 10px;}',
-    '#PlaysinBackgroundMenu .PlaysinBackgroundButton{width:248px;}',
-    '.PlaysinBackgroundButton Label{color:#e4e6ef;font-size:17px;height:23px;text-overflow:ellipsis;}',
-    '.PlaysinBackgroundButton:hover{background-color:#3a4252;}',
-    '.PlaysinSelected Label{color:#b2c4ff;}'
+    '#PlaysinBackgroundToggle{horizontal-align:center;padding:0px 4px;background-color:#202631f5;background-image:none;border:0px solid transparent;box-shadow:none;}',
+    '#PlaysinBackgroundToggle.PlaysinPickerHidden{background-color:#0000;}',
+    '#PlaysinBackgroundToggle.PlaysinPickerHidden .PlaysinPickerShort{opacity:0;}',
+    '#PlaysinBackgroundToggle.PlaysinPickerHidden.DropDownMenuVisible{background-color:#202631f5;}',
+    '#PlaysinBackgroundToggle.PlaysinPickerHidden.DropDownMenuVisible .PlaysinPickerShort{opacity:1;}',
+    '#PlaysinBackgroundToggle .PlaysinBackgroundOption{width:100%;height:100%;}',
+    '#PlaysinBackgroundToggle .PlaysinPickerShort{horizontal-align:center;vertical-align:center;width:fit-children;margin:0px;color:#e4e6ef;font-size:17px;text-overflow:ellipsis;}',
+    '#PlaysinBackgroundToggle .PlaysinPickerLong,#PlaysinBackgroundToggleDropDownMenu .PlaysinPickerShort{visibility:collapse;}',
+    '#PlaysinBackgroundToggleDropDownMenu{width:248px;background-color:#171b23fa;}',
+    '#PlaysinBackgroundToggleDropDownMenu .PlaysinBackgroundOption{width:100%;height:32px;}',
+    '#PlaysinBackgroundToggleDropDownMenu .PlaysinPickerLong{width:100%;height:100%;padding:4px 10px;font-size:17px;color:#e4e6ef;text-overflow:ellipsis;}'
   );
   let mediaSize=0;
   const byDigest=new Map(), references=new Set();
@@ -92,12 +96,12 @@ export async function liveLobbyFiles(live,features,read){
     scenes.push({movie,title,widgets:widgetScriptConfig(entries)});
   }
   if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':'')+'}');
-  const home=await read('assets/layout-live.bin');
+  const home=await read(clearNav?'assets/layout-live-clear-nav.bin':'assets/layout-live.bin');
   files.push(['vxml_c','panorama/layout','dashboard_page_home',home]);
   let css=appendCss(await read('modules/live-home.vcss_c'),homeCss.join(''));
   if(references.size)css=addImageDependencies(css,[...references]);
   files.push(['vcss_c','panorama/styles','dashboard_page_home',css]);
-  const config=JSON.stringify({rules:live.rules,scenes,buttons:live.buttons||[]}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const config=JSON.stringify({rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live)}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   if(config.length>4*1024*1024)throw Error('Описание сцен превышает 4 МиБ. Сократите количество правил или виджетов.');
   const script=rewriteBlocks(await read('modules/live-scenes.vjs_c'),(tag,data)=>{
     if(tag!=='DATA')return data;

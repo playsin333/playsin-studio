@@ -39,11 +39,11 @@ function writeSlot(resource,marker,capacity,value){
     throw Error('Некорректный шаблон '+marker);
   resource.fill(32,start,start+capacity);resource.set(payload,start);
 }
-async function lobbyFiles(cards,movie,features,scene){
+async function lobbyFiles(cards,movie,features,scene,clearNav){
   if(features.widgets?.lastRanked)await loadMatchImages();
   const entries=widgetEntries(features,scene);
   const showWidgets=entries.length>0;
-  const layout=await bytes('assets/layout'+(movie?'-film':'')+(showWidgets?'-clock':'')+'.bin');
+  const layout=await bytes('assets/layout'+(movie?'-film':'')+(showWidgets?'-clock':'')+(movie&&clearNav?'-clear-nav':'')+'.bin');
   if(movie)writeSlot(layout,'DS_LOBBY_MOVIE_',120,'width:100%;height:100%;'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':''));
   if(showWidgets)patchWidgetLayout(layout,entries,writeSlot);
   for(const [i,c] of cards.entries()){
@@ -81,8 +81,9 @@ async function lobbyPositions(overrides,skinRules){
   return ['vcss_c','panorama/styles','dashboard',style];
 }
 export async function makePack(cards,movie,features={},options={}){
-  const live=features.includeLobby!==false&&options.live ? await liveLobbyFiles(options.live,features,bytes) : null;
-  const files=features.includeLobby===false?[]:live?live.files:await lobbyFiles(cards,movie,features,options.scene||'normal');
+  const clearNav=options.panelSkins?.nav?.transparent===true;
+  const live=features.includeLobby!==false&&options.live ? await liveLobbyFiles(options.live,features,bytes,clearNav) : null;
+  const files=features.includeLobby===false?[]:live?live.files:await lobbyFiles(cards,movie,features,options.scene||'normal',clearNav);
   if(features.includeLobby!==false){
     const skins=await panelResources(options.panelSkins);
     files.push(...skins.files);

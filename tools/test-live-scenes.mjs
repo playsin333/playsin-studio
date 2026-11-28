@@ -36,26 +36,58 @@ console.log('OK · смена фильма, отсутствие данных, �
 
 // A pinned background must keep playing while the underlying scene changes.
 const controls=new Map();classes.clear();attributes.clear();movies.length=0;
+let homeVisible=true,typing=false;
+page.BHasClass=cls=>cls==='PageVisible'&&homeVisible;
+page.BHasDescendantKeyFocus=()=>typing;
+page.GetChildCount=()=>1;
+page.GetChild=()=>({paneltype:'TextEntry',BHasKeyFocus:()=>true});
 const createPanel=(type,parent,id)=>{
-  const panel={visible:true,AddClass(){},SetHasClass(){},SetPanelEvent(event,callback){this[event]=callback}};
+  const panel={id,type,options:[],classes:new Set(),BHasClass(cls){return this.classes.has(cls)},AccessDropDownMenu(){return this.popup},SetFocus(){this.focused=true},AddClass(name){this.classes.add(name)},
+    SetHasClass(name,state){if(state)this.classes.add(name);else this.classes.delete(name)},
+    AddOption(option){this.options.push(option)},SetSelectedIndex(index){this.index=index},
+    GetSelected(){return this.options[this.index]},SetPanelEvent(event,callback){this[event]=callback}};
   if(id)controls.set(id,panel);
   return panel;
 };
 config.buttons=[1,2];
-runInNewContext(script.replace('/*LIVE_CONFIG*/null',JSON.stringify(config)),{
-  $:{GetContextPanel:()=>page,CreatePanel:createPanel,Schedule:(_,fn)=>{step=fn},Msg(){}},
-  Date:class {getHours(){return hour} getMinutes(){return minute}},studioWidgetClock(){},studioLastPlayedMatch:()=>match
-});
-tick(12,0,null,0,0);
-controls.get('PlaysinBackgroundToggle').onactivate();
-assert.equal(controls.get('PlaysinBackgroundMenu').visible,true);
-controls.get('PlaysinBackground1').onactivate();
-assert.equal(controls.get('PlaysinBackgroundMenu').visible,false);
+const bindings=new Map(),activations=[];
+function loadPicker(settings){
+  bindings.clear();
+  runInNewContext(script.replace('/*LIVE_CONFIG*/null',JSON.stringify(settings)),{
+    $:{GetContextPanel:()=>page,CreatePanel:createPanel,Schedule:(_,fn)=>{step=fn},Msg(){},
+      RegisterKeyBind:(scope,key,fn)=>bindings.set(scope+'#'+key,fn),
+      DispatchEvent:(...args)=>activations.push(args)},
+    Date:class {getHours(){return hour} getMinutes(){return minute}},studioWidgetClock(){},studioLastPlayedMatch:()=>match
+  });
+  step();
+  return controls.get('PlaysinBackgroundToggle');
+}
+hour=12;minute=0;match=null;
+let toggle=loadPicker(config);
+assert.equal(toggle.type,'DropDown');
+assert.equal(toggle.index,0);
+assert(!toggle.classes.has('PlaysinPickerHidden'));
+assert.equal(bindings.size,1);
+const f8=bindings.get('dota_dashboard#key_f8');
+homeVisible=false;f8();homeVisible=true;
+typing=true;f8();typing=false;
+assert.equal(activations.length,0);
+f8();assert.deepEqual(activations.pop(),['Activated',toggle,'keyboard']);
+toggle.popup={type:'DropDownMenu'};toggle.AddClass('DropDownMenuVisible');
+f8();assert.deepEqual(activations.pop(),['Cancelled',toggle.popup,'keyboard']);
+assert(toggle.focused);
+toggle.SetSelectedIndex(1);toggle.oninputsubmit();
 assert(movies.at(-1).endsWith('scene_1.webm'));
 tick(12,1,sf,2,3);assert.equal(movies.length,1);
-controls.get('PlaysinBackgroundAuto').onactivate();
+toggle.SetSelectedIndex(0);toggle.oninputsubmit();
 assert(movies.at(-1).endsWith('scene_2.webm'));
-console.log('OK · закрепление фона, независимость раскладки и возврат к текущему правилу');
+toggle=loadPicker({...config,pickerHidden:true,pickerKey:'G'});
+assert(toggle.classes.has('PlaysinPickerHidden'));
+assert.deepEqual([...bindings.keys()],['dota_dashboard#key_g']);
+toggle=loadPicker({...config,pickerKey:''});
+assert.equal(bindings.size,0);
+assert.equal(toggle.options.length,3);
+console.log('OK · выбор фона, F8, другая клавиша, отключение, скрытый режим, ввод текста и уход из лобби');
 
 const matchScript=await readFile(new URL('live_match.js',import.meta.url),'utf8');
 let state=10,winner=0,playerId=0,owner=0,watching=false,map='maps/dota.vpk';

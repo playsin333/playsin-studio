@@ -3,43 +3,71 @@
     var page=$.GetContextPanel(), config=/*DS_LIVE_BEGIN*//*LIVE_CONFIG*/null/*DS_LIVE_END*/;
     if(!config)return;
     var active=-1, activeMovie='', lastRule=-1, clockGeneration=0;
-    var choices=config.buttons||[], manual=-1, picker, menu, caption, entries=[];
+    var choices=config.buttons||[], manual=-1, picker, toggle;
     var dashboard=page;
     while(dashboard.GetParent())dashboard=dashboard.GetParent();
     if(choices.length){
         var saved=dashboard.GetAttributeInt('playsin_manual_background',-1);
         if(saved>=0 && saved<choices.length)manual=saved;
     }
-    function button(parent,id,text,click){
-        var item=$.CreatePanel('Button',parent,id);
-        item.AddClass('PlaysinBackgroundButton');
-        var label=$.CreatePanel('Label',item,'');
-        label.hittest=false;label.text=text;
-        item.SetPanelEvent('onactivate',click);
-        return {item:item,label:label};
+    function addChoice(index,title){
+        var option=$.CreatePanel('Panel',toggle,'PlaysinOption'+(index+1));
+        option.AddClass('PlaysinBackgroundOption');
+        var shortLabel=$.CreatePanel('Label',option,'');
+        shortLabel.AddClass('PlaysinPickerShort');
+        shortLabel.text=index<0?'Фон · Авто':'Фон · '+(index+1);
+        var longLabel=$.CreatePanel('Label',option,'');
+        longLabel.AddClass('PlaysinPickerLong');
+        longLabel.text=title;
+        option.hittestchildren=false;
+        toggle.AddOption(option);
     }
-    function refreshButtons(){
-        caption.text=manual<0?'Фон · Авто':'Фон · '+(manual+1);
-        for(var i=0;i<entries.length;i++)entries[i].SetHasClass('PlaysinSelected',i===manual+1);
-    }
-    function choose(index){
-        manual=index;
-        dashboard.SetAttributeInt('playsin_manual_background',index);
-        menu.visible=false;
-        refreshButtons();
-        update();
-        $.Msg('[Playsin Studio] background='+manual+' movie='+activeMovie);
+    function editingText(panel){
+        while(panel){
+            if(/TextEntry|SearchBox/i.test(panel.paneltype))return true;
+            if(!panel.BHasDescendantKeyFocus())return false;
+            var next=null;
+            for(var i=0;i<panel.GetChildCount();i++){
+                var child=panel.GetChild(i);
+                if(child.BHasKeyFocus()||child.BHasDescendantKeyFocus()){next=child;break;}
+            }
+            panel=next;
+        }
+        return false;
     }
     function createPicker(){
-        picker=$.CreatePanel('Panel',page,'PlaysinBackgroundPicker');
+        picker=$.CreatePanel('Panel',page.FindChildTraverse('PlaysinPageContent')||page,'PlaysinBackgroundPicker');
         picker.hittest=false;
-        caption=button(picker,'PlaysinBackgroundToggle','Фон',function(){menu.visible=!menu.visible;}).label;
-        menu=$.CreatePanel('Panel',picker,'PlaysinBackgroundMenu');menu.visible=false;
-        entries.push(button(menu,'PlaysinBackgroundAuto','Авто · по правилам',function(){choose(-1);}).item);
+        // A stock DropDown dismisses on outside clicks and has its own focus handling.
+        toggle=$.CreatePanel('DropDown',picker,'PlaysinBackgroundToggle');
+        toggle.SetHasClass('PlaysinPickerHidden',config.pickerHidden===true);
+        addChoice(-1,'Авто · по правилам');
         choices.forEach(function(target,index){
-            entries.push(button(menu,'PlaysinBackground'+(index+1),(index+1)+'. '+config.scenes[target].title,function(){choose(index);}).item);
+            addChoice(index,(index+1)+'. '+config.scenes[target].title);
         });
-        refreshButtons();
+        toggle.SetSelectedIndex(manual+1);
+        toggle.SetPanelEvent('oninputsubmit',function(){
+            var selected=toggle.GetSelected();
+            if(!selected)return;
+            var match=/^PlaysinOption(\d+)$/.exec(selected.id);
+            if(!match)return;
+            manual=Number(match[1])-1;
+            dashboard.SetAttributeInt('playsin_manual_background',manual);
+            update();
+            $.Msg('[Playsin Studio] background='+manual+' movie='+activeMovie);
+        });
+        var key=config.pickerKey===undefined?'F8':config.pickerKey;
+        if(!/^(F(?:[1-9]|1[0-2])|[A-Z0-9])$/.test(key))return;
+        try{
+            // Same namespace and key spelling as Valve's panorama/dota_keybinds.cfg.
+            $.RegisterKeyBind('dota_dashboard','key_'+key.toLowerCase(),function(){
+                if(!page.IsValid()||!page.BHasClass('PageVisible')||editingText(dashboard))return;
+                if(toggle.BHasClass('DropDownMenuVisible')){
+                    $.DispatchEvent('Cancelled',toggle.AccessDropDownMenu(),'keyboard');
+                    toggle.SetFocus();
+                }else $.DispatchEvent('Activated',toggle,'keyboard');
+            });
+        }catch(e){$.Msg('[Playsin Studio] picker key '+key+': '+e);}
     }
     function select(match,minute){
         for(var i=0;i<config.rules.length;i++){

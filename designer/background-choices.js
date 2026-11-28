@@ -1,5 +1,14 @@
 import {gridFile,gridId} from './gridstudio.js';
 const maximum=8;
+const keyGroups=[
+  ['Функциональные клавиши',Array.from({length:12},(_,i)=>'F'+(i+1))],
+  ['Буквы',Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ')],
+  ['Цифры',Array.from('0123456789')]
+];
+const pickerKeys=new Set(['',...keyGroups.flatMap(([,keys])=>keys)]);
+export function pickerSettings(settings){
+  return {pickerKey:pickerKeys.has(settings?.pickerKey)?settings.pickerKey:'F8',pickerHidden:settings?.pickerHidden===true};
+}
 const validKey=/^(?:normal|win|loss|scene:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
 export function backgroundKeys(raw){
   return [...new Set(Array.isArray(raw)?raw:[])].filter(k=>typeof k==='string'&&validKey.test(k)).slice(0,maximum);
@@ -7,16 +16,22 @@ export function backgroundKeys(raw){
 export function bindBackgroundChoices({storage,features,project,validKeys,title,note,addRows,refresh}){
   const byId=id=>document.getElementById(id);
   const field=byId('backgroundChoices'),list=byId('backgroundList'),files=byId('backgroundFiles');
+  const hotkey=byId('pickerKey'),hidden=byId('pickerHidden');
+  for(const [name,keys] of keyGroups){
+    const group=document.createElement('optgroup');group.label=name;
+    for(const key of keys)group.append(new Option(key,key));
+    hotkey.append(group);
+  }
   let saving=false,downloading=false;
   function selected(){
     const available=validKeys();
     return backgroundKeys(features.backgroundButtons).filter(k=>available.has(k));
   }
-  async function save(keys,imports=[]){
+  async function save(keys,imports=[],settings=null){
     if(saving)return;
     saving=true;field.disabled=true;
-    const patch={backgroundButtons:keys};
-    if(keys.length){patch.sceneRulesLive=true;patch.sceneRulesAtBuild=false;}
+    const patch=settings||{backgroundButtons:keys};
+    if(!settings&&keys.length){patch.sceneRulesLive=true;patch.sceneRulesAtBuild=false;}
     try{
       await storage('readwrite',store=>{
         const req=store.get('sceneLibraryIndex');
@@ -30,11 +45,12 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
         return req;
       });
       Object.assign(features,patch);addRows(imports.map(i=>i.row));
-      note(keys.length?'Список сохранён. Соберите и примените общий игровой ZIP.':'Кнопка скрыта в следующей сборке.');
+      note(settings?'Настройки кнопки сохранены. Соберите и примените общий игровой ZIP.':keys.length?'Список сохранён. Соберите и примените общий игровой ZIP.':'Кнопка скрыта в следующей сборке.');
       return true;
     }catch{note('Не удалось сохранить список. Проверьте свободное место.');}
     finally{saving=false;field.disabled=false;refresh();}
   }
+  hidden.onchange=hotkey.onchange=()=>save(selected(),[],pickerSettings({pickerHidden:hidden.checked,pickerKey:hotkey.value}));
   byId('backgroundAdd').onclick=()=>files.click();
   files.onchange=async()=>{
     const batch=Array.from(files.files),keys=selected();files.value='';
@@ -83,6 +99,9 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
   };
   return function draw(){
     const keys=selected();
+    const settings=pickerSettings(features);
+    hidden.checked=settings.pickerHidden;
+    hotkey.value=settings.pickerKey;
     list.replaceChildren();
     for(const key of new Set([...keys,...validKeys()])){
       const index=keys.indexOf(key),label=document.createElement('label'),box=document.createElement('input');

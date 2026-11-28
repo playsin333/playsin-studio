@@ -35,6 +35,7 @@ export function bindWorkspace({current,first,openScene}){
     for(const target of document.querySelectorAll('[data-scene-mirror]')){
       if(!target.getClientRects().length||target.dataset.editingObject)continue;
       const live=!!target.closest('.we-stage'),focused=live&&target.contains(document.activeElement)?document.activeElement.dataset.sceneObject:null;
+      target.classList.toggle('clear-social',$('board').classList.contains('clear-social'));
       const source=$('back').firstElementChild;
       if(!source)continue;
       const fragment=document.createDocumentFragment();

@@ -1,4 +1,4 @@
-import {backgroundKeys} from './background-choices.js';
+import {backgroundKeys,pickerSettings} from './background-choices.js';
 import {normaliseLoop,isMoving} from './loop-media.js';
 import {normaliseSceneRules,sceneWidgetSnapshot} from './scene-rules.js';
 import {validNames} from './candy.js';
@@ -35,6 +35,7 @@ function safeSettings(input,includePrivate){
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
   out.sceneRulesLive=input.sceneRulesLive===true;
   out.backgroundButtons=backgroundKeys(input.backgroundButtons);
+  Object.assign(out,pickerSettings(input));
   out.includeLobby=input.includeLobby!==false;
   out.hud=normaliseHud(input.hud);
   if(input.englishGroups){
@@ -91,9 +92,9 @@ export async function encodeProject(data,withHistory){
   }
   async function scene(s){
     const panelSkins={};
-    for(const key of Object.keys(panelSpec)){
+    for(const key of [...Object.keys(panelSpec),'profile']){
       const skin=s.panelSkins?.[key];
-      if(key==='play'&&skin?.transparent===true)panelSkins[key]={transparent:true};
+      if(['play','nav','profile'].includes(key)&&skin?.transparent===true)panelSkins[key]={transparent:true};
       else if(skin&&(skin.media||skin.tone))panelSkins[key]={tone:skin.tone,attachment:await attachment(skin.media,key+(key==='play'&&skin.media?.type==='image/gif'?'.gif':'.png'))};
     }
     return {...(s.loop?{loop:normaliseLoop(s.loop)}:{}),panelSkins,widgetSnapshot:sceneWidgetSnapshot(s.widgetSnapshot),preset:s.preset||'stock',cards:cards(s.cards),studioLayers:studioLayers(s.studioLayers),attachment:await attachment(s.media,s.media?.name||'Фон')};
@@ -162,8 +163,8 @@ export async function decodeProject(file){
     if(s.panelSkins!==undefined){
       valid(isObject(s.panelSkins));
       for(const [key,skin] of Object.entries(s.panelSkins)){
-        valid(Object.hasOwn(panelSpec,key)&&isObject(skin));
-        if(key==='play'&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
+        valid((Object.hasOwn(panelSpec,key)||key==='profile'&&skin?.transparent===true)&&isObject(skin));
+        if(['play','nav','profile'].includes(key)&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
         const result={};
         if(skin.tone!=null){valid(/^#[0-9a-f]{6}$/i.test(skin.tone));result.tone=skin.tone}
         if(skin.attachment!=null){

@@ -216,6 +216,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     try{
       const state=row?await storage('readonly',s=>s.get(row.key)):project[key];
       if(rev!==thumbnailRevision||!state)return;
+      box.classList.toggle('clear-social',state.panelSkins?.profile?.transparent===true);
       const media=state.media,back=el(media?.type.startsWith('video/')?'video':'img');
       if(media)thumbnailUrl=URL.createObjectURL(media);
       const preset={torii:'torii',aurora:'aurora',sunset:'sunset'}[state.preset]||'neutral';

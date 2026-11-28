@@ -46,6 +46,7 @@ export function bindPanelEditor({board,model,select,apply,status}){
     for(const [id,n] of Object.entries(nodes)){
       n.disabled=!editing||reference;n.setAttribute('aria-pressed',String(!n.disabled&&id===selected));paint(n,state.panelSkins);
     }
+    board.classList.toggle('clear-social',state.panelSkins?.profile?.transparent===true);
     placeGuild(nodes.guild,studioLayerRect(state.studioLayers,'party'));
   }
   function inspect(id,pane,heading){
@@ -72,8 +73,8 @@ export function bindPanelEditor({board,model,select,apply,status}){
     const size=el('small','panel-format',spec.width+' × '+spec.height+' · PNG, JPG, WebP'+(id==='play'?' или GIF до 12 с и 8 МиБ':''));
     if(skin.media?.type==='image/gif')size.textContent+=' · GIF зациклен';
     const reset=el('button','','Вернуть штатный фон');reset.id='resetPanelSkin';reset.type='button';reset.disabled=!Object.keys(skin).length;reset.onclick=()=>apply(id,{});
-    if(id==='play'){
-      const transparent=el('button','','Только надпись «Играть»');transparent.type='button';transparent.id='playTextOnly';
+    if(id==='play'||id==='nav'){
+      const transparent=el('button','',id==='nav'?'Только кнопки и вкладки':'Только надпись «Играть»');transparent.type='button';transparent.id=id==='nav'?'navTextOnly':'playTextOnly';
       transparent.setAttribute('aria-pressed',String(!!skin.transparent));transparent.onclick=()=>apply(id,{transparent:true});pane.append(transparent);
     }
     pane.append(colour,palette,upload,input,size);

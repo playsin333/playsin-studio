@@ -11,7 +11,7 @@ function studioWidgetClock(page,config,current){
         var card=page.FindChildTraverse('StudioWidget_lastRanked');
         if(!card)return false;
         if(!toggle){
-            toggle=$.CreatePanel('Button',page,'PlaysinMatchToggle');
+            toggle=$.CreatePanel('Button',page.FindChildTraverse('PlaysinPageContent')||page,'PlaysinMatchToggle');
             toggle.style.width='28px';toggle.style.height='28px';
             toggle.style.backgroundColor='#202631ef';
             var glyph=$.CreatePanel('Label',toggle,'PlaysinMatchToggleText');

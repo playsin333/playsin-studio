@@ -7,7 +7,7 @@ export const panelSpec={
 };
 const validTone=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
 export function skinState(s,id){
-  if(id==='play'&&s?.transparent===true)return {transparent:true};
+  if(['nav','play','profile'].includes(id)&&s?.transparent===true)return {transparent:true};
   const media=s?.media;
   return {...(validTone(s?.tone)?{tone:s.tone.toLowerCase()}:{}),...(media instanceof Blob&&(media.type==='image/png'||id==='play'&&media.type==='image/gif')?{media}:{})};
 }
@@ -50,11 +50,20 @@ export async function panelResources(skins){
     const key='panel_'+id+'_png',url='s2r://panorama/images/dota_studio/'+key+'.vtex';
     files.push(['vtex_c','panorama/images/dota_studio',key,await texture(id,skin)]);
     const bg='background-image:url("'+url+'");background-repeat:no-repeat;background-position:center;';
-    if(id==='nav')home.push('.OnHomePage #TopBarBackground.TopBarHome{'+bg+'background-position:top;background-size:100% 78px;}');
+    if(id==='nav'&&skin.transparent)home.push('.OnHomePage #TopBarBackground.TopBarHome{opacity:0;}.OnHomePage #TopBarHome #SimpleDotaLogo{opacity:1;pre-transform-scale2d:0.8;transform:translateY(-12px);}.OnHomePage #HomeButtonMap{opacity:0;}');
+    else if(id==='nav')home.push('.OnHomePage #TopBarBackground.TopBarHome{'+bg+'background-position:top;background-size:100% 78px;}');
     if(id==='guild')home.push('.OnHomePage #GuildsContainer #GuildButton{'+bg+'background-size:100% 100%;}');
-    if(skin.transparent){
+    if(id==='play'&&skin.transparent){
       play.push('#PlayButton{background-image:url("'+url+'");background-color:transparent;box-shadow:none;border-color:transparent;}#PlayButton:hover{box-shadow:none;}');
     }else if(id==='play')play.push(available+'{'+bg+'background-size:100% 100%;}'+blocked.join(',')+'{background-image:none;}');
+  }
+  if(skins?.profile?.transparent){
+    home.push('.OnHomePage #SocialControls #FriendlistBottom{background-image:none;background-color:#0000;border-color:#0000;box-shadow:none;}');
+    for(const [dir,name] of [['panorama/styles','friend_menu'],['panorama/styles/showcase','mini_showcase']]){
+      const response=await fetch('modules/clear-'+name+'.vcss_c');
+      if(!response.ok)throw Error('Отсутствует стиль прозрачного профиля.');
+      files.push(['vcss_c',dir,name,new Uint8Array(await response.arrayBuffer())]);
+    }
   }
   return {files,home:home.join(''),play:play.join('')};
 }
