@@ -1,3 +1,4 @@
+import {originalLobbyMovie} from './original-lobby-movie.js';
 import {rewriteBlocks} from './resource-dependencies.js';
 import {loadMatchImages} from './match-card.js';
 import {liveLobbyFiles,appendCss} from './live-scenes.js';
@@ -174,6 +175,7 @@ export async function makePack(cards,movie,features={},options={}){
 }
 export async function movieFor(blob,loop=null,progress){
   if(!blob)return (await fetch('assets/torii.webm')).blob();
+  if(!loop&&await originalLobbyMovie(blob))return blob;
   const {encodeMovie}=await import('./encode-loop.js');
   return encodeMovie(blob,{width:1920,height:1080,bitrate:5500000,loop},progress);
 }

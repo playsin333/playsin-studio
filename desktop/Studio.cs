@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.3.0");
+    static readonly Version Current = new Version("1.4.0");
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -271,6 +271,11 @@ internal sealed class Studio : Form {
                   const bar=q('#board .native-bar');
                   if(Math.abs(bar.clientHeight/bar.clientWidth-76/1919)>.002)throw Error('Navigation proportions');
                   q('[data-page=features]').click();q('#acceptEnabled').checked=false;q('#acceptEnabled').click();
+                  q('[data-page=lobby]').click();q('#lobbyEditWidgets').click();
+                  q('#weAddType').value='utcClock';q('#weAddType').dispatchEvent(new Event('change'));q('#weAdd').click();
+                  if(!q('#weOverlay [data-widget-key=utcClock]')||!q('#weAdd').disabled)throw Error('Widget add failed');
+                  q('#weUndo').click();if(q('#weOverlay [data-widget-key=utcClock]'))throw Error('Widget undo failed');
+                  q('#lobbyWidgetsDialog').close();q('[data-page=features]').click();
                   q('#candyEnabled').checked=false;q('#candyEnabled').click();
                   q('[data-feature=candy] .feature-pick').click();q('#priorRolls').value=123;q('#priorRolls').dispatchEvent(new Event('input'));
                   if(!q('#preview').textContent.includes('123'))throw Error('Candy counter');
@@ -310,12 +315,37 @@ internal sealed class Studio : Form {
                          q('[data-page=lobby]').click();
                          q('#layers button').click();
                          [...q('#props').querySelectorAll('button')].find(b=>b.textContent.includes('GridStudio')).click();
-                         q('#gridUrl').value='https://gridstudio.me/customize?background=270';
+                         q('#gridUrl').value='270';
                          await q('#gridImport').onsubmit({preventDefault(){}});
                          if(q('#gridDialog').open)throw Error(q('#gridMessage').textContent);
                          const video=q('#back video');
                          if(!video.src.startsWith('blob:'))throw Error('Нет видео в сцене');
                          if(!video.videoWidth)await new Promise((ok,fail)=>{video.onloadedmetadata=ok;video.onerror=fail});
+                         await q('#sceneRules').onclick();
+                         q('#gridBatch').value='270, 233, 270';
+                         await q('#gridBatchAdd').onclick();
+                         const names=[...q('#backgroundList').querySelectorAll('label')].filter(label=>label.querySelector('input').checked).map(label=>label.textContent);
+                         if(names.length!==2||!names[0].includes('GridStudio 270')||!names[1].includes('GridStudio 233'))throw Error(q('#gridBatchStatus').textContent);
+                         q('#sceneRulesDialog').close();await new Promise(ok=>setTimeout(ok,100));
+                         const picker=q('#board .picker-preview');
+                         if(picker.hidden)throw Error('Picker missing from editor');
+                         picker.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
+                         if(Math.abs(parseFloat(picker.style.left)*19.2-918)>1)throw Error('Picker position');
+                         q('#board [data-panel-skin=play]').click();q('#playTextOnly').click();
+                         if(!q('#board .play').classList.contains('skin-custom'))throw Error('Play text only');
+                         q('#lobbyEditWidgets').click();q('#weAddType').value='lastRanked';q('#weAddType').dispatchEvent(new Event('change'));q('#weAdd').click();
+                         q('#lobbyWidgetsDialog').close();await new Promise(ok=>setTimeout(ok,80));
+                         const widget=q('#lobbyWidgets [data-widget-key=lastRanked]');widget.click();
+                         const size=q('#props select');size.value='0.4';size.dispatchEvent(new Event('change'));
+                         if(q('#weSize').value!=='0.4')throw Error('Widget scale');
+                         let packed;
+                         const click=HTMLAnchorElement.prototype.click;
+                         HTMLAnchorElement.prototype.click=function(){if(this.download&&this.href.startsWith('blob:'))packed=fetch(this.href).then(r=>r.arrayBuffer());else click.call(this)};
+                         try{await q('#export').onclick()}finally{HTMLAnchorElement.prototype.click=click}
+                         if(!packed)throw Error('Нет игрового ZIP: '+q('#status').textContent);
+                         const archive=new TextDecoder('latin1').decode(await packed);
+                         if(!archive.includes('margin-right:898px')||!archive.includes('background-color:transparent;box-shadow:none;border-color:transparent;'))
+                           throw Error('В игровом ZIP нет позиции кнопки или прозрачного фона');
                          window.gridQA=video.videoWidth+'x'+video.videoHeight+' '+video.duration;
                        }catch(e){window.gridQA='ERROR '+e.message}
                     })()");

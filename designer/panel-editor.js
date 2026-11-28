@@ -27,7 +27,7 @@ export function createSkinPainter(){
       url=skin.media?URL.createObjectURL(skin.media):'';
       cache.set(id,{media:skin.media,url});
     }
-    node.classList.toggle('skin-custom',!!(skin.tone||skin.media));
+    node.classList.toggle('skin-custom',!!(skin.transparent||skin.tone||skin.media));
     node.classList.toggle('skin-motion',skin.media?.type==='image/gif');
     node.querySelector('.skin-art').style.backgroundImage=url?'url("'+url+'")':'none';
     const fill=node.querySelector('.skin-tone').style;fill.backgroundColor=skin.tone||'transparent';fill.opacity=skin.media?'0.38':'1';
@@ -53,7 +53,7 @@ export function bindPanelEditor({board,model,select,apply,status}){
     heading.textContent=spec.title;pane.append(el('p','layer-scope',spec.note));
     const sample=buildPanelSurface(id,'div');sample.classList.add('panel-inspect-sample');paint(sample,scene.panelSkins);pane.append(sample);
     const colour=el('label','skin-colour','Тон фона'),picker=el('input');picker.type='color';picker.id='panelTone';picker.value=skin.tone||spec.colour;colour.append(picker);
-    const set=tone=>apply(id,{...skin,tone});
+    const set=tone=>apply(id,{...skin,transparent:false,tone});
     picker.onchange=()=>set(picker.value);
     const palette=el('div','panel-palette');
     for(const [value,title] of [['#343e4a','Графит'],['#3a656b','Туман'],['#654b3a','Бронза'],['#584e66','Сирень']]){
@@ -66,12 +66,16 @@ export function bindPanelEditor({board,model,select,apply,status}){
       upload.disabled=true;
       try{
         const media=await preparePanelImage(f,id);
-        if(scene===model())apply(id,{...skinState(scene.panelSkins?.[id],id),media});
+        if(scene===model())apply(id,{...skinState(scene.panelSkins?.[id],id),transparent:false,media});
       }catch(e){status(e.message)}finally{upload.disabled=false;input.value=''}
     };
     const size=el('small','panel-format',spec.width+' × '+spec.height+' · PNG, JPG, WebP'+(id==='play'?' или GIF до 12 с и 8 МиБ':''));
     if(skin.media?.type==='image/gif')size.textContent+=' · GIF зациклен';
     const reset=el('button','','Вернуть штатный фон');reset.id='resetPanelSkin';reset.type='button';reset.disabled=!Object.keys(skin).length;reset.onclick=()=>apply(id,{});
+    if(id==='play'){
+      const transparent=el('button','','Только надпись «Играть»');transparent.type='button';transparent.id='playTextOnly';
+      transparent.setAttribute('aria-pressed',String(!!skin.transparent));transparent.onclick=()=>apply(id,{transparent:true});pane.append(transparent);
+    }
     pane.append(colour,palette,upload,input,size);
     if(skin.media&&skin.tone){
       const clear=el('button','','Убрать тонирование');clear.type='button';clear.onclick=()=>apply(id,{media:skin.media});pane.append(clear);

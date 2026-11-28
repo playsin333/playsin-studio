@@ -30,7 +30,7 @@ function cleanLayout(raw,key){
   if(!raw||typeof raw!=='object')return {};
   const out={};
   for(const key of ['x','y','scale']){
-    if(Number.isFinite(raw[key]))out[key]=limit(raw[key],key==='scale'?0.7:0,key==='x'?1920:key==='y'?1080:1.8);
+    if(Number.isFinite(raw[key]))out[key]=limit(raw[key],key==='scale'?0.4:0,key==='x'?1920:key==='y'?1080:1.8);
   }
   if(typeof raw.visible==='boolean')out.visible=raw.visible;
   if(Object.hasOwn(palette,raw.colour))out.colour=raw.colour;
@@ -58,7 +58,7 @@ export const widgetColour = key=>(palette[key]||palette.ivory)[1];
 export function arrangement(config,scene,key){
   const raw=config.layouts?.[scene]?.[key]||{}, [, ,width,height,font]=widgetSpecs[key];
   const card=key==='lastRanked'?normaliseMatchCard(raw.card):null;
-  const scale=limit(finite(raw.scale,1),0.7,1.8),w=Math.round((card?.width??width)*scale),h=Math.round((card?.height??height)*scale);
+  const scale=limit(finite(raw.scale,1),0.4,1.8),w=Math.round((card?.width??width)*scale),h=Math.round((card?.height??height)*scale);
   let [sx,sy]=spots[key];
   // Old projects chose a single global anchor. Keep that anchor until a card is moved.
   if(config.position==='center'||config.position==='top'){
@@ -159,7 +159,7 @@ function widgetText(key,config,s,now){
   default:return fromJournal(key,s.matches,now);
   }
 }
-export function widgetEntries(settings,scene='normal'){
+export function widgetEntries(settings,scene='normal',placing=false){
   const config=widgetConfig(settings),now=new Date(),entries=[];
   if(config.labels?.[scene])Object.assign(config,config.labels[scene]);
   for(const [key,[title]] of Object.entries(widgetSpecs)){
@@ -168,6 +168,7 @@ export function widgetEntries(settings,scene='normal'){
     if(!rect.visible)continue;
     if(rect.card){
       const row=latestCardMatch(settings.matches,rect.card.source);
+      if(!row&&!placing)continue;
       const parts=matchParts(rect.card,row,rect.w,rect.h);
       const summary=parts.filter(p=>p.key==='hero'||p.key==='score'||p.key==='result'||p.key==='mmr').map(p=>p.text).filter(Boolean).join(' · ');
       entries.push({key,title,text:summary,...rect,matchParts:parts,longDate:config.longDate});
@@ -179,10 +180,10 @@ export function widgetEntries(settings,scene='normal'){
   return entries;
 }
 export function widgetScriptConfig(entries){
-  return {v:2,items:entries.map(({key,text,longDate,matchParts})=>{
+  return {v:2,items:entries.map(({key,text,longDate,matchParts,x,y,w})=>{
     if(key==='date')return {key,longDate};
     if(['clock','utcClock','timer'].includes(key))return {key};
-    if(matchParts)return {key,text,parts:Object.fromEntries(matchParts.filter(p=>p.text).map(p=>[p.key,p.text]))};
+    if(matchParts)return {key,text,toggleX:x+w+30<=1920?x+w:Math.max(0,x-30),toggleY:Math.min(y,1050),parts:Object.fromEntries(matchParts.filter(p=>p.text).map(p=>[p.key,p.text]))};
     return {key,text};
   })};
 }

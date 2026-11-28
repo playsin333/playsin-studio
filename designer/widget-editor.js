@@ -31,7 +31,8 @@ export function setupWidgetEditor(settings,persist,refresh){
   host.innerHTML=`
     <div class="we-tools">
       <label>Сцена <select id="weScene"></select></label>
-      <div class="we-tool-actions"><button type="button" id="weSnap" aria-pressed="true">Привязка</button><button type="button" id="weUndo" disabled>Отменить</button></div>
+      <div class="we-add"><label>Виджет <select id="weAddType"></select></label><button type="button" id="weAdd" class="accent">Добавить на сцену</button></div>
+      <div class="we-tool-actions"><button type="button" id="weSnap" aria-pressed="true" title="Выравнивать при перетаскивании">Привязка к сетке</button><button type="button" id="weUndo" disabled>Отменить</button></div>
     </div>
     <div class="we-stage"><div data-scene-mirror aria-hidden="true"></div>
       <div id="weOverlay"></div><i class="we-guide vertical" hidden></i><i class="we-guide horizontal" hidden></i>
@@ -62,7 +63,7 @@ export function setupWidgetEditor(settings,persist,refresh){
   let selected='clock',snapping=true,drag=null,statusRevision=0;
   const buttons=new Map(),checks=new Map();
   for(const [k,t] of Object.entries(scenes))opt(sceneSelect,k,t);
-  for(const pct of [70,85,100,115,130,150,180])opt($('weSize'),String(pct/100),pct+' %');
+  for(const pct of [40,50,60,70,85,100,115,130,150,180])opt($('weSize'),String(pct/100),pct+' %');
   for(const [k,[title]] of Object.entries(palette))opt($('widget-colour'),k,title);
   const tell=text=>{$('weStatus').textContent=text};
   const shot=()=>({clock:!!settings.clock,widgets:structuredClone(settings.widgets||{})});
@@ -97,6 +98,7 @@ export function setupWidgetEditor(settings,persist,refresh){
     tell('');draw();
   }
   for(const [key,[title,group]] of Object.entries(widgetSpecs)){
+    opt($('weAddType'),key,title);
     const b=element('button','we-catalog-card');b.type='button';b.dataset.catalogKey=key;
     b.append(element('b',null,title),element('small',null,group));
     b.onclick=()=>select(key);catalog.append(b);buttons.set(key,b);
@@ -110,8 +112,23 @@ export function setupWidgetEditor(settings,persist,refresh){
     },box.checked?'Виджет включён в сборку.':'Виджет выключен.');
     checks.set(key,box);
   }
+  $('weAddType').onchange=e=>select(e.target.value);
+  $('weAdd').onclick=()=>{
+    select($('weAddType').value);
+    const scene=currentScene();
+    saveChange(()=>{
+      const enabled=widgetConfig(settings)[selected];
+      if(selected==='clock')settings.clock=true;else settings.widgets[selected]=true;
+      const layouts=settings.widgets.layouts??={};
+      for(const key of Object.keys(scenes)){
+        if(enabled&&key!==scene)continue;
+        const entries=layouts[key]??={};
+        entries[selected]={...entries[selected],visible:key===scene};
+      }
+    },'Виджет добавлен. Перетащите его на нужное место.');
+  };
   function drawLayer(){
-    const entries=widgetEntries(settings,currentScene());
+    const entries=widgetEntries(settings,currentScene(),true);
     if(drag){
       const active=entries.find(e=>e.key===drag.key);
       if(active){active.x=drag.x;active.y=drag.y}
@@ -125,6 +142,9 @@ export function setupWidgetEditor(settings,persist,refresh){
     if(config.labels?.[scene])Object.assign(config,config.labels[scene]);
     sceneSelect.value=scene;
     const entries=drawLayer(),visible=new Set(entries.map(x=>x.key));
+    $('weAddType').value=selected;
+    $('weAdd').disabled=visible.has(selected);
+    $('weAdd').textContent=visible.has(selected)?'Уже на сцене':'Добавить на сцену';
     for(const [key,b] of buttons){
       b.hidden=$('weScope').value==='scene'&&!visible.has(key);
       b.setAttribute('aria-pressed',key===selected);
@@ -167,13 +187,16 @@ export function setupWidgetEditor(settings,persist,refresh){
     document.body.append(drawer);const anchor=document.createComment('game widget inspector');host.before(anchor);
     let wasHidden=false;
     allShortcut.onclick=()=>{
-      wasHidden=host.hidden;host.hidden=false;drawer.append(host);drawer.showModal();draw();
+      wasHidden=host.hidden;host.hidden=false;drawer.append(host);drawer.showModal();draw();$('weAddType').focus();
       document.dispatchEvent(new Event('studio-preview-refresh'));
     };
     drawer.querySelector('button').onclick=()=>drawer.close();
     drawer.onclose=()=>{anchor.after(host);host.hidden=wasHidden;cancelDrag()};
   }
   loadMatchImages().then(()=>{draw();document.dispatchEvent(new Event('studio-preview-refresh'))}).catch(()=>{});
+  document.addEventListener('studio-scale-widget',e=>{
+    select(e.detail.key);place({scale:e.detail.scale},'Масштаб сохранён.');
+  });
   $('weVisible').onchange=e=>place({visible:e.target.checked},e.target.checked?'Виджет виден в этой сцене.':'Виджет скрыт в этой сцене.');
   $('weSize').onchange=e=>place({scale:e.target.valueAsNumber||Number(e.target.value)},'Размер сохранён.');
   $('widget-colour').onchange=e=>place({colour:e.target.value},'Цвет сохранён.');

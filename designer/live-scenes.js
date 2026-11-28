@@ -2,7 +2,7 @@ import {backgroundKeys} from './background-choices.js';
 import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
 import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
 import {loadMatchImages} from './match-card.js';
-import {studioLayers} from './lobby-layers.js';
+import {studioLayers,studioLayerRect} from './lobby-layers.js';
 import {rewriteBlocks,addImageDependencies} from './resource-dependencies.js';
 
 const encoder=new TextEncoder(),decoder=new TextDecoder();
@@ -69,6 +69,11 @@ export async function liveLobbyFiles(live,features,read){
     const entries=widgetEntries(settings,slot),scope='.DotaStudioScene'+i;
     const css=cardRules(state.cards,scope,settings.quietLobby);
     homeCss.push(css);
+    if(live.buttons?.length){
+      const {x,y,w,h}=studioLayerRect(state.studioLayers,'picker');
+      const right=x>960-w/2,bottom=y>540-h/2;
+      homeCss.push(scope+' #PlaysinBackgroundPicker{horizontal-align:'+(right?'right':'left')+';vertical-align:'+(bottom?'bottom':'top')+';margin:0px;margin-'+(right?'right:'+ (1920-x-w):'left:'+x)+'px;margin-'+(bottom?'bottom:'+(1080-y-h):'top:'+y)+'px;flow-children:'+(bottom?'up':'down')+';}'+scope+' #PlaysinBackgroundToggle{width:'+w+'px;height:'+h+'px;horizontal-align:'+(right?'right':'left')+';}');
+    }
     patchWidgetLayout(null,entries,(_,marker,capacity,style)=>{
       const [,type,key]=/^DS_(BOX|TEXT|MATCH)_(\w+)_$/.exec(marker);
       homeCss.push(scope+' #'+selectorForWidget[type]+key+'{'+style+'}');

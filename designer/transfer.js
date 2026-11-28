@@ -93,7 +93,8 @@ export async function encodeProject(data,withHistory){
     const panelSkins={};
     for(const key of Object.keys(panelSpec)){
       const skin=s.panelSkins?.[key];
-      if(skin&&(skin.media||skin.tone))panelSkins[key]={tone:skin.tone,attachment:await attachment(skin.media,key+(key==='play'&&skin.media?.type==='image/gif'?'.gif':'.png'))};
+      if(key==='play'&&skin?.transparent===true)panelSkins[key]={transparent:true};
+      else if(skin&&(skin.media||skin.tone))panelSkins[key]={tone:skin.tone,attachment:await attachment(skin.media,key+(key==='play'&&skin.media?.type==='image/gif'?'.gif':'.png'))};
     }
     return {...(s.loop?{loop:normaliseLoop(s.loop)}:{}),panelSkins,widgetSnapshot:sceneWidgetSnapshot(s.widgetSnapshot),preset:s.preset||'stock',cards:cards(s.cards),studioLayers:studioLayers(s.studioLayers),attachment:await attachment(s.media,s.media?.name||'Фон')};
   }
@@ -162,6 +163,7 @@ export async function decodeProject(file){
       valid(isObject(s.panelSkins));
       for(const [key,skin] of Object.entries(s.panelSkins)){
         valid(Object.hasOwn(panelSpec,key)&&isObject(skin));
+        if(key==='play'&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
         const result={};
         if(skin.tone!=null){valid(/^#[0-9a-f]{6}$/i.test(skin.tone));result.tone=skin.tone}
         if(skin.attachment!=null){

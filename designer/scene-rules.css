@@ -45,3 +45,5 @@
 #backgroundList{max-height:185px;overflow:auto;display:grid;gap:4px;margin:10px 0}
 #backgroundList label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
 #backgroundCount{margin-left:10px;font-size:12px}
+
+.grid-batch{display:grid;gap:7px;margin:12px 0}.grid-batch input{width:100%;box-sizing:border-box}.grid-batch button{justify-self:start}.grid-batch output:empty{display:none}

@@ -97,3 +97,15 @@ body.editing #board.zones:not(.compare) :is(.skin-surface,.chat,.profile,.party-
 .we-object-inspector p{color:#b6bec1;font-size:13px;line-height:1.5}.we-object-inspector[hidden],#gameWidgets .we-inspector[hidden]{display:none}
 .we-stage [data-scene-mirror] .we-object-selected{outline:2px solid #e5b58b;outline-offset:-2px}
 @media(min-width:1040px){#gameWidgets:not([hidden]){grid-template-areas:"tools tools" "hint hint" "stage details" "catalog catalog"}.we-stage-tip{grid-area:hint;margin:0}}
+
+#gridDialog{box-sizing:border-box;width:min(430px,calc(100vw - 32px));padding:24px}
+#gridImport{display:grid;gap:10px}
+#gridImport h2{margin:0;font-size:20px;color:#eef0ee;letter-spacing:normal;text-transform:none}
+#gridImport p,#gridImport label{margin:0}
+#gridImport label{margin-top:6px;font-size:14px;font-weight:600}
+#gridUrl{width:100%;box-sizing:border-box;min-width:0;padding:9px 11px;font:inherit}
+#gridHint{font-size:12px;color:#bcc2c7}
+#gridMessage:empty{display:none}
+#gridImport .panel-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:6px}
+
+#board .picker-preview{position:absolute;z-index:5;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:#202631ef;color:#e4e6ef;font-size:.88cqw;cursor:grab}#board .picker-preview[hidden]{display:none}#board .picker-preview.selected{outline:1px solid #dfc9a7}

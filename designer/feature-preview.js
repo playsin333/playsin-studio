@@ -145,7 +145,7 @@ export function bindPreviews(area,settings,{storage,changeEnglish,openHistory}){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
       figure.append(gameImage('sunset.webp','Пример фона сцены'));
       if(key==='quietLobby'){
-        const stack=el('span','effect-posters');for(const img of ['ground-patch.webp','ground-carnival.webp','ground-quartero.webp'])stack.append(gameImage(img,''));figure.append(stack);
+        const stack=el('span','effect-posters');for(const img of ['ground-patch.webp','ground-carnival.webp','ground-quartero-card.webp'])stack.append(gameImage(img,''));figure.append(stack);
       }
       const compare=action('Показать исходный вид',()=>{
         const before=figure.classList.toggle('original');

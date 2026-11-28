@@ -1,3 +1,4 @@
+import {gridFile,gridId} from './gridstudio.js';
 const maximum=8;
 const validKey=/^(?:normal|win|loss|scene:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
 export function backgroundKeys(raw){
@@ -6,7 +7,7 @@ export function backgroundKeys(raw){
 export function bindBackgroundChoices({storage,features,project,validKeys,title,note,addRows,refresh}){
   const byId=id=>document.getElementById(id);
   const field=byId('backgroundChoices'),list=byId('backgroundList'),files=byId('backgroundFiles');
-  let saving=false;
+  let saving=false,downloading=false;
   function selected(){
     const available=validKeys();
     return backgroundKeys(features.backgroundButtons).filter(k=>available.has(k));
@@ -30,6 +31,7 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
       });
       Object.assign(features,patch);addRows(imports.map(i=>i.row));
       note(keys.length?'Список сохранён. Соберите и примените общий игровой ZIP.':'Кнопка скрыта в следующей сборке.');
+      return true;
     }catch{note('Не удалось сохранить список. Проверьте свободное место.');}
     finally{saving=false;field.disabled=false;refresh();}
   }
@@ -41,12 +43,43 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
     if(batch.some(f=>!f.size||!['image/png','image/jpeg','image/webp','image/gif','video/webm','video/mp4'].includes(f.type))){
       note('Выберите непустой PNG, JPEG, WebP, GIF, MP4 или WebM.');return;
     }
+    await addMedia(batch,keys);
+  };
+  function addMedia(batch,keys){
     const imports=batch.map(media=>{
       const name=media.name.replace(/\.[^.]+$/,'').trim().slice(0,60)||'Фон';
       const row={key:'scene:'+crypto.randomUUID(),name,time:Date.now(),scene:'normal',media:media.name};
       const state={...project.normal,media};delete state.loop;return {row,state};
     });
-    await save([...keys,...imports.map(i=>i.row.key)],imports);
+    return save([...keys,...imports.map(i=>i.row.key)],imports);
+  }
+  byId('gridBatchAdd').onclick=async()=>{
+    if(downloading||saving)return;
+    const input=byId('gridBatch'),message=byId('gridBatchStatus');
+    const keys=selected();
+    let ids;
+    try{ids=[...new Set(input.value.trim().split(/[\s,;]+/).map(gridId))]}
+    catch{message.textContent='Введите номера или ссылки GridStudio через запятую.';return}
+    if(keys.length+ids.length>maximum){message.textContent='Свободных мест в меню: '+(maximum-keys.length)+'.';return}
+    downloading=true;field.disabled=true;
+    const controller=new AbortController(),dialog=field.closest('dialog');
+    const cancel=()=>controller.abort();
+    dialog?.addEventListener('close',cancel,{once:true});
+    let current;
+    try{
+      const batch=[];
+      for(const id of ids){
+        current=id;
+        message.textContent='Загрузка '+(batch.length+1)+' из '+ids.length+' · №'+id;
+        batch.push(await gridFile(id,controller.signal));
+        if(controller.signal.aborted)return;
+      }
+      if(await addMedia(batch,keys)){
+        input.value='';message.textContent='Добавлено фонов: '+batch.length+'. Соберите общий ZIP.';
+      }else message.textContent='Не удалось сохранить подборку.';
+    }catch(error){message.textContent=controller.signal.aborted?'Загрузка отменена.':'Фон №'+current+': '+error.message}
+    finally{dialog?.removeEventListener('close',cancel);downloading=false;field.disabled=false;refresh()}
+
   };
   return function draw(){
     const keys=selected();
@@ -57,7 +90,7 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
       box.onchange=()=>save(box.checked?[...keys,key]:keys.filter(k=>k!==key));
       label.append(box,document.createTextNode((index>=0?(index+1)+'. ':'')+title(key)));list.append(label);
     }
-    byId('backgroundAdd').disabled=keys.length>=maximum;
+    byId('backgroundAdd').disabled=byId('gridBatchAdd').disabled=keys.length>=maximum;
     byId('backgroundCount').textContent=keys.length+' / '+maximum+(keys.length&&!features.sceneRulesLive?' · список сохранён, игровой режим выключен':'');
   };
 }

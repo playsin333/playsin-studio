@@ -1,3 +1,4 @@
+import {gridFile,gridId} from './gridstudio.js';
 import {isMoving,loopCanvas,loopSummary} from './loop-media.js';
 import {editLoop} from './loop-editor.js';
 import {canvasHistory as history,recordCanvasEdit,bindSceneUndo,undoCanvasEdit as undo} from './canvas-history.js';
@@ -117,7 +118,8 @@ function layer(id,label,path){
 const cardArt=id=>'assets/ground-'+(id==='quartero'?'quartero-card':id)+'.webp';
 const cardDestinations={patch:'Открывает заметки об обновлении 7.42.',carnival:'Открывает карту события Dark Carnival.',quartero:'Открывает сезон Квортеро.'};
 function layers(){
-  $('layers').replaceChildren(layer('background','Фон',wallpaper(model())),...Object.entries(social).map(([id,[label,path]])=>layer(id,label,path)),...Object.entries(panelSpec).map(([id,s])=>layer(id,s.title,s.stock)),...catalog.map(([id,label],i)=>{
+  const pickerLayer=btn('Кнопка «Фон»',()=>inspectSceneObject('picker'));pickerLayer.setAttribute('aria-pressed',String(selection==='picker'));
+  $('layers').replaceChildren(layer('background','Фон',wallpaper(model())),...(features.sceneRulesLive&&features.backgroundButtons?.length?[pickerLayer]:[]),...Object.entries(social).map(([id,[label,path]])=>layer(id,label,path)),...Object.entries(panelSpec).map(([id,s])=>layer(id,s.title,s.stock)),...catalog.map(([id,label],i)=>{
     const item=layer(id,label,cardArt(id));item.dataset.selectLayer=id;
     if(model().cards[i].visible!==false)return item;
     const group=document.createElement('span');group.className='hidden-layer-group';
@@ -157,7 +159,7 @@ function geometry(node,r){
 }
 function rect(id,state=model()){
   if(widgetKey(id))return canvasWidgetRect(features,active,id);
-  if(social[id])return studioLayerRect(state.studioLayers,id);
+  if(id==='picker'||social[id])return studioLayerRect(state.studioLayers,id);
   const row=state.cards[catalog.findIndex(([key])=>key===id)];
   return {x:row.x*19.2,y:row.y*10.8,w:row.w*19.2,h:row.w*19.2*156/220,visible:row.visible};
 }
@@ -168,6 +170,7 @@ function setRect(id,r){
     const x=clamp(Math.round(r.x),0,1920-r.w),y=clamp(Math.round(r.y),0,1080-r.h);
     setCanvasWidgetPosition(features,active,key,x,y);return {...r,x,y};
   }
+  if(id==='picker'){model().studioLayers=studioLayers({...model().studioLayers,picker:{x:r.x,y:r.y}});return rect(id)}
   const state=model(),w=social[id]?r.w:clamp(Math.round(r.w),115,749);
   const h=social[id]?r.h:w*156/220;
   const x=clamp(Math.round(r.x),0,Math.floor(1920-w)),y=clamp(Math.round(r.y),0,Math.floor(1080-layerAnchorHeight(id,h)));
@@ -209,13 +212,14 @@ function initObject(node,id,label){
 }
 function renderCards(state){
   if(!$('cards').children.length){
+    const picker=btn('Фон',()=>{});picker.type='button';picker.className='lobby-object picker-preview';$('board').append(picker);initObject(picker,'picker','Кнопка «Фон»');
     for(const [id,label] of catalog){
       const node=document.createElement('button');node.type='button';node.className='card lobby-object';
       node.append(photo(cardArt(id)));initObject(node,id,label);$('cards').append(node);
     }
     for(const [id,[label]] of Object.entries(social))initObject($('board').querySelector('[data-layer="'+id+'"]'),id,label);
   }
-  for(const node of $('board').querySelectorAll('.lobby-object'))decorate(node,node.dataset.layer,state);
+  for(const node of $('board').querySelectorAll('.lobby-object')){decorate(node,node.dataset.layer,state);if(node.dataset.layer==='picker')node.hidden=reference||!features.backgroundButtons?.length||!features.sceneRulesLive}
 }
 function startDrag(e,id,node){
   if(!editing||reference||e.button!==0||drag)return;
@@ -263,12 +267,22 @@ function props(){
   const chosen=widgetKey(selection);
   if(chosen){
     widgetProperties(pane,heading,chosen,rect(selection),r=>moveObject(selection,r));
+    const size=document.createElement('select'),label=document.createElement('label');
+    label.textContent='Масштаб';label.append(size);
+    const current=Math.round(rect(selection).scale*100);
+    for(const pct of [...new Set([40,50,60,70,85,100,115,130,150,180,current])].sort((a,b)=>a-b))size.add(new Option(pct+' %',pct,false,pct===current));
+    size.onchange=()=>document.dispatchEvent(new CustomEvent('studio-scale-widget',{detail:{key:chosen,scale:Number(size.value)/100}}));
+    pane.append(label);
     const reset=btn('По умолчанию',()=>{
       document.dispatchEvent(new CustomEvent('studio-reset-widget',{detail:chosen}));
       status('Виджет убран из этой сцены. Доступна отмена.');
     });
     reset.title='Убрать виджет из этой сцены, как в чистой Dota';
     reset.id='canvasResetWidget';pane.append(reset);return;
+  }
+  if(selection==='picker'){
+    heading.textContent='Кнопка «Фон»';
+    const help=document.createElement('p');help.textContent='Перетащите кнопку в лобби. Для точной настройки используйте стрелки.';pane.append(help,btn('По умолчанию',()=>moveObject('picker',{...rect('picker'),x:908,y:66})));return;
   }
   if(selection==='chat'){
     heading.textContent='Чат группы';const text=document.createElement('p');text.className='layer-scope';
@@ -390,32 +404,14 @@ $('gridImport').onsubmit=async e=>{
   if(gridRequest)return;
   let id;
   try{
-    const url=new URL($('gridUrl').value.trim());
-    id=url.searchParams.get('background');
-    if(url.origin!=='https://gridstudio.me'||!/^\/customize\/?$/.test(url.pathname)||!/^[1-9]\d{0,9}$/.test(id))throw Error();
-  }catch{$('gridMessage').textContent='Нужна ссылка на выбранный фон вида gridstudio.me/customize?background=270.';return}
+    id=gridId($('gridUrl').value);
+  }catch{$('gridMessage').textContent='Введите номер, например 53, или ссылку на карточку GridStudio.';$('gridUrl').focus();return}
   const request=new AbortController();gridRequest=request;$('gridSubmit').disabled=true;
   $('gridMessage').textContent='Загружаем видео…';
   try{
-    const host=window.chrome?.webview;
-    if(!host)throw Error('Импорт из мастерской доступен в приложении для Windows.');
-    const key=crypto.randomUUID().replaceAll('-','');
-    const blob=await new Promise((resolve,reject)=>{
-      async function receive(event){
-        if(event.data?.type!=='gridBackground'||event.data.key!==key)return;
-        host.removeEventListener('message',receive);
-        try{
-          if(request.signal.aborted)throw Error('Отменено');
-          if(event.data.error)throw Error(event.data.error);
-          const response=await fetch('grid-'+key+'.webm',{signal:request.signal});
-          if(!response.ok)throw Error('Не удалось прочитать загруженное видео.');
-          resolve(await response.blob());
-        }catch(error){reject(error)}finally{host.postMessage('gridRelease:'+key)}
-      }
-      host.addEventListener('message',receive);host.postMessage('gridLoad:'+key+':'+id);
-    });
+    const media=await gridFile(id,request.signal);
     if(request.signal.aborted)return;
-    if(!await importFile(new File([blob],'GridStudio '+id+'.webm',{type:'video/webm'}),request.signal))throw Error('Не удалось добавить видео в сцену.');
+    if(!await importFile(media,request.signal))throw Error('Не удалось добавить видео в сцену.');
     $('gridDialog').close();status('Фон GridStudio добавлен в сцену');
   }catch(error){if(!request.signal.aborted)$('gridMessage').textContent=error.message}
   finally{if(gridRequest===request){gridRequest=null;$('gridSubmit').disabled=false}}
@@ -495,6 +491,7 @@ const features=await setupSections(storage,status);
 bindWidgetSceneObjects({inspect:inspectSceneObject,rect,commit(id,r){
   const before=history.at(-1);selection=id;moveObject(id,r);return history.at(-1)!==before?history.at(-1):null;
 }});
+$('sceneRulesDialog').addEventListener('close',()=>render());
 let resetSlot=null;
 $('resetCurrentScene').onclick=()=>{
   resetSlot=active;$('resetCurrentText').textContent='«'+$('scene').selectedOptions[0].textContent+'»: фон, афиши и игровые панели вернутся на штатные места, их оформление будет сброшено. Виджеты этой сцены будут скрыты. Доступна отмена.';
@@ -511,7 +508,7 @@ $('back').onclick=()=>{if(editing&&!reference)inspectSceneObject('background')};
 $('board').querySelector('.chat').addEventListener('click',()=>{if(editing&&!reference)inspectSceneObject('chat')});
 bindProjectActions((token,progress)=>exportPack(null,false,token,null,progress),status);
 function updateWidgetOverlay(){
-  const entries=widgetEntries(reference?{}:features,active);
+  const entries=widgetEntries(reference?{}:features,active,editing&&!reference);
   if(widgetKey(selection)&&!reference&&!entries.some(e=>e.key===widgetKey(selection)))selection='background';
   paintWidgets(widgetOverlay,entries,true);
   for(const node of widgetOverlay.children){

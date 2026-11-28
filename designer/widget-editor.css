@@ -55,3 +55,5 @@
   .we-inspector {grid-area:details}
   .we-grid {grid-template-columns:1fr 1fr}
 }
+
+.we-add{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.we-add select{max-width:180px}

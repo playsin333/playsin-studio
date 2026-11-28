@@ -1,8 +1,8 @@
-# Playsin Studio 1.3
+# Playsin Studio 1.4
 
 **Меняйте фон прямо в лобби Доты.** Добавьте в Playsin Studio до восьми картинок, гифок или видео и один раз примените пакет. В игре нажмите **Фон** и выберите номер. Пункт **Авто** вернёт оформление по герою, исходу матча или времени суток.
 
-**[Скачать Playsin Studio 1.3 для Windows x64](https://github.com/playsin333/playsin-studio/releases/download/v1.3.0/Playsin-Studio-1.3.0-win-x64.zip)** · [Выпуск и контрольная сумма](https://github.com/playsin333/playsin-studio/releases/tag/v1.3.0) · [Подробное руководство](docs/GUIDE.md)
+**[Скачать Playsin Studio 1.4 для Windows x64](https://github.com/playsin333/playsin-studio/releases/download/v1.4.0/Playsin-Studio-1.4.0-win-x64.zip)** · [Выпуск и контрольная сумма](https://github.com/playsin333/playsin-studio/releases/tag/v1.4.0) · [Подробное руководство](docs/GUIDE.md)
 
 ![Лобби с игровым предпросмотром в Playsin Studio 1.1](docs/lobby-1.1.0.png)
 

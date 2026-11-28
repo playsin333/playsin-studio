@@ -7,6 +7,7 @@ export const panelSpec={
 };
 const validTone=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
 export function skinState(s,id){
+  if(id==='play'&&s?.transparent===true)return {transparent:true};
   const media=s?.media;
   return {...(validTone(s?.tone)?{tone:s.tone.toLowerCase()}:{}),...(media instanceof Blob&&(media.type==='image/png'||id==='play'&&media.type==='image/gif')?{media}:{})};
 }
@@ -51,7 +52,9 @@ export async function panelResources(skins){
     const bg='background-image:url("'+url+'");background-repeat:no-repeat;background-position:center;';
     if(id==='nav')home.push('.OnHomePage #TopBarBackground.TopBarHome{'+bg+'background-position:top;background-size:100% 78px;}');
     if(id==='guild')home.push('.OnHomePage #GuildsContainer #GuildButton{'+bg+'background-size:100% 100%;}');
-    if(id==='play')play.push(available+'{'+bg+'background-size:100% 100%;}'+blocked.join(',')+'{background-image:none;}');
+    if(skin.transparent){
+      play.push('#PlayButton{background-image:url("'+url+'");background-color:transparent;box-shadow:none;border-color:transparent;}#PlayButton:hover{box-shadow:none;}');
+    }else if(id==='play')play.push(available+'{'+bg+'background-size:100% 100%;}'+blocked.join(',')+'{background-image:none;}');
   }
   return {files,home:home.join(''),play:play.join('')};
 }
