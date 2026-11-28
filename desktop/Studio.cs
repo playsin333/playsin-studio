@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.5.0");
+    static readonly Version Current = new Version("1.5.1");
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -216,6 +216,8 @@ internal sealed class Studio : Form {
                 }
                 if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.state==='unknown'")!="true")
                     throw new IOException("Проверка запуска без Dota: "+await view.ExecuteScriptAsync("JSON.stringify([document.getElementById('slotState').dataset.state,window.testStartupError])"));
+                var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-signature small,.version-tile p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
+                if(labels!="\""+Current+","+Current+"\"")throw new IOException("Версия в интерфейсе: "+labels);
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 foreach(var zoom in new[]{1.25,1.5}){
                     Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;

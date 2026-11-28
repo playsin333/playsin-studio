@@ -1,4 +1,4 @@
-param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release')
+﻿param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Check-Exit { if($LASTEXITCODE -ne 0){throw "Build step failed ($LASTEXITCODE)"} }
@@ -34,6 +34,11 @@ try {
 & $csc /resource:"$interfaceZip,Playsin.Interface.zip" /nologo /win32icon:designer/assets/studio.ico /target:winexe /platform:x64 /optimize+ /utf8output /out:$OutputDirectory\PlaysinStudio.exe /r:$OutputDirectory\Microsoft.Web.WebView2.Core.dll /r:$OutputDirectory\Microsoft.Web.WebView2.WinForms.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\*.cs
 Check-Exit
 } finally { Remove-Item -LiteralPath $interfaceZip -ErrorAction SilentlyContinue }
+$binaryVersion=[Reflection.AssemblyName]::GetAssemblyName((Resolve-Path "$OutputDirectory/PlaysinStudio.exe").Path).Version.ToString(3)
+$html=[IO.File]::ReadAllText((Resolve-Path "$OutputDirectory/www/customize.html").Path)
+if(!$html.Contains("<small>$binaryVersion</small>") -or !$html.Contains("<p>$binaryVersion · Windows x64</p>")){
+    throw "UI version does not match PlaysinStudio.exe ($binaryVersion)"
+}
 New-Item -ItemType Directory -Force $OutputDirectory/licenses | Out-Null
 Copy-Item LICENSE $OutputDirectory/licenses/Code-GPL-3.0.txt -Force
 Copy-Item docs/ASSETS.md $OutputDirectory/licenses/Assets.md -Force
