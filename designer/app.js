@@ -284,7 +284,9 @@ function props(){
       button.dataset.theme=preset;button.prepend(photo('assets/'+asset+'.webp'));
       button.setAttribute('aria-pressed',!model().media&&(model().preset||'stock')===preset);palette.append(button);
     }
-    pane.append(palette,btn('Выбрать файл…',()=>$('file').click()));
+    pane.append(palette,btn('Выбрать файл…',()=>$('file').click()),btn('Из GridStudio…',()=>{
+      $('gridMessage').textContent='';$('gridDialog').showModal();$('gridUrl').focus();
+    }));
     pane.append(btn('Фоны в игре…',async()=>{
       await $('sceneRules').onclick();
       if($('sceneRulesDialog').open)$('backgroundAdd').focus();
@@ -367,18 +369,57 @@ function render(){
   background(state);updateWidgetOverlay();renderCards(state);panelEditor.draw(state,selection,editing,reference);layers();props();cardAction();$('title').textContent=$('scene').selectedOptions[0].textContent;
   document.dispatchEvent(new Event('studio-scene-change'));
 }
-async function importFile(file){
+async function importFile(file,signal){
   if(!file||reference)return;
   if(!/^(image|video)\//.test(file.type)){status('Выберите изображение, GIF или видео');return}
   const scene=active,revisionWhenOpened=revision;
   const url=URL.createObjectURL(file),el=document.createElement(file.type.startsWith('video/')?'video':'img');
   try{
     await new Promise((ok,fail)=>{el.onload=el.onloadeddata=ok;el.onerror=fail;el.src=url});
+    if(signal?.aborted)return;
     if(active!==scene||revision!==revisionWhenOpened){status('Сцена изменилась. Перетащите файл ещё раз.');return}
     if(!editing)setMode(true);
-    checkpoint();model().media=file;delete model().loop;selection='background';render();save();
+    checkpoint();model().media=file;delete model().loop;selection='background';render();save();return true;
   }catch{status('Не удалось открыть этот файл')}finally{el.removeAttribute('src');URL.revokeObjectURL(url)}
 }
+let gridRequest;
+$('gridClose').onclick=()=>$('gridDialog').close();
+$('gridDialog').onclose=()=>{gridRequest?.abort();gridRequest=null;$('gridSubmit').disabled=false};
+$('gridImport').onsubmit=async e=>{
+  e.preventDefault();
+  if(gridRequest)return;
+  let id;
+  try{
+    const url=new URL($('gridUrl').value.trim());
+    id=url.searchParams.get('background');
+    if(url.origin!=='https://gridstudio.me'||!/^\/customize\/?$/.test(url.pathname)||!/^[1-9]\d{0,9}$/.test(id))throw Error();
+  }catch{$('gridMessage').textContent='Нужна ссылка на выбранный фон вида gridstudio.me/customize?background=270.';return}
+  const request=new AbortController();gridRequest=request;$('gridSubmit').disabled=true;
+  $('gridMessage').textContent='Загружаем видео…';
+  try{
+    const host=window.chrome?.webview;
+    if(!host)throw Error('Импорт из мастерской доступен в приложении для Windows.');
+    const key=crypto.randomUUID().replaceAll('-','');
+    const blob=await new Promise((resolve,reject)=>{
+      async function receive(event){
+        if(event.data?.type!=='gridBackground'||event.data.key!==key)return;
+        host.removeEventListener('message',receive);
+        try{
+          if(request.signal.aborted)throw Error('Отменено');
+          if(event.data.error)throw Error(event.data.error);
+          const response=await fetch('grid-'+key+'.webm',{signal:request.signal});
+          if(!response.ok)throw Error('Не удалось прочитать загруженное видео.');
+          resolve(await response.blob());
+        }catch(error){reject(error)}finally{host.postMessage('gridRelease:'+key)}
+      }
+      host.addEventListener('message',receive);host.postMessage('gridLoad:'+key+':'+id);
+    });
+    if(request.signal.aborted)return;
+    if(!await importFile(new File([blob],'GridStudio '+id+'.webm',{type:'video/webm'}),request.signal))throw Error('Не удалось добавить видео в сцену.');
+    $('gridDialog').close();status('Фон GridStudio добавлен в сцену');
+  }catch(error){if(!request.signal.aborted)$('gridMessage').textContent=error.message}
+  finally{if(gridRequest===request){gridRequest=null;$('gridSubmit').disabled=false}}
+};
 $('file').onchange=()=>{importFile($('file').files[0]);$('file').value=''};
 $('board').ondragover=e=>e.preventDefault();$('board').ondrop=e=>{e.preventDefault();importFile(e.dataTransfer.files[0])};
 $('scene').onchange=()=>{endDrag(false);active=$('scene').value;rememberScene();render()};

@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.2.0");
+    static readonly Version Current = new Version("1.3.0");
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -188,6 +188,8 @@ internal sealed class Studio : Form {
             view.CoreWebView2.WebMessageReceived+=async(s,e)=>{
                 if(e.Source!=Home)return;
                 var command=e.TryGetWebMessageAsString();
+                if(command.StartsWith("gridLoad:",StringComparison.Ordinal)){await GridStudioBackground.Load(view.CoreWebView2,command);return;}
+                if(command.StartsWith("gridRelease:",StringComparison.Ordinal)){GridStudioBackground.Release(command.Substring(12));return;}
                 if(command.StartsWith("fontInstall:",StringComparison.Ordinal)){await RunFontAction(command.Substring("fontInstall:".Length));return;}
                 switch(command){
                     case "fontRestore":await RunFontAction(null);break;
@@ -301,6 +303,28 @@ internal sealed class Studio : Form {
                 MenuPack.Verify(testReport+".zip");
                 FontPack.Verify(testReport);
                 await VerifyJournal();
+                if(Environment.GetEnvironmentVariable("PLAYSIN_TEST_GRIDSTUDIO")=="1"){
+                    await view.ExecuteScriptAsync(@"(async()=>{
+                       try{
+                         const q=s=>document.querySelector(s);
+                         q('[data-page=lobby]').click();
+                         q('#layers button').click();
+                         [...q('#props').querySelectorAll('button')].find(b=>b.textContent.includes('GridStudio')).click();
+                         q('#gridUrl').value='https://gridstudio.me/customize?background=270';
+                         await q('#gridImport').onsubmit({preventDefault(){}});
+                         if(q('#gridDialog').open)throw Error(q('#gridMessage').textContent);
+                         const video=q('#back video');
+                         if(!video.src.startsWith('blob:'))throw Error('Нет видео в сцене');
+                         if(!video.videoWidth)await new Promise((ok,fail)=>{video.onloadedmetadata=ok;video.onerror=fail});
+                         window.gridQA=video.videoWidth+'x'+video.videoHeight+' '+video.duration;
+                       }catch(e){window.gridQA='ERROR '+e.message}
+                    })()");
+                    string grid="null";
+                    for(int i=0;i<500 && grid=="null";i++){await Task.Delay(200);grid=await view.ExecuteScriptAsync("window.gridQA||null");}
+                    File.WriteAllText(testReport+".grid.txt",grid);
+                    if(!Regex.IsMatch(grid,@"[1-9]\d*x[1-9]\d*"))throw new IOException("Импорт фона: "+grid);
+                }
+
                 await view.ExecuteScriptAsync("window.chrome.webview.postMessage('tray')");
                 for(int i=0;i<30&&Visible;i++)await Task.Delay(50);
                 if(Visible)throw new IOException("Окно осталось видимым");
