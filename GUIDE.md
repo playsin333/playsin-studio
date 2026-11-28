@@ -1,4 +1,4 @@
-# Playsin Studio 0.14.1 для Windows x64
+# Playsin Studio 1.0.0 для Windows x64
 
 Студия собирает локальное оформление для русской версии Dota 2. Распакуйте **весь архив приложения** в отдельную папку и откройте `PlaysinStudio.exe`. Рядом с EXE должны лежать DLL и папка `www`. Нужны Windows x64, .NET Framework 4.7.2 или новее и Microsoft Edge WebView2 Runtime.
 
