@@ -1,3 +1,4 @@
+import {rewriteBlocks} from './resource-dependencies.js';
 import {loadMatchImages} from './match-card.js';
 import {liveLobbyFiles,appendCss} from './live-scenes.js';
 import {studioLayers} from './lobby-layers.js';
@@ -103,6 +104,19 @@ export async function makePack(cards,movie,features={},options={}){
   }
   files.push(...await soundResources(options.soundOverrides));
   files.push(...await hudResources(features.hud,options.portraitMovie,bytes,options.hudOverlay,options.heroPortraitMovies));
+  if(features.historyMmr){
+    const validRating=n=>Number.isSafeInteger(n)&&n>=0&&n<=99999;
+    const entries=(features.matches||[]).filter(m=>m.ranked===true&&['win','loss'].includes(m.result)&&
+      typeof m.hero==='string'&&m.hero.trim()&&Number.isSafeInteger(m.time)&&m.time>0&&validRating(m.mmrBefore)&&validRating(m.mmrAfter))
+      .map(m=>[m.time,m.hero.trim(),m.result,m.mmrAfter-m.mmrBefore]);
+    const source=new TextDecoder().decode(await bytes('modules/history-mmr.js'));
+    const marker='/*HISTORY_DATA*/[]';
+    if(source.split(marker).length!==2)throw Error('Повреждён сценарий истории MMR.');
+    const data=str(source.replace(marker,()=>JSON.stringify(entries).replace(/[\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16))));
+    const script=rewriteBlocks(await bytes('modules/dota_studio_clock.vjs_c'),(tag,old)=>tag==='DATA'?data:old);
+    files.push(['vjs_c','panorama/scripts','playsin_history_mmr',script],
+      ['vxml_c','panorama/layout','dashboard_page_profile_hero_stats',await bytes('modules/history-mmr.vxml_c')]);
+  }
   if(features.english){
     for(const [src,name,tokens] of selectedTranslations(features.englishGroups)){
       if(!tokens.size)continue;

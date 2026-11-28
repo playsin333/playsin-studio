@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.1.0");
+    static readonly Version Current = new Version("1.2.0");
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -53,6 +53,7 @@ internal sealed class Studio : Form {
     }
     Studio(string report) {
         testReport=report;
+        MenuPack.SkipSteamDiscoveryForTests=report!=null;
         data=report==null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DotaStudio") : Path.Combine(Path.GetDirectoryName(report),"test-profile");
         Directory.CreateDirectory(data);
         Text="Playsin Studio"; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -161,11 +162,19 @@ internal sealed class Studio : Form {
     }
     async Task Boot() {
         try {
-            var folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www");
-            if(!File.Exists(Path.Combine(folder,"customize.html"))) throw new IOException("Распакуйте весь архив программы в одну папку.");
+            var folder=await Task.Run(()=>StudioInterface.Prepare(data));
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView2"));
             await view.EnsureCoreWebView2Async(env);
             view.CoreWebView2.SetVirtualHostNameToFolderMapping("studio.local",folder,CoreWebView2HostResourceAccessKind.DenyCors);
+            // Module imports require a JavaScript MIME type on every Windows installation.
+            view.CoreWebView2.AddWebResourceRequestedFilter("https://studio.local/*.js",CoreWebView2WebResourceContext.All);
+            view.CoreWebView2.WebResourceRequested+=(sender,request)=>{
+                var uri=new Uri(request.Request.Uri);
+                if(uri.Host!="studio.local"||!uri.AbsolutePath.EndsWith(".js",StringComparison.OrdinalIgnoreCase))return;
+                var path=Path.GetFullPath(Path.Combine(folder,Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/')));
+                if(!path.StartsWith(folder+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||!File.Exists(path))return;
+                request.Response=env.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(path)),200,"OK","Content-Type: text/javascript; charset=utf-8\r\nCache-Control: no-cache");
+            };
             view.CoreWebView2.Settings.AreDevToolsEnabled=testReport!=null;
             itemDownloads=new ItemInstallDownload(view.CoreWebView2,data,action=>BeginInvoke(action),zip=>MenuPack.ApplyItems(this,data,zip),zip=>MenuPack.ApplyProject(this,data,zip));
             view.CoreWebView2.NavigationStarting+=(s,e)=>{
@@ -199,6 +208,12 @@ internal sealed class Studio : Form {
             if(testReport!=null){
                 for(int i=0;i<100;i++){await Task.Delay(150);if(await view.ExecuteScriptAsync("document.body.dataset.ready==='true'")=="true")break;}
                 if(await view.ExecuteScriptAsync("document.body.dataset.page==='home'")!="true")throw new IOException("Начальный экран не открылся: "+await view.ExecuteScriptAsync("window.testStartupError||'нет сообщения'"));
+                for(int i=0;i<60;i++){
+                    if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.state==='unknown'")=="true")break;
+                    await Task.Delay(100);
+                }
+                if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.state==='unknown'")!="true")
+                    throw new IOException("Проверка запуска без Dota: ожидался статус отсутствующей игры.");
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 foreach(var zoom in new[]{1.25,1.5}){
                     Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;
@@ -419,7 +434,9 @@ internal sealed class StudioMenuRenderer : ToolStripRenderer {
 
 internal static class MenuPack {
     static string Hash(string path){using(var sha=SHA256.Create())using(var f=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","");}
+    internal static bool SkipSteamDiscoveryForTests;
     static string SteamGame() {
+        if(SkipSteamDiscoveryForTests)return null;
         var root=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam","SteamPath",null) as string;
         if(root!=null){
             var libs=new System.Collections.Generic.List<string>{root};
@@ -512,7 +529,7 @@ internal static class MenuPack {
             File.Delete(marker);
         }
     }
-    static string Assets{get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www","assets");}}
+    static string Assets{get{return Path.Combine(StudioInterface.Folder,"assets");}}
     internal static void RequireClosed(){
         var running=Process.GetProcessesByName("dota2");
         try{if(running.Length>0)throw new IOException("Закройте Dota 2 перед изменением оформления.");}
@@ -781,7 +798,7 @@ internal static class FontPack {
         string prompt=key==null?"Восстановить прежний шрифт?":info.state=="external"?
             "Сохранить резервную копию существующего Radiance и установить выбранный шрифт?":"Установить выбранный шрифт в Dota 2?";
         if(MessageBox.Show(owner,prompt+"\n"+Target(game),"Шрифты Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-        Change(data,game,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www","fonts"),key,expected,true);
+        Change(data,game,Path.Combine(StudioInterface.Folder,"fonts"),key,expected,true);
     }
     internal static void RestoreOwned(string data){
         MenuPack.RequireClosed();
@@ -794,7 +811,7 @@ internal static class FontPack {
     internal static void Verify(string report){
         var temp=Path.Combine(Path.GetDirectoryName(report),"font-test-"+Guid.NewGuid().ToString("N"));
         var data=Path.Combine(temp,"profile");var game=Path.Combine(temp,"game-root");
-        var catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www","fonts");
+        var catalog=Path.Combine(StudioInterface.Folder,"fonts");
         Directory.CreateDirectory(data);string dest=Target(game);Directory.CreateDirectory(Path.GetDirectoryName(dest));
         string sample=Path.Combine(temp,"font-sample.otf");
         foreach(var family in Keys){Extract(catalog,family,sample);File.Delete(sample);}

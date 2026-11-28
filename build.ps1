@@ -1,4 +1,4 @@
-﻿param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release')
+param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Check-Exit { if($LASTEXITCODE -ne 0){throw "Build step failed ($LASTEXITCODE)"} }
@@ -27,8 +27,13 @@ if(!(Test-Path "$sdk/lib/net462/Microsoft.Web.WebView2.Core.dll")){
 foreach($file in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll'){Copy-Item "$sdk/lib/net462/$file" $OutputDirectory -Force}
 Copy-Item "$sdk/runtimes/win-x64/native/WebView2Loader.dll" $OutputDirectory -Force
 $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-& $csc /nologo /win32icon:designer/assets/studio.ico /target:winexe /platform:x64 /optimize+ /utf8output /out:$OutputDirectory\PlaysinStudio.exe /r:$OutputDirectory\Microsoft.Web.WebView2.Core.dll /r:$OutputDirectory\Microsoft.Web.WebView2.WinForms.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\*.cs
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$interfaceZip=Join-Path (Resolve-Path '.build') ('interface-'+[Guid]::NewGuid()+'.zip')
+try {
+[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path "designer").Path,$interfaceZip)
+& $csc /resource:"$interfaceZip,Playsin.Interface.zip" /nologo /win32icon:designer/assets/studio.ico /target:winexe /platform:x64 /optimize+ /utf8output /out:$OutputDirectory\PlaysinStudio.exe /r:$OutputDirectory\Microsoft.Web.WebView2.Core.dll /r:$OutputDirectory\Microsoft.Web.WebView2.WinForms.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\*.cs
 Check-Exit
+} finally { Remove-Item -LiteralPath $interfaceZip -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Force $OutputDirectory/licenses | Out-Null
 Copy-Item LICENSE $OutputDirectory/licenses/Code-GPL-3.0.txt -Force
 Copy-Item docs/ASSETS.md $OutputDirectory/licenses/Assets.md -Force

@@ -35,6 +35,7 @@ internal static class PackInspection {
     const string PortraitMovie="panorama/videos/dota_studio/portrait.webm";
     static readonly Dictionary<string,string[]> Groups=new Dictionary<string,string[]>{
         {"Принятие матча",new[]{"panorama/layout/popups/popup_accept_match.vxml_c","panorama/styles/popups/popup_accept_match.vcss_c"}},
+        {"MMR в истории матчей",new[]{"panorama/layout/dashboard_page_profile_hero_stats.vxml_c","panorama/scripts/playsin_history_mmr.vjs_c"}},
         {"Лавка конфет",new[]{"panorama/scripts/ancient_candy_tracker.vjs_c","panorama/layout/events/dark_carnival/page_dark_carnival_candy_shop.vxml_c"}},
         {"Точечный английский",new[]{"resource/localization/dota_russian.txt","resource/localization/richpresence_russian.txt"}}
     };
@@ -550,7 +551,7 @@ internal static class PackInspection {
             }
             string game=MenuPack.FindGame(owner,data);
             Send(view,new {type="packInspection",state="busy"});
-            var result=await Task.Run(()=>Analyze(zip,game,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"www","assets")));
+            var result=await Task.Run(()=>Analyze(zip,game,Path.Combine(StudioInterface.Folder,"assets")));
             Send(view,result);
         }catch(Exception ex){Send(view,new {type="packInspection",state="error",detail=ex.Message});}
         finally{examining=false;}

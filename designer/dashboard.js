@@ -54,7 +54,7 @@ export function bindDashboard(settings,persist,status){
   paint();
   $('tone').onchange=()=>{settings.tone=$('tone').value;paint();persist()};
   $('lessMotion').onchange=()=>{settings.lessMotion=$('lessMotion').checked;paint();persist()};
-  const states={installed:'Сборка студии установлена',occupied:'Слот занят другим или изменённым пакетом',available:'Слот pak02 свободен',unknown:'Папка игры не найдена автоматически',running:'Dota 2 открыта. Для изменений закройте игру'};
+  const states={installed:'Сборка студии установлена',occupied:'Слот занят другим или изменённым пакетом',available:'Слот pak02 свободен',unknown:'Dota 2 не найдена. Редактор и экспорт ZIP доступны.',running:'Dota 2 открыта. Для изменений закройте игру'};
   window.chrome?.webview?.addEventListener('message',e=>{
     if(e.data?.type!=='installStatus')return;
     const state=e.data.state;

@@ -30,7 +30,7 @@ function safeSettings(input,includePrivate){
   valid(isObject(input));
   const out={};
   out.personalAbilityIcons=input.personalAbilityIcons===true;
-  for(const k of ['accept','candy','clock','english','lessMotion','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
+  for(const k of ['accept','candy','historyMmr','clock','english','lessMotion','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
   out.sceneRules=normaliseSceneRules(input.sceneRules);
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
   out.sceneRulesLive=input.sceneRulesLive===true;

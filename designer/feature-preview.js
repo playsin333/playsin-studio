@@ -135,6 +135,11 @@ export function bindPreviews(area,settings,{storage,changeEnglish,openHistory}){
     if(document.hidden||document.body.dataset.page!=='features')return;
     if(key==='accept')accept();
     if(key==='candy')candy();
+    if(key==='historyMmr'){
+      area.append(el('strong','','Пример строки: Победа  +24 MMR'),el('p','','Для записи нужны рейтинговый матч, исход и оба значения MMR. Строки без совпадения сохраняют штатный вид.'),action('Открыть журнал матчей',()=>{
+        openPage('widgets');document.getElementById('openMatchJournal').click();
+      }));
+    }
     if(key==='english')english();
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
