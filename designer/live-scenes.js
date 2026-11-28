@@ -96,12 +96,12 @@ export async function liveLobbyFiles(live,features,read,clearNav){
     scenes.push({movie,title,widgets:widgetScriptConfig(entries)});
   }
   if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':'')+'}');
-  const home=await read(clearNav?'assets/layout-live-clear-nav.bin':'assets/layout-live.bin');
+  const home=await read(features.dashboardBackground?'assets/layout-live-dashboard.bin':clearNav?'assets/layout-live-clear-nav.bin':'assets/layout-live.bin');
   files.push(['vxml_c','panorama/layout','dashboard_page_home',home]);
   let css=appendCss(await read('modules/live-home.vcss_c'),homeCss.join(''));
   if(references.size)css=addImageDependencies(css,[...references]);
   files.push(['vcss_c','panorama/styles','dashboard_page_home',css]);
-  const config=JSON.stringify({rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live)}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const config=JSON.stringify({dashboardBackground:features.dashboardBackground===true,rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live)}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   if(config.length>4*1024*1024)throw Error('Описание сцен превышает 4 МиБ. Сократите количество правил или виджетов.');
   const script=rewriteBlocks(await read('modules/live-scenes.vjs_c'),(tag,data)=>{
     if(tag!=='DATA')return data;

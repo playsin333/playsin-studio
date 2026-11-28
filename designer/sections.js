@@ -1,4 +1,5 @@
 import {bindFeatures} from './features.js';
+import {bindHeroGrids} from './hero-grids.js';
 import {bindHeroes} from './heroes.js';
 import {bindSounds} from './sounds.js';
 import {bindItems} from './items.js';
@@ -6,7 +7,7 @@ import {setupFonts} from './fonts.js';
 import {bindPortrait} from './portrait.js';
 import {setupHud} from './hud.js';
 
-const symbols={home:'🏠',themes:'🎨',features:'✨',lobby:'🎛️',hud:'🛡️',portrait:'🖼️',items:'🎒',heroes:'⚔️',widgets:'🧩',fonts:'✒️',settings:'⚙️'};
+const symbols={home:'🏠',themes:'🎨',features:'✨',lobby:'🎛️',hud:'🛡️',portrait:'🖼️',items:'🎒',heroes:'⚔️',heroGrids:'▦',widgets:'🧩',fonts:'✒️',settings:'⚙️'};
 export async function setupSections(storage,status){
   const $=id=>document.getElementById(id);
   const settings=Object.assign({accept:false,candy:false,prior:0,font:'play'},await storage('readonly',s=>s.get('features')));
@@ -29,6 +30,7 @@ export async function setupSections(storage,status){
       document.dispatchEvent(new Event('studio-preview-refresh'));
     };
   }
+  bindHeroGrids();
   bindFeatures(settings,persist,status,storage);
   document.querySelector('[data-page=home]').click();
   setupFonts(settings,persist);

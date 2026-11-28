@@ -47,6 +47,7 @@ export function bindPanelEditor({board,model,select,apply,status}){
       n.disabled=!editing||reference;n.setAttribute('aria-pressed',String(!n.disabled&&id===selected));paint(n,state.panelSkins);
     }
     board.classList.toggle('clear-social',state.panelSkins?.profile?.transparent===true);
+    board.classList.toggle('flat-search',state.panelSkins?.search?.transparent===true);
     placeGuild(nodes.guild,studioLayerRect(state.studioLayers,'party'));
   }
   function inspect(id,pane,heading){

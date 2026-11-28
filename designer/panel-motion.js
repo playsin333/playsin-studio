@@ -71,7 +71,7 @@ function patch(xml,slot,value){
   if(at<0||slot.length!==value.length)throw Error('Неполный шаблон игровой кнопки.');
   xml.set(new TextEncoder().encode(value),at);
 }
-export async function playMotionResources(skin){
+export async function playMotionResources(skin,compactRanked){
   const info=await readGif(skin.media),{count,repeats,interval}=schedule(info.times,info.duration);
   const cols=Math.min(8,count),atlas=new OffscreenCanvas(cols*width,Math.ceil(count/cols)*height);
   const ctx=atlas.getContext('2d');ctx.imageSmoothingQuality='high';
@@ -85,7 +85,7 @@ export async function playMotionResources(skin){
       if(skin.tone){ctx.fillStyle=skin.tone;ctx.globalAlpha=.38;ctx.fillRect(x,y,width,height);ctx.globalAlpha=1}
     }
   });
-  const response=await fetch(new URL('./modules/panel-play-motion.vxml_c',import.meta.url));
+  const response=await fetch(new URL(compactRanked?'./modules/ranked-play-motion.vxml_c':'./modules/panel-play-motion.vxml_c',import.meta.url));
   if(!response.ok)throw Error('Не найден игровой шаблон анимации кнопки.');
   const xml=new Uint8Array(await response.arrayBuffer());
   patch(xml,'DScnt',String(count).padStart(5,'0'));

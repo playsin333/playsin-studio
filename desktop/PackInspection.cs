@@ -17,6 +17,7 @@ internal static class PackInspection {
     const string PlayStyle="panorama/styles/play.vcss_c";
     const string PanelNav="panorama/images/dota_studio/panel_nav_png.vtex_c";
     const string PanelPlay="panorama/images/dota_studio/panel_play_png.vtex_c";
+    const string RankedPanel="panorama/scripts/playsin_ranked_panel.vjs_c";
     const string PlayLayout="panorama/layout/play.vxml_c";
     const string PanelPlayMotion="panorama/images/dota_studio/panel_play_motion_png.vtex_c";
     const string PanelGuild="panorama/images/dota_studio/panel_guild_png.vtex_c";
@@ -35,7 +36,8 @@ internal static class PackInspection {
     const string PortraitMovie="panorama/videos/dota_studio/portrait.webm";
     static readonly Dictionary<string,string[]> Groups=new Dictionary<string,string[]>{
         {"Принятие матча",new[]{"panorama/layout/popups/popup_accept_match.vxml_c","panorama/styles/popups/popup_accept_match.vcss_c"}},
-        {"Прозрачная подложка профиля",new[]{"panorama/styles/friend_menu.vcss_c","panorama/styles/showcase/mini_showcase.vcss_c"}},
+        {"Оформление поиска друзей",new[]{"panorama/styles/friend_menu.vcss_c"}},
+        {"Прозрачная подложка профиля",new[]{"panorama/styles/showcase/mini_showcase.vcss_c"}},
         {"MMR в истории матчей",new[]{"panorama/layout/dashboard_page_profile_hero_stats.vxml_c","panorama/scripts/playsin_history_mmr.vjs_c"}},
         {"Лавка конфет",new[]{"panorama/scripts/ancient_candy_tracker.vjs_c","panorama/layout/events/dark_carnival/page_dark_carnival_candy_shop.vxml_c"}},
         {"Точечный английский",new[]{"resource/localization/dota_russian.txt","resource/localization/richpresence_russian.txt"}}
@@ -297,9 +299,11 @@ internal static class PackInspection {
     static List<string> Modules(Index index,string script){
         var modules=new List<string>();
         if(index.files.ContainsKey(Layout))modules.Add("Лобби");
+        if(index.files.ContainsKey(SharedDashboard))modules.Add("Общий фон вкладок");
         if(index.files.ContainsKey(LiveScript))modules.Add("Автосмена сцен в игре");
         if(index.files.ContainsKey(LobbyPositions)&&!index.files.ContainsKey(PanelNav)&&!index.files.ContainsKey(PanelGuild))modules.Add("Положение панелей лобби");
         if(index.files.ContainsKey(PanelNav))modules.Add("Фон верхней навигации");
+        if(index.files.ContainsKey(RankedPanel))modules.Add("Компактная рейтинговая панель");
         if(index.files.ContainsKey(PanelPlay))modules.Add("Фон кнопки «Играть»");
         if(index.files.ContainsKey(PanelPlayMotion))modules.Add("GIF кнопки «Играть»");
         if(index.files.ContainsKey(PanelGuild))modules.Add("Фон гильдии");
@@ -423,9 +427,14 @@ internal static class PackInspection {
         Require(movie,"Неизвестный вариант рамки HUD или отсутствует видео портрета.");
         return null; // Classic portrait-only packages contain layout, stylesheet and movie.
     }
+    const string SharedDashboard="panorama/layout/dashboard.vxml_c";
     static Item[] CheckComposition(Index index,string assets){
         var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay};
-        known.UnionWith(new[]{PlayStyle,PanelNav,PanelPlay,PanelGuild,PlayLayout,PanelPlayMotion});
+        if(index.files.ContainsKey(SharedDashboard)){
+            Require(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&index.files.ContainsKey(LobbyPositions),"Для общего фона вкладок нужны лобби, ролик и стиль панели.");
+            known.Add(SharedDashboard);
+        }
+        known.UnionWith(new[]{RankedPanel,PlayStyle,PanelNav,PanelPlay,PanelGuild,PlayLayout,PanelPlayMotion});
         bool live=index.files.ContainsKey(LiveScript);
         Require(live==index.files.ContainsKey(LiveStyle)&&(!live||(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&!index.files.ContainsKey(Widgets))),"Неполный набор для автоматической смены сцен.");
         if(live){
@@ -433,10 +442,11 @@ internal static class PackInspection {
             known.UnionWith(index.files.Keys.Where(p=>LiveMovie.IsMatch(p)));
         }
         Require(index.files.Count>0,"В пакете нет ресурсов.");
+        bool ranked=index.files.ContainsKey(RankedPanel);
         bool staticPlay=index.files.ContainsKey(PanelPlay),animatedPlay=index.files.ContainsKey(PanelPlayMotion);
-        Require(!(staticPlay&&animatedPlay)&&(staticPlay||animatedPlay)==index.files.ContainsKey(PlayStyle),"Для фона кнопки «Играть» нужны одна текстура и соответствующий стиль.");
-        Require(animatedPlay==index.files.ContainsKey(PlayLayout),"Для GIF кнопки «Играть» требуется игровой слой анимации.");
-        Require(!index.files.ContainsKey(PlayStyle)||index.files.ContainsKey(Layout),"Для оформления кнопки требуется лобби.");
+        Require(!(staticPlay&&animatedPlay)&&(staticPlay||animatedPlay||ranked)==index.files.ContainsKey(PlayStyle),"Для фона кнопки «Играть» нужны одна текстура и соответствующий стиль.");
+        Require((animatedPlay||ranked)==index.files.ContainsKey(PlayLayout),"Для GIF кнопки «Играть» требуется игровой слой анимации.");
+        Require(!(staticPlay||animatedPlay)||index.files.ContainsKey(Layout),"Для оформления кнопки требуется лобби.");
         Require((!index.files.ContainsKey(PanelNav)&&!index.files.ContainsKey(PanelGuild))||index.files.ContainsKey(LobbyPositions),"Для оформления гильдии и навигации требуется стиль главного меню.");
         CheckAbilityAnimations.Validate(index.files.Keys,assets);
         Dictionary<string,Item> itemsCatalog=null,abilitiesCatalog=null;
@@ -464,6 +474,7 @@ internal static class PackInspection {
             Require(catalog.TryGetValue(path,out row),"Путь иконки отсутствует в каталоге: "+path);
             items.Add(row);
         }
+        Require(!index.files.ContainsKey("panorama/styles/showcase/mini_showcase.vcss_c")||index.files.ContainsKey("panorama/styles/friend_menu.vcss_c"),"Для прозрачного профиля требуется стиль друзей.");
         Require(index.files.ContainsKey(Layout)||(!index.files.ContainsKey(Movie)&&!index.files.ContainsKey(Widgets)&&!index.files.ContainsKey(LobbyPositions)),"Для фона и виджетов требуется ресурс лобби.");
         foreach(var g in Groups){
             Require(!g.Value.Any(index.files.ContainsKey)||CompleteGroup(index,g.Value),"В пакете неполный набор ресурсов: "+g.Key+".");
@@ -534,6 +545,53 @@ internal static class PackInspection {
         }
         return new {type="packInspection",state="ok",file=Path.GetFileName(zip),count=index.files.Count,theme=IdentifyMovie(index,assets),
             modules=modules,items=package.items,abilities=package.abilities,compared=game!=null,scanned=scanned,slots=slots,warnings=warnings};
+    }
+    internal static string InstalledReport(string game,string data){
+        string path=MenuPack.Slot(game);
+        if(!File.Exists(path))return "Файл не найден: "+path;
+        var lines=new List<string>{path};
+        var state=MenuPack.SlotState(path,Path.Combine(data,"menu-owned.txt"));
+        lines.Add(state=="installed"?"Контрольная сумма совпадает с последней установкой студии.":"Файл отличается от последней установки студии или установлен вручную.");
+        using(var file=File.OpenRead(path)){
+            var index=new Index(new Input(file),file.Length,false);
+            lines.Add("Размер: "+(file.Length/1024.0).ToString("N0")+" КиБ. Ресурсов: "+index.files.Count+". Разметка лобби: "+(index.files.ContainsKey(Layout)?"есть":"отсутствует")+". Видеофон лобби: "+(index.files.ContainsKey(Movie)?"есть":"отсутствует")+".");
+            foreach(var other in Directory.GetFiles(Path.GetDirectoryName(path),"pak*_dir.vpk")){
+                string name=Path.GetFileName(other);
+                if(String.Equals(other,path,StringComparison.OrdinalIgnoreCase)||name.Equals("pak01_dir.vpk",StringComparison.OrdinalIgnoreCase))continue;
+                try{using(var f=File.OpenRead(other)){
+                    var otherIndex=new Index(new Input(f),f.Length,false);
+                    int count=index.files.Values.Count(r=>otherIndex.files.ContainsKey(r.path)&&otherIndex.files[r.path].crc!=r.crc);
+                    if(count>0)lines.Add(name+": совпадающих путей с другим содержимым — "+count+".");
+                }}catch(Exception ex){if(!IsFileError(ex))throw;lines.Add(name+": не удалось прочитать каталог.");}
+            }
+        }
+        var manifest=Path.GetFullPath(Path.Combine(game,"..","..","appmanifest_570.acf"));
+        if(File.Exists(manifest)){
+            var matches=Regex.Matches(File.ReadAllText(manifest),"\"language\"\\s+\"([^\"]+)\"");
+            var languages=matches.Cast<Match>().Select(m=>m.Groups[1].Value).Distinct().ToArray();
+            if(languages.Length>0)lines.Add("Язык в манифесте Steam: "+String.Join(", ",languages)+".");
+        }
+        string boot=Path.Combine(game,"game","dota","cfg","boot.vcfg");
+        if(File.Exists(boot)){
+            string config=File.ReadAllText(boot);
+            var audio=Regex.Match(config,@"(?im)^\s*""AudioLanguage""\s+""([a-z_]+)""");
+            var ui=Regex.Match(config,@"(?im)^\s*""UILanguage""\s+""([a-z_]+)""");
+            if(ui.Success)lines.Add("Язык интерфейса в boot.vcfg: "+ui.Groups[1].Value+".");
+            if(audio.Success){
+                string language=audio.Groups[1].Value;
+                lines.Add("Язык аудиоресурсов в boot.vcfg: "+language+"."+
+                    (language.Equals("russian",StringComparison.OrdinalIgnoreCase)?"":" Для пакета в dota_russian проверьте выбор русской озвучки в настройках Доты."));
+            }
+        }
+        lines.Add("Пакет лежит в каталоге аудиоресурсов dota_russian. Если вид остался штатным, сверьте папку игры, язык озвучки и параметры запуска в Steam. Перезапустите Доту после изменения настроек.");
+        return String.Join(Environment.NewLine+Environment.NewLine,lines);
+    }
+    internal static async Task ShowInstalled(IWin32Window owner,string data){
+        try{
+            string game=MenuPack.FindGame(owner,data);if(game==null)return;
+            string report=await Task.Run(()=>InstalledReport(game,data));
+            MessageBox.Show(owner,report,"Проверка установленного pak02");
+        }catch(Exception e){MessageBox.Show(owner,e.Message,"Проверка установленного pak02");}
     }
     static bool IsFileError(Exception ex){
         return ex is IOException||ex is UnauthorizedAccessException||ex is InvalidDataException||ex is ArgumentException||ex is System.Security.SecurityException;

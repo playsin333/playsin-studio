@@ -36,6 +36,7 @@ export function bindWorkspace({current,first,openScene}){
       if(!target.getClientRects().length||target.dataset.editingObject)continue;
       const live=!!target.closest('.we-stage'),focused=live&&target.contains(document.activeElement)?document.activeElement.dataset.sceneObject:null;
       target.classList.toggle('clear-social',$('board').classList.contains('clear-social'));
+      target.classList.toggle('flat-search',$('board').classList.contains('flat-search'));
       const source=$('back').firstElementChild;
       if(!source)continue;
       const fragment=document.createDocumentFragment();

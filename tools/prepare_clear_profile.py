@@ -17,5 +17,13 @@ def prepare(vpk):
     sources=items(vpk,rules.__contains__)
     for path,rule in rules.items():
         (root/('clear-'+Path(path).name)).write_bytes(append_styles(sources[path],rule.encode()))
+    friend = 'panorama/styles/friend_menu.vcss_c'
+    flat = ','.join(scope + selector for selector in (
+        '#FriendsPanelHeader', '#FriendSearch TextEntry', '#FriendSearch TextEntry:hover',
+        '#FriendSearch.IsSearching TextEntry', '#FriendSearch TextEntry:focus')) + clear
+    flat += scope + '#FriendSearch TextEntry:focus{border-bottom:1px solid #a8b7be;}'
+    for prefix, css in [('flat-', flat), ('clear-flat-', rules[friend] + flat)]:
+        (root / (prefix + 'friend_menu.vcss_c')).write_bytes(append_styles(sources[friend], css.encode()))
+
 if __name__=='__main__':
     prepare(Path(sys.argv[1]))

@@ -64,6 +64,7 @@ export function bindDashboard(settings,persist,status){
     $('installPath').textContent=e.data.game||'Папку можно выбрать при применении оформления';
     $('homeInstallState').textContent=$('slotState').textContent;
     $('slotState').dataset.state=state;
+    $('slotState').dataset.slot=installed;
     const disabled=['occupied','running'].includes(state);
     document.querySelector('[data-native=install]').disabled=disabled;
   });

@@ -329,6 +329,13 @@ function props(){
       if(enabled)delete skins.profile;else skins.profile={transparent:true};
       render();save();
     });toggle.id='profileClear';toggle.setAttribute('aria-pressed',String(enabled));pane.append(toggle);
+    const flat=model().panelSkins?.search?.transparent===true;
+    const flatSearch=btn('Плоский поиск',()=>{
+      checkpoint();const skins=model().panelSkins??={};
+      if(flat)delete skins.search;else skins.search={transparent:true};
+      render();save();
+    });
+    flatSearch.id='flatSearch';flatSearch.setAttribute('aria-pressed',String(flat));pane.append(flatSearch);
   }
   if(!isSocial){
     const notice=document.createElement('div');notice.className='quiet-lobby-hint';

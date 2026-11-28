@@ -86,7 +86,7 @@
         var d=new Date();
         var minute=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
         var match=studioLastPlayedMatch();
-        var r=select(match,minute), node=page.FindChildTraverse('DotaStudioLobbyMovie');
+        var r=select(match,minute), node=config.dashboardBackground?dashboard.FindChildTraverse('PlaysinDashboardMovie'):page.FindChildTraverse('DotaStudioLobbyMovie');
         if(node && choices.length && !picker)createPicker();
         var movie=manual<0?config.scenes[r.target].movie:config.scenes[choices[manual]].movie;
         if(node && (r.target!==active||r.index!==lastRule||movie!==activeMovie)){

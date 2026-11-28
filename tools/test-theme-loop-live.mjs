@@ -34,3 +34,12 @@ live.movie=async s=>(await fetch('assets/'+(s.preset==='stock'?'neutral':s.prese
 const packed=Buffer.from(await (await makePack(cards,null,features,{live})).arrayBuffer());
 for(const name of ['dota_studio_live','dashboard_page_home','scene_1','lobby'])assert(packed.includes(Buffer.from(name)),name);
 console.log('PASS loop validation, selective theme import with other sounds and journal preserved, ordered live rules and compiled multi-scene ZIP.');
+
+// Both export modes must move the movie to the dashboard, even without panel skins.
+for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]]){
+  const shared=Buffer.from(await (await makePack(cards,movie,{...features,dashboardBackground:true},options)).arrayBuffer());
+  assert(shared.includes(Buffer.from('PlaysinDashboardMovie')));
+  assert(shared.includes(Buffer.from('DOTADashboard #TopBarSecondaryTabs')));
+  assert(!packed.includes(Buffer.from('PlaysinDashboardMovie{brightness:')));
+}
+console.log('PASS shared dashboard layer in static and live packages.');

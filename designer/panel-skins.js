@@ -32,7 +32,7 @@ async function texture(id,skin){
   if(skin.tone){p.fillStyle=skin.tone;p.globalAlpha=skin.media ? 0.38 : 1;p.fillRect(0,0,w,h)}
   return pngTexture(await png(c),w,h);
 }
-export async function panelResources(skins){
+export async function panelResources(skins,compactRanked){
   const files=[],home=[],play=[];
   // Panorama rejects a chain of :not() predicates on DOTAPlay. Use the same
   // positive state selectors as Valve's play.css and preserve restricted states.
@@ -42,7 +42,7 @@ export async function panelResources(skins){
     const skin=skinState(skins?.[id],id);if(!Object.keys(skin).length)continue;
     if(id==='play'&&skin.media?.type==='image/gif'){
       const {playMotionResources}=await import('./panel-motion.js');
-      files.push(...await playMotionResources(skin));
+      files.push(...await playMotionResources(skin,compactRanked));
       const layer=' #DotaStudioPlayMotion';
       play.push('#DotaStudioPlayMotion{visibility:collapse;ignore-parent-flow:true;width:100%;height:100%;horizontal-align:center;vertical-align:center;}'+available+layer+'{visibility:visible;}'+blocked.map(selector=>selector+layer).join(',')+'{visibility:collapse;}');
       continue;
@@ -57,13 +57,18 @@ export async function panelResources(skins){
       play.push('#PlayButton{background-image:url("'+url+'");background-color:transparent;box-shadow:none;border-color:transparent;}#PlayButton:hover{box-shadow:none;}');
     }else if(id==='play')play.push(available+'{'+bg+'background-size:100% 100%;}'+blocked.join(',')+'{background-image:none;}');
   }
-  if(skins?.profile?.transparent){
+  const clearProfile=skins?.profile?.transparent===true, flatSearch=skins?.search?.transparent===true;
+  if(clearProfile||flatSearch){
+    const prefix=clearProfile?(flatSearch?'clear-flat-':'clear-'):'flat-';
+    const response=await fetch('modules/'+prefix+'friend_menu.vcss_c');
+    if(!response.ok)throw Error('Отсутствует стиль панели друзей.');
+    files.push(['vcss_c','panorama/styles','friend_menu',new Uint8Array(await response.arrayBuffer())]);
+  }
+  if(clearProfile){
     home.push('.OnHomePage #SocialControls #FriendlistBottom{background-image:none;background-color:#0000;border-color:#0000;box-shadow:none;}');
-    for(const [dir,name] of [['panorama/styles','friend_menu'],['panorama/styles/showcase','mini_showcase']]){
-      const response=await fetch('modules/clear-'+name+'.vcss_c');
-      if(!response.ok)throw Error('Отсутствует стиль прозрачного профиля.');
-      files.push(['vcss_c',dir,name,new Uint8Array(await response.arrayBuffer())]);
-    }
+    const response=await fetch('modules/clear-mini_showcase.vcss_c');
+    if(!response.ok)throw Error('Отсутствует стиль прозрачного профиля.');
+    files.push(['vcss_c','panorama/styles/showcase','mini_showcase',new Uint8Array(await response.arrayBuffer())]);
   }
   return {files,home:home.join(''),play:play.join('')};
 }

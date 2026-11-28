@@ -113,5 +113,5 @@ body.editing #board.zones:not(.compare) :is(.skin-surface,.chat,.profile,.party-
 :is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview).clear-social .profile .mini,
 :is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview).clear-social .friend-rail{background:transparent;box-shadow:none}
 .clear-social .native-profile-head{content:url("assets/profile-head-clear.webp")}
-.clear-social .friend-rail .friends{content:url("assets/search-clear.webp")}
+.clear-social .friend-rail .friends,.flat-search .friend-rail .friends{content:url("assets/search-clear.webp")}
 .clear-social .native-party{content:url("assets/party-neutral-clear.webp")}

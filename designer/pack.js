@@ -43,8 +43,9 @@ async function lobbyFiles(cards,movie,features,scene,clearNav){
   if(features.widgets?.lastRanked)await loadMatchImages();
   const entries=widgetEntries(features,scene);
   const showWidgets=entries.length>0;
-  const layout=await bytes('assets/layout'+(movie?'-film':'')+(showWidgets?'-clock':'')+(movie&&clearNav?'-clear-nav':'')+'.bin');
-  if(movie)writeSlot(layout,'DS_LOBBY_MOVIE_',120,'width:100%;height:100%;'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':''));
+  const homeMovie=movie&&!features.dashboardBackground;
+  const layout=await bytes('assets/layout'+(homeMovie?'-film':'')+(showWidgets?'-clock':'')+(homeMovie&&clearNav?'-clear-nav':'')+'.bin');
+  if(homeMovie)writeSlot(layout,'DS_LOBBY_MOVIE_',120,'width:100%;height:100%;'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':''));
   if(showWidgets)patchWidgetLayout(layout,entries,writeSlot);
   for(const [i,c] of cards.entries()){
     const marker='DS_CARD_'+i+'_';
@@ -85,17 +86,37 @@ export async function makePack(cards,movie,features={},options={}){
   const live=features.includeLobby!==false&&options.live ? await liveLobbyFiles(options.live,features,bytes,clearNav) : null;
   const files=features.includeLobby===false?[]:live?live.files:await lobbyFiles(cards,movie,features,options.scene||'normal',clearNav);
   if(features.includeLobby!==false){
-    const skins=await panelResources(options.panelSkins);
+    const skins=await panelResources(options.panelSkins,features.compactRanked);
     files.push(...skins.files);
     const style=await lobbyPositions(live?{}:options.studioLayers,skins.home);
-    if(live?.socialCss){
+    const shared=features.dashboardBackground===true&&(live||movie);
+    let dashboardRules=live?.socialCss||'';
+    if(shared){
+      files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/shared-dashboard.vxml_c')]);
+      const nav=options.panelSkins?.nav;
+      if(clearNav||(!nav?.tone&&!nav?.media))dashboardRules+='DOTADashboard #TopBarBackground{opacity:0;}DOTADashboard #TopBarHome #SimpleDotaLogo{opacity:1;pre-transform-scale2d:0.8;transform:translateY(-12px);}DOTADashboard #HomeButtonMap{opacity:0;}';
+      dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+(features.backgroundMono?'0':'1')+';}'+
+        'DOTADashboard #TopBarSecondaryTabs{background-color:#12192266;}DOTADashboard .TopBarMenuItem Label{color:#c4cdd6;text-shadow:0px 1px 4px #000e;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
+        '#DashboardForeground DOTAWatchLivePage .WatchBGDark,#DashboardForeground DOTACollectionPage .ViewerContainer{background-color:#101820ce;}';
+    }
+    if(dashboardRules){
       const resource=style?.[3]||await bytes('modules/lobby-positions.vcss_c');
-      files.push(['vcss_c','panorama/styles','dashboard',appendCss(resource,live.socialCss)]);
+      files.push(['vcss_c','panorama/styles','dashboard',appendCss(resource,dashboardRules)]);
     }else if(style)files.push(style);
     if(skins.play){
       const play=await bytes('modules/panel-play.vcss_c');writeSlot(play,'/*DS_PANEL_SKIN*/',1024,skins.play);
       files.push(['vcss_c','panorama/styles','play',play]);
     }
+  }
+  if(features.compactRanked){
+    const path='panorama/scripts',name='playsin_ranked_panel';
+    const rankedSource=await bytes('modules/ranked-panel.js');
+    const script=rewriteBlocks(await bytes('modules/dota_studio_clock.vjs_c'),(tag,data)=>tag==='DATA'?rankedSource:data);
+    files.push(['vjs_c',path,name,script]);
+    if(!files.some(f=>f[0]==='vxml_c'&&f[2]==='play'))files.push(['vxml_c','panorama/layout','play',await bytes('modules/ranked-play.vxml_c')]);
+    let style=files.find(f=>f[0]==='vcss_c'&&f[2]==='play');
+    if(!style){style=['vcss_c','panorama/styles','play',await bytes('modules/panel-play.vcss_c')];files.push(style);}
+    style[3]=appendCss(style[3],new TextDecoder().decode(await bytes('modules/ranked-panel.css')));
   }
   for(const [selection,encode] of [[options.items,itemResources],[options.abilities,abilityResources]]){
     if(!selection?.length)continue;

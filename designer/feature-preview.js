@@ -141,6 +141,13 @@ export function bindPreviews(area,settings,{storage,changeEnglish,openHistory}){
       }));
     }
     if(key==='english')english();
+    if(key==='dashboardBackground'){
+      area.append(el('strong','','Общий фон для страниц главного меню'),el('p','','Выберите фон в лобби. После применения сборки он появится под вкладками. Для нескольких фонов откройте «Фоны в игре…» в редакторе лобби.'),action('Открыть лобби',()=>openPage('lobby')));
+    }
+    if(key==='compactRanked'){
+      area.append(el('strong','','Рейтинговая игра'),el('p','','У доступного рейтингового режима остаются название и ваша медаль. Нажмите «Настройки», чтобы изменить роли, выбрать другой режим или начать поиск штатной кнопкой Доты.'));
+    }
+
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
       figure.append(gameImage('sunset.webp','Пример фона сцены'));

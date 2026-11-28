@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.5.1");
+    static readonly Version Current = new Version("1.6.0");
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -188,12 +188,15 @@ internal sealed class Studio : Form {
             view.CoreWebView2.WebMessageReceived+=async(s,e)=>{
                 if(e.Source!=Home)return;
                 var command=e.TryGetWebMessageAsString();
+                if(command.StartsWith("heroGridInstall:",StringComparison.Ordinal)){HeroGridInstall.Install(this,view.CoreWebView2,data,command.Substring("heroGridInstall:".Length));return;}
+                if(command.StartsWith("gridCatalog:",StringComparison.Ordinal)){await GridStudioCatalog.Load(view.CoreWebView2,command);return;}
                 if(command.StartsWith("gridLoad:",StringComparison.Ordinal)){await GridStudioBackground.Load(view.CoreWebView2,command);return;}
                 if(command.StartsWith("gridRelease:",StringComparison.Ordinal)){GridStudioBackground.Release(command.Substring(12));return;}
                 if(command.StartsWith("fontInstall:",StringComparison.Ordinal)){await RunFontAction(command.Substring("fontInstall:".Length));return;}
                 switch(command){
                     case "fontRestore":await RunFontAction(null);break;
                     case "fontStatus":await SendFontStatus();break;
+                    case "inspectInstalled":await PackInspection.ShowInstalled(this,data);break;
                     case "inspectPack":await PackInspection.Show(this,data,view.CoreWebView2);break;
                     case "tray":Hide();break;
                     case "exit":ExitStudio();break;
@@ -211,10 +214,10 @@ internal sealed class Studio : Form {
                 for(int i=0;i<100;i++){await Task.Delay(150);if(await view.ExecuteScriptAsync("document.body.dataset.ready==='true'")=="true")break;}
                 if(await view.ExecuteScriptAsync("document.body.dataset.page==='home'")!="true")throw new IOException("Начальный экран не открылся: "+await view.ExecuteScriptAsync("window.testStartupError||'нет сообщения'"));
                 for(int i=0;i<60;i++){
-                    if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.state==='unknown'")=="true")break;
+                    if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.slot==='unknown'")=="true")break;
                     await Task.Delay(100);
                 }
-                if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.state==='unknown'")!="true")
+                if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.slot==='unknown'")!="true")
                     throw new IOException("Проверка запуска без Dota: "+await view.ExecuteScriptAsync("JSON.stringify([document.getElementById('slotState').dataset.state,window.testStartupError])"));
                 var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-signature small,.version-tile p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
                 if(labels!="\""+Current+","+Current+"\"")throw new IOException("Версия в интерфейсе: "+labels);
@@ -233,6 +236,17 @@ internal sealed class Studio : Form {
                     using(var shot=File.Create(testReport+"."+suffix+".png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 }
                 Size=new Size(1420,850);view.ZoomFactor=1;
+                if(Environment.GetEnvironmentVariable("PLAYSIN_TEST_GRID_CATALOG")=="1"){
+                    await view.ExecuteScriptAsync("document.querySelector('[data-page=heroGrids]').click()");
+                    for(int i=0;i<120;i++){if(await view.ExecuteScriptAsync("document.querySelectorAll('#hgResults .hg-card').length>0")=="true")break;await Task.Delay(300);}
+                    if(await view.ExecuteScriptAsync("document.querySelectorAll('#hgResults .hg-card').length>0")!="true")throw new IOException("Каталог: "+await view.ExecuteScriptAsync("document.getElementById('hgStatus').textContent"));
+                    await view.ExecuteScriptAsync("document.querySelector('#hgResults .hg-card').click()");
+                    for(int i=0;i<120;i++){if(await view.ExecuteScriptAsync("!!document.querySelector('#hgPreview canvas')")=="true")break;await Task.Delay(300);}
+                    if(await view.ExecuteScriptAsync("!!document.querySelector('#hgPreview canvas')")!="true")throw new IOException("Сетка: "+await view.ExecuteScriptAsync("document.getElementById('hgDetailStatus').textContent"));
+                    await Task.Delay(700);
+                    using(var shot=File.Create(testReport+".hero-grids.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                    await view.ExecuteScriptAsync("document.getElementById('hgDialog').close()");
+                }
                 foreach(var page in new[]{"settings","fonts","widgets","portrait","items","heroes","hud","features"}){
                     var shown=await view.ExecuteScriptAsync("(()=>{const b=document.querySelector('[data-page="+page+"]');if(!b)return false;b.click();return document.body.dataset.page==='"
                                                             +page+"';})()");
@@ -338,7 +352,7 @@ internal sealed class Studio : Form {
                          picker.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
                          if(Math.abs(parseFloat(picker.style.left)*19.2-918)>1)throw Error('Picker position');
                          q('#board [data-panel-skin=nav]').click();q('#navTextOnly').click();
-                         q('#board [data-layer=profile]').click();q('#profileClear').click();
+                         q('#board [data-layer=profile]').click();q('#flatSearch').click();if(!q('#board').classList.contains('flat-search'))throw Error('Плоский поиск');q('#profileClear').click();
                          if(!q('#board').classList.contains('clear-social'))throw Error('Profile background');
                          q('#board [data-panel-skin=play]').click();q('#playTextOnly').click();
                          if(!q('#board .play').classList.contains('skin-custom'))throw Error('Play text only');
@@ -354,7 +368,7 @@ internal sealed class Studio : Form {
                          if(!packed)throw Error('Нет игрового ZIP: '+q('#status').textContent);
                          const archive=new TextDecoder('latin1').decode(await packed);
                          if(!archive.includes('""pickerKey"":""F9""')||!archive.includes('""pickerHidden"":true'))throw Error('Настройки кнопки не попали в игровой ZIP');
-                         if(!archive.includes('#TopBarHome #SimpleDotaLogo{opacity:1;')||!archive.includes('padding-top:0px;')||!archive.includes('PlaysinPageContent')||!archive.includes('#FriendMenu .LeftRailContain')||!archive.includes('#MiniShowcase .ShowcaseData'))throw Error('Нет стилей прозрачности в ZIP');
+                         if(!archive.includes('#TopBarHome #SimpleDotaLogo{opacity:1;')||!archive.includes('padding-top:0px;')||!archive.includes('PlaysinPageContent')||!archive.includes('TextEntry:focus{border-bottom:1px solid #a8b7be;}')||!archive.includes('#FriendMenu .LeftRailContain')||!archive.includes('#MiniShowcase .ShowcaseData'))throw Error('Нет стилей прозрачности в ZIP');
                          if(!archive.includes('margin-right:898px')||!archive.includes('background-color:transparent;box-shadow:none;border-color:transparent;'))
                            throw Error('В игровом ZIP нет позиции кнопки или прозрачного фона');
                          window.gridQA=video.videoWidth+'x'+video.videoHeight+' '+video.duration;

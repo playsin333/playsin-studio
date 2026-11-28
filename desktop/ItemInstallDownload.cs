@@ -80,7 +80,7 @@ internal sealed class ItemInstallDownload : IDisposable {
         try{
             if(cancelled){state="cancelled";message="Установка отменена.";}
             else if(completed){
-                if((isProject?installProject:install)(path)){state="installed";message=isProject?"Проект применён в Dota. Оформление загрузится при запуске игры.":"Иконки предметов установлены в pak02.";}
+                if((isProject?installProject:install)(path)){state="installed";message=isProject?"Пакет записан в dota_russian/pak02. Запустите Доту. Если оформление осталось штатным, нажмите «Проверить установку…».":"Иконки предметов установлены в pak02.";}
                 else{state="cancelled";message="Установка отменена.";}
             }
         }catch(Exception ex){message=ex.Message;}

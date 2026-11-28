@@ -64,6 +64,7 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
   function paintScene(values){
     const slot=$('themeSlot').value,scene=values.scenes[slot],settings=values.features;
     canvas.classList.toggle('clear-social',scene.panelSkins?.profile?.transparent===true);
+    canvas.classList.toggle('flat-search',scene.panelSkins?.search?.transparent===true);
     const fragment=document.createDocumentFragment();
     const back=scene.media?mediaNode(scene.media,'theme-back'):element('img','theme-back');
     if(!scene.media){back.src='assets/'+(wallpaper[scene.preset]||'neutral')+'.webp';back.alt=''}

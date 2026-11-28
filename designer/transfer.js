@@ -30,7 +30,7 @@ function safeSettings(input,includePrivate){
   valid(isObject(input));
   const out={};
   out.personalAbilityIcons=input.personalAbilityIcons===true;
-  for(const k of ['accept','candy','historyMmr','clock','english','lessMotion','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
+  for(const k of ['accept','candy','historyMmr','clock','english','lessMotion','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
   out.sceneRules=normaliseSceneRules(input.sceneRules);
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
   out.sceneRulesLive=input.sceneRulesLive===true;
@@ -92,9 +92,9 @@ export async function encodeProject(data,withHistory){
   }
   async function scene(s){
     const panelSkins={};
-    for(const key of [...Object.keys(panelSpec),'profile']){
+    for(const key of [...Object.keys(panelSpec),'profile','search']){
       const skin=s.panelSkins?.[key];
-      if(['play','nav','profile'].includes(key)&&skin?.transparent===true)panelSkins[key]={transparent:true};
+      if(['play','nav','profile','search'].includes(key)&&skin?.transparent===true)panelSkins[key]={transparent:true};
       else if(skin&&(skin.media||skin.tone))panelSkins[key]={tone:skin.tone,attachment:await attachment(skin.media,key+(key==='play'&&skin.media?.type==='image/gif'?'.gif':'.png'))};
     }
     return {...(s.loop?{loop:normaliseLoop(s.loop)}:{}),panelSkins,widgetSnapshot:sceneWidgetSnapshot(s.widgetSnapshot),preset:s.preset||'stock',cards:cards(s.cards),studioLayers:studioLayers(s.studioLayers),attachment:await attachment(s.media,s.media?.name||'Фон')};
@@ -163,8 +163,8 @@ export async function decodeProject(file){
     if(s.panelSkins!==undefined){
       valid(isObject(s.panelSkins));
       for(const [key,skin] of Object.entries(s.panelSkins)){
-        valid((Object.hasOwn(panelSpec,key)||key==='profile'&&skin?.transparent===true)&&isObject(skin));
-        if(['play','nav','profile'].includes(key)&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
+        valid((Object.hasOwn(panelSpec,key)||['profile','search'].includes(key)&&skin?.transparent===true)&&isObject(skin));
+        if(['play','nav','profile','search'].includes(key)&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
         const result={};
         if(skin.tone!=null){valid(/^#[0-9a-f]{6}$/i.test(skin.tone));result.tone=skin.tone}
         if(skin.attachment!=null){

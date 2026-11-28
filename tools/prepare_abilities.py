@@ -61,7 +61,7 @@ def prepare(vpk, viewer):
         assert hero_name and record["HeroID"].isdigit(), key
         portrait = PORTRAIT + key + "_png.vtex_c"
         assert portrait in names, portrait
-        hero = dict(key=key, title=hero_name, icon="assets/abilities/hero-" + key + ".webp",
+        hero = dict(key=key, id=int(record["HeroID"]), title=hero_name, icon="assets/abilities/hero-" + key + ".webp",
                     aliases=[s for s in [title(languages[1], full_key), *record.get("NameAliases", "").split(";")] if s and s != hero_name],
                     abilities=[], hudSlots=[None] * 6, slots={})
         heroes.append(hero)
