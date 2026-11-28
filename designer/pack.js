@@ -97,10 +97,14 @@ export async function makePack(cards,movie,features={},options={}){
     if(shared){
       files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/shared-dashboard.vxml_c')]);
       files.push(['vcss_c','panorama/styles','hero_loadout_background_images',await bytes('modules/shared-hero-loadout.vcss_c')]);
+      files.push(['vcss_c','panorama/styles','dashboard_page_profile_stats_shared',await bytes('modules/shared-profile-tables.vcss_c')]);
       files.push(['vcss_c','panorama/styles/events/dark_carnival','dark_carnival_shared',await bytes('modules/shared-dark-carnival.vcss_c')]);
       dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+(features.backgroundMono?'0':'1')+';}'+
         'DOTADashboard #TopBarSecondaryTabs{background-color:#12192266;}DOTADashboard .TopBarMenuItem Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
         '#DashboardForeground DOTAWatchLivePage .WatchBGDark,#DashboardForeground DOTACollectionPage .ViewerContainer{background-color:#101820ce;}';
+      const profileTab='DOTAProfileTabs RadioButton.SecondaryTabButton:enabled';
+      dashboardRules+=profileTab+' Label{color:#d9e3e8;text-shadow:0px 0px 2px 3 #101419;}'+
+        profileTab+':selected Label,'+profileTab+':hover Label{color:white;}';
       for(const page of ['CrownfallBPHome','OnDarkCarnivalStorePage']){
         const root='DOTADashboard.'+page;
         const tab=root+' DOTADarkCarnivalTabs .SecondaryTabButton';

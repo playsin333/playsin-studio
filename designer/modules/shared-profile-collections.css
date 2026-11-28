@@ -1,0 +1,45 @@
+/* Both pages draw the profile showcase behind their controls. */
+.DOTATrophiesPage #ShowcaseBackgroundContainer,
+.DOTAProfileLeaguePassPage #ShowcaseBackgroundContainer,
+.DOTATrophiesPage > .TopGradient,
+.DOTAProfileLeaguePassPage > .TopGradient {
+    visibility: collapse;
+}
+
+.DOTATrophiesPage #TrophyPage,
+.DOTATrophiesPage #TrophyPage #BottomSection,
+.DOTAProfileLeaguePassPage #ProfileContainer #Background,
+.DOTAProfileLeaguePassPage #ProfileInteractable #LeaguePassGrid {
+    background-image: none;
+    background-color: #0000;
+    box-shadow: none;
+}
+
+.DOTATrophiesPage #TrophyPage #Header,
+.DOTAProfileLeaguePassPage #ProfileInteractable #Header {
+    background-color: #10182040;
+}
+
+.DOTATrophiesPage #TrophiesCarousel .TrophyDisplay {
+    background-color: #0d13191a;
+    border-color: #ffffff18;
+    box-shadow: none;
+}
+.DOTATrophiesPage #TrophiesCarousel .HasTrophy.TrophyDisplay {
+    background-color: #0d131955;
+}
+.DOTATrophiesPage #TrophiesCarousel .HasTrophy.TrophyDisplay:hover {
+    background-color: #18232d88;
+    border-color: #c0d3df77;
+}
+
+.DOTATrophiesPage #Header Label,
+.DOTATrophiesPage #TrophySubHeader .TrophiesTabOption Label,
+.DOTATrophiesPage #TrophiesCarousel .TrophyDisplay #Title,
+.DOTATrophiesPage #TrophiesCarousel .TrophyDisplay #Score,
+.DOTAProfileLeaguePassPage #Header Label {
+    text-shadow: 0px 0px 2px 3 #101419;
+}
+.DOTATrophiesPage #TrophiesCarousel .TrophyDisplay #Score {
+    color: #c4d3d2;
+}

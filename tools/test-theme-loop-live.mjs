@@ -41,6 +41,10 @@ for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]
   assert(shared.includes(Buffer.from('PlaysinDashboardMovie')));
   assert(shared.includes(Buffer.from('DOTADashboard #TopBarSecondaryTabs')));
   assert(shared.includes(Buffer.from('hero_loadout_background_images')));
+  assert(shared.includes(Buffer.from('dashboard_page_profile_stats_shared')));
+  for(const page of ['DOTAProfileHeroStatsPage','DOTAProfileBattleStatsPage','.DOTATrophiesPage','.DOTAProfileLeaguePassPage']){
+    assert(shared.includes(Buffer.from(page+' #ShowcaseBackgroundContainer')),page);
+  }
   assert(shared.includes(Buffer.from('DOTAHeroPageNewV2 #HeroLoadoutBackgroundImageContainer{visibility:collapse;}')));
   assert(shared.includes(Buffer.from('DOTADarkCarnivalCandyShopPage .NavigationTabsBackground,')));
   assert(shared.includes(Buffer.from('DOTADarkCarnivalStorePage .NavigationTabsBackground,')));
@@ -50,9 +54,16 @@ for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]
   assert(shared.includes(Buffer.from('s2r://panorama/images/control_icons/dota_logo_white_png.vtex')));
   assert(!packed.includes(Buffer.from('dark_carnival_shared')));
   assert(!packed.includes(Buffer.from('hero_loadout_background_images')));
+  assert(!packed.includes(Buffer.from('dashboard_page_profile_stats_shared')));
   assert(!packed.includes(Buffer.from('PlaysinDashboardMovie{brightness:')));
 }
 console.log('PASS shared dashboard layer in static and live packages.');
+
+const sharedWithMmr=Buffer.from(await (await makePack(cards,await live.movie(scenes.normal),
+  {...features,dashboardBackground:true,historyMmr:true})).arrayBuffer());
+for(const resource of ['dashboard_page_profile_stats_shared','dashboard_page_profile_hero_stats','playsin_history_mmr']){
+  assert(sharedWithMmr.includes(Buffer.from(resource)),resource);
+}
 
 const rankedOnly=Buffer.from(await (await makePack(cards,null,{includeLobby:false,compactRanked:true})).arrayBuffer());
 assert(rankedOnly.includes(Buffer.from('DOTADashboard.PlayTabVisible.PlaysinPlayGlassOpen')));

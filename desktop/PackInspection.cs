@@ -429,6 +429,7 @@ internal static class PackInspection {
     }
     const string SharedDashboard="panorama/layout/dashboard.vxml_c";
     const string HeroLoadoutStyle="panorama/styles/hero_loadout_background_images.vcss_c";
+    const string ProfileTabsStyle="panorama/styles/dashboard_page_profile_stats_shared.vcss_c";
     const string CarnivalStyle="panorama/styles/events/dark_carnival/dark_carnival_shared.vcss_c";
     static Item[] CheckComposition(Index index,string assets){
         var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay};
@@ -436,6 +437,7 @@ internal static class PackInspection {
             Require(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&index.files.ContainsKey(LobbyPositions),"Для общего фона вкладок нужны лобби, ролик и стиль панели.");
             known.Add(SharedDashboard);
             known.Add(HeroLoadoutStyle);
+            known.Add(ProfileTabsStyle);
             known.Add(CarnivalStyle);
         }
         known.UnionWith(new[]{RankedPanel,PlayStyle,PanelNav,PanelPlay,PanelGuild,PlayLayout,PanelPlayMotion});
