@@ -1,10 +1,10 @@
-# Playsin Studio 1.6.0
+# Playsin Studio 1.6.1
 
 **Оформите главное меню и выберите свою сетку героев.** В разделе **Сетки героев** можно открыть публичную мастерскую GridStudio, посмотреть раскладку и добавить её в Доту рядом со своими.
 
 **Меняйте фон прямо в лобби Доты.** Добавьте в Playsin Studio до восьми картинок, гифок или видео и один раз примените пакет. В игре нажмите **F8** или кнопку **Фон** и выберите номер. Пункт **Авто** вернёт оформление по герою, исходу матча или времени суток.
 
-**[Скачать Playsin Studio 1.6.0 для Windows x64](https://github.com/playsin333/playsin-studio/releases/download/v1.6.0/Playsin-Studio-1.6.0-win-x64.zip)** · [Выпуск и контрольная сумма](https://github.com/playsin333/playsin-studio/releases/tag/v1.6.0) · [Подробное руководство](docs/GUIDE.md)
+**[Скачать Playsin Studio 1.6.1 для Windows x64](https://github.com/playsin333/playsin-studio/releases/download/v1.6.1/Playsin-Studio-1.6.1-win-x64.zip)** · [Выпуск и контрольная сумма](https://github.com/playsin333/playsin-studio/releases/tag/v1.6.1) · [Подробное руководство](docs/GUIDE.md)
 
 ![Предпросмотр сетки «Шизуку» автора beckonmeon в Playsin Studio 1.6](docs/hero-grid-1.6.0.png)
 

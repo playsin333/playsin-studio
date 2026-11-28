@@ -10,8 +10,22 @@
         var saved=dashboard.GetAttributeInt('playsin_manual_background',-1);
         if(saved>=0 && saved<choices.length)manual=saved;
     }
+    function selectedIndex(){
+        var selected=toggle.GetSelected();
+        var match=selected && /^PlaysinOption(\d+)$/.exec(selected.id);
+        if(!match)return null;
+        var index=Number(match[1])-1;
+        return index>=-1 && index<choices.length?index:null;
+    }
+    function setChoice(index){
+        if(index===null || manual===index)return false;
+        manual=index;
+        dashboard.SetAttributeInt('playsin_manual_background',manual);
+        $.Msg('[Playsin Studio] background='+manual+(manual>=0?' movie='+config.scenes[choices[manual]].movie:' auto'));
+        return true;
+    }
     function addChoice(index,title){
-        var option=$.CreatePanel('Panel',toggle,'PlaysinOption'+(index+1));
+        var option=$.CreatePanel('Button',toggle,'PlaysinOption'+(index+1));
         option.AddClass('PlaysinBackgroundOption');
         var shortLabel=$.CreatePanel('Label',option,'');
         shortLabel.AddClass('PlaysinPickerShort');
@@ -19,8 +33,19 @@
         var longLabel=$.CreatePanel('Label',option,'');
         longLabel.AddClass('PlaysinPickerLong');
         longLabel.text=title;
-        option.hittestchildren=false;
+        // The popup hit-tests its full row, including both labels. A plain
+        // Panel responds to a scripted Activated but need not activate on a click.
+        shortLabel.hittest=false;longLabel.hittest=false;
         toggle.AddOption(option);
+        option.hittest=true;option.hittestchildren=false;
+        option.SetPanelEvent('onactivate',function(){
+            if(!toggle.BHasClass('DropDownMenuVisible'))return;
+            setChoice(index);
+            toggle.SetSelectedIndex(index+1);
+            if(toggle.BHasClass('DropDownMenuVisible'))
+                $.DispatchEvent('Cancelled',toggle.AccessDropDownMenu(),'mouse');
+            update();
+        });
     }
     function editingText(panel){
         while(panel){
@@ -37,7 +62,7 @@
     }
     function createPicker(){
         picker=$.CreatePanel('Panel',page.FindChildTraverse('PlaysinPageContent')||page,'PlaysinBackgroundPicker');
-        picker.hittest=false;
+        picker.hittest=false;picker.hittestchildren=true;
         // A stock DropDown dismisses on outside clicks and has its own focus handling.
         toggle=$.CreatePanel('DropDown',picker,'PlaysinBackgroundToggle');
         toggle.SetHasClass('PlaysinPickerHidden',config.pickerHidden===true);
@@ -47,14 +72,7 @@
         });
         toggle.SetSelectedIndex(manual+1);
         toggle.SetPanelEvent('oninputsubmit',function(){
-            var selected=toggle.GetSelected();
-            if(!selected)return;
-            var match=/^PlaysinOption(\d+)$/.exec(selected.id);
-            if(!match)return;
-            manual=Number(match[1])-1;
-            dashboard.SetAttributeInt('playsin_manual_background',manual);
-            update();
-            $.Msg('[Playsin Studio] background='+manual+' movie='+activeMovie);
+            if(setChoice(selectedIndex()))update();
         });
         var key=config.pickerKey===undefined?'F8':config.pickerKey;
         if(!/^(F(?:[1-9]|1[0-2])|[A-Z0-9])$/.test(key))return;
@@ -88,6 +106,9 @@
         var match=studioLastPlayedMatch();
         var r=select(match,minute), node=config.dashboardBackground?dashboard.FindChildTraverse('PlaysinDashboardMovie'):page.FindChildTraverse('DotaStudioLobbyMovie');
         if(node && choices.length && !picker)createPicker();
+        // Native keyboard/controller selection can be committed before or
+        // after oninputsubmit, depending on the active input device.
+        if(toggle&&!toggle.BHasClass('DropDownMenuVisible'))setChoice(selectedIndex());
         var movie=manual<0?config.scenes[r.target].movie:config.scenes[choices[manual]].movie;
         if(node && (r.target!==active||r.index!==lastRule||movie!==activeMovie)){
             var old=active, next=config.scenes[r.target];

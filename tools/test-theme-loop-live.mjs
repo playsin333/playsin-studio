@@ -40,6 +40,9 @@ for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]
   const shared=Buffer.from(await (await makePack(cards,movie,{...features,dashboardBackground:true},options)).arrayBuffer());
   assert(shared.includes(Buffer.from('PlaysinDashboardMovie')));
   assert(shared.includes(Buffer.from('DOTADashboard #TopBarSecondaryTabs')));
+  assert(shared.includes(Buffer.from('hero_loadout_background_images')));
+  assert(shared.includes(Buffer.from('DOTAHeroPageNewV2 #HeroLoadoutBackgroundImageContainer{visibility:collapse;}')));
+  assert(!packed.includes(Buffer.from('hero_loadout_background_images')));
   assert(!packed.includes(Buffer.from('PlaysinDashboardMovie{brightness:')));
 }
 console.log('PASS shared dashboard layer in static and live packages.');

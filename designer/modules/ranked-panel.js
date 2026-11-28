@@ -1,17 +1,21 @@
-// Only toggle presentation. All matchmaking actions stay on Valve's controls.
+// Attach the toggle to the DOTAPlay that owns Valve's ranked section.
 (function(){
-    var root=$.GetContextPanel();
-    $.Schedule(0,function(){
-        var content=root.FindChildTraverse('PlaySlideOutContent');
-        if(!content||root.FindChildTraverse('PlaysinRankedSettings'))return;
-        var button=$.CreatePanel('Button',content,'PlaysinRankedSettings');
-        var label=$.CreatePanel('Label',button,'');
-        label.hittest=false;
-        function showCompact(enabled){
-            root.SetHasClass('PlaysinRankedCompact',enabled);
+    var context=$.GetContextPanel();
+    var attempts=0;
+    function bind(){
+        if(!context.IsValid())return;
+        var button=context.FindChildTraverse('PlaysinRankedSettings');
+        var label=context.FindChildTraverse('PlaysinRankedSettingsLabel');
+        if(!button||!label){if(++attempts<40)$.Schedule(0.25,bind);return;}
+        var play=button;
+        while(play&&play.paneltype!=='DOTAPlay')play=play.GetParent();
+        if(!play)return;
+        function setCompact(enabled){
+            play.SetHasClass('PlaysinRankedCompact',enabled);
             label.text=enabled?'Настройки':'Свернуть настройки';
         }
-        button.SetPanelEvent('onactivate',function(){showCompact(!root.BHasClass('PlaysinRankedCompact'));});
-        showCompact(true);
-    });
+        button.SetPanelEvent('onactivate',function(){setCompact(!play.BHasClass('PlaysinRankedCompact'));});
+        setCompact(true);
+    }
+    $.Schedule(0,bind);
 })();

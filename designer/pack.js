@@ -93,6 +93,7 @@ export async function makePack(cards,movie,features={},options={}){
     let dashboardRules=live?.socialCss||'';
     if(shared){
       files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/shared-dashboard.vxml_c')]);
+      files.push(['vcss_c','panorama/styles','hero_loadout_background_images',await bytes('modules/shared-hero-loadout.vcss_c')]);
       const nav=options.panelSkins?.nav;
       if(clearNav||(!nav?.tone&&!nav?.media))dashboardRules+='DOTADashboard #TopBarBackground{opacity:0;}DOTADashboard #TopBarHome #SimpleDotaLogo{opacity:1;pre-transform-scale2d:0.8;transform:translateY(-12px);}DOTADashboard #HomeButtonMap{opacity:0;}';
       dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+(features.backgroundMono?'0':'1')+';}'+

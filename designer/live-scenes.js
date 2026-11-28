@@ -52,7 +52,7 @@ function appendCss(resource,css){
 export async function liveLobbyFiles(live,features,read,clearNav){
   const files=[],scenes=[],homeCss=[],socialCss=[];
   if(live.buttons?.length)homeCss.push(
-    '#PlaysinBackgroundPicker{horizontal-align:center;vertical-align:top;margin-top:66px;flow-children:down;}',
+    '#PlaysinBackgroundPicker{horizontal-align:center;vertical-align:top;margin-top:66px;flow-children:down;z-index:100;}',
     '#PlaysinBackgroundToggle{horizontal-align:center;padding:0px 4px;background-color:#202631f5;background-image:none;border:0px solid transparent;box-shadow:none;}',
     '#PlaysinBackgroundToggle.PlaysinPickerHidden{background-color:#0000;}',
     '#PlaysinBackgroundToggle.PlaysinPickerHidden .PlaysinPickerShort{opacity:0;}',

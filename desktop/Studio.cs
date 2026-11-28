@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.1.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.6.0");
+    static readonly Version Current = new Version("1.6.1");
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -356,6 +356,9 @@ internal sealed class Studio : Form {
                          if(!q('#board').classList.contains('clear-social'))throw Error('Profile background');
                          q('#board [data-panel-skin=play]').click();q('#playTextOnly').click();
                          if(!q('#board .play').classList.contains('skin-custom'))throw Error('Play text only');
+                         const compact=q('#compactRankedLobbySwitch');compact.checked=true;await compact.onchange();
+                         if(!q('#compactRankedEnabled').checked)throw Error('Компактный рейтинг не включён в сборке');
+
                          q('#lobbyEditWidgets').click();q('#weAddType').value='lastRanked';q('#weAddType').dispatchEvent(new Event('change'));q('#weAdd').click();
                          q('#lobbyWidgetsDialog').close();await new Promise(ok=>setTimeout(ok,80));
                          const widget=q('#lobbyWidgets [data-widget-key=lastRanked]');widget.click();
@@ -369,6 +372,7 @@ internal sealed class Studio : Form {
                          const archive=new TextDecoder('latin1').decode(await packed);
                          if(!archive.includes('""pickerKey"":""F9""')||!archive.includes('""pickerHidden"":true'))throw Error('Настройки кнопки не попали в игровой ZIP');
                          if(!archive.includes('#TopBarHome #SimpleDotaLogo{opacity:1;')||!archive.includes('padding-top:0px;')||!archive.includes('PlaysinPageContent')||!archive.includes('TextEntry:focus{border-bottom:1px solid #a8b7be;}')||!archive.includes('#FriendMenu .LeftRailContain')||!archive.includes('#MiniShowcase .ShowcaseData'))throw Error('Нет стилей прозрачности в ZIP');
+                         if(!archive.includes('playsin_ranked_panel')||!archive.includes('PlaysinRankedSettings'))throw Error('В ZIP отсутствует компактный рейтинг');
                          if(!archive.includes('margin-right:898px')||!archive.includes('background-color:transparent;box-shadow:none;border-color:transparent;'))
                            throw Error('В игровом ZIP нет позиции кнопки или прозрачного фона');
                          window.gridQA=video.videoWidth+'x'+video.videoHeight+' '+video.duration;

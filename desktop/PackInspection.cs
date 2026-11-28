@@ -428,11 +428,13 @@ internal static class PackInspection {
         return null; // Classic portrait-only packages contain layout, stylesheet and movie.
     }
     const string SharedDashboard="panorama/layout/dashboard.vxml_c";
+    const string HeroLoadoutStyle="panorama/styles/hero_loadout_background_images.vcss_c";
     static Item[] CheckComposition(Index index,string assets){
         var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay};
         if(index.files.ContainsKey(SharedDashboard)){
             Require(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&index.files.ContainsKey(LobbyPositions),"Для общего фона вкладок нужны лобби, ролик и стиль панели.");
             known.Add(SharedDashboard);
+            known.Add(HeroLoadoutStyle);
         }
         known.UnionWith(new[]{RankedPanel,PlayStyle,PanelNav,PanelPlay,PanelGuild,PlayLayout,PanelPlayMotion});
         bool live=index.files.ContainsKey(LiveScript);
@@ -555,6 +557,9 @@ internal static class PackInspection {
         using(var file=File.OpenRead(path)){
             var index=new Index(new Input(file),file.Length,false);
             lines.Add("Размер: "+(file.Length/1024.0).ToString("N0")+" КиБ. Ресурсов: "+index.files.Count+". Разметка лобби: "+(index.files.ContainsKey(Layout)?"есть":"отсутствует")+". Видеофон лобби: "+(index.files.ContainsKey(Movie)?"есть":"отсутствует")+".");
+            lines.Add("Общий фон вкладок: "+(index.files.ContainsKey(SharedDashboard)?"есть":"выключен")+
+                ". Фон за героем: "+(index.files.ContainsKey("panorama/styles/hero_loadout_background_images.vcss_c")?"есть":"штатный")+
+                ". Компактный рейтинг: "+(index.files.ContainsKey(RankedPanel)?"есть":"выключен")+".");
             foreach(var other in Directory.GetFiles(Path.GetDirectoryName(path),"pak*_dir.vpk")){
                 string name=Path.GetFileName(other);
                 if(String.Equals(other,path,StringComparison.OrdinalIgnoreCase)||name.Equals("pak01_dir.vpk",StringComparison.OrdinalIgnoreCase))continue;

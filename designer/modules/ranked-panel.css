@@ -1,6 +1,6 @@
-#PlaysinRankedSettings{visibility:collapse;horizontal-align:right;padding:3px 8px;background-color:#141b20ba;}
+#PlaysinRankedSettings{visibility:collapse;horizontal-align:right;padding:3px 8px;background-color:#0000;}
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked #PlaysinRankedSettings{visibility:visible;}
-#PlaysinRankedSettings Label{color:#d3dce2;font-size:14px;}
+#PlaysinRankedSettings Label{color:#d3dce2;font-size:14px;text-shadow:0px 1px 3px black;}
 #PlaysinRankedSettings:hover Label{color:white;}
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #WeekendTourneyButton,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #LobbiesSection,
@@ -11,13 +11,15 @@ DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCo
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #NewPlayerGameModeSection,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankedRolesContainer,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact .TeamIdentity,
+DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #PlaysinRankedDivider,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RegionLanguageSection,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #PlayButton,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankedRolesTableSlideOut,
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #PlaySlideOutBackground{visibility:collapse;}
-DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankedSection{visibility:visible;height:124px;overflow:noclip;background-color:#0000;box-shadow:none;}
-DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #GameStyle_Ranked,
-DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankDisplayContainer{background-color:#0000;box-shadow:none;border-color:#0000;}
+DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankedSection{visibility:visible;height:124px;max-height:124px;overflow:noclip;background-image:none;background-color:#0000;box-shadow:none;border-color:#0000;}
+DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #GameStyle_Ranked.GameStyle,
+DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #GameStyle_Ranked.GameStyle:selected,
+DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankDisplayContainer{background-image:none;background-color:#0000;box-shadow:none;border-color:#0000;}
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankedSectionContent{height:74px;}
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #RankNameLarge,
-DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact .GameStyle Label{text-shadow:0px 1px 3px black;}
+DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #GameStyle_Ranked Label{color:white;text-shadow:0px 1px 3px black;}

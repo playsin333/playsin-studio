@@ -288,9 +288,24 @@ function props(){
     heading.textContent='Чат группы';const text=document.createElement('p');text.className='layer-scope';
     text.textContent='Положение и внешний вид чата задаёт Dota. В этой области можно настроить фон лобби.';pane.append(text,btn('Настроить фон лобби',()=>inspectSceneObject('background')));return;
   }
-  if(Object.hasOwn(panelSpec,selection)){panelEditor.inspect(selection,pane,heading);return}
+  function featureSwitch(key,label){
+    const native=$(key+'Enabled');
+    const control=document.createElement('label'),input=document.createElement('input');
+    control.className='lobby-feature-switch';input.id=key+'LobbySwitch';input.type='checkbox';input.checked=native.checked;
+    input.onchange=async()=>{
+      input.disabled=true;native.checked=input.checked;
+      try{await native.onchange()}finally{input.checked=native.checked;input.disabled=false;}
+    };
+    control.append(input,document.createTextNode(label));pane.append(control);
+  }
+  if(Object.hasOwn(panelSpec,selection)){
+    panelEditor.inspect(selection,pane,heading);
+    if(selection==='play')featureSwitch('compactRanked','Компактная рейтинговая панель');
+    return;
+  }
   if(selection==='background'){
     heading.textContent='Фон лобби';
+    featureSwitch('dashboardBackground','Тот же фон на вкладках и за героем');
     if(model().media){const info=document.createElement('p');info.textContent=model().media.name||'Свой фон';pane.append(info)}
     const palette=document.createElement('div');palette.className='theme-palette';
     for(const [preset,[label,asset]] of Object.entries(themes)){

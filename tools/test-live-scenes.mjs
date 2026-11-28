@@ -42,10 +42,11 @@ page.BHasDescendantKeyFocus=()=>typing;
 page.GetChildCount=()=>1;
 page.GetChild=()=>({paneltype:'TextEntry',BHasKeyFocus:()=>true});
 const createPanel=(type,parent,id)=>{
-  const panel={id,type,options:[],classes:new Set(),BHasClass(cls){return this.classes.has(cls)},AccessDropDownMenu(){return this.popup},SetFocus(){this.focused=true},AddClass(name){this.classes.add(name)},
+  const panel={id,type,children:[],options:[],classes:new Set(),BHasClass(cls){return this.classes.has(cls)},AccessDropDownMenu(){return this.popup},SetFocus(){this.focused=true},AddClass(name){this.classes.add(name)},
     SetHasClass(name,state){if(state)this.classes.add(name);else this.classes.delete(name)},
     AddOption(option){this.options.push(option)},SetSelectedIndex(index){this.index=index},
     GetSelected(){return this.options[this.index]},SetPanelEvent(event,callback){this[event]=callback}};
+  if(parent.children)parent.children.push(panel);
   if(id)controls.set(id,panel);
   return panel;
 };
@@ -76,11 +77,20 @@ f8();assert.deepEqual(activations.pop(),['Activated',toggle,'keyboard']);
 toggle.popup={type:'DropDownMenu'};toggle.AddClass('DropDownMenuVisible');
 f8();assert.deepEqual(activations.pop(),['Cancelled',toggle.popup,'keyboard']);
 assert(toggle.focused);
-toggle.SetSelectedIndex(1);toggle.oninputsubmit();
+// Mouse rows apply directly. Decorative labels may not steal hit tests.
+const row=toggle.options[1];
+assert.equal(row.type,'Button');assert.equal(row.hittest,true);assert.equal(row.hittestchildren,false);
+assert(row.children.every(label=>label.hittest===false));
+row.onactivate();assert.equal(toggle.index,1);
+assert.equal(attributes.get('playsin_manual_background'),0);
+assert.deepEqual(activations.pop(),['Cancelled',toggle.popup,'mouse']);
+toggle.SetHasClass('DropDownMenuVisible',false);
 assert(movies.at(-1).endsWith('scene_1.webm'));
 tick(12,1,sf,2,3);assert.equal(movies.length,1);
 toggle.SetSelectedIndex(0);toggle.oninputsubmit();
 assert(movies.at(-1).endsWith('scene_2.webm'));
+// If a native selector commits without inputsubmit, the next tick reconciles it.
+toggle.SetSelectedIndex(2);tick(12,2,sf,2,3);assert.equal(attributes.get('playsin_manual_background'),1);
 toggle=loadPicker({...config,pickerHidden:true,pickerKey:'G'});
 assert(toggle.classes.has('PlaysinPickerHidden'));
 assert.deepEqual([...bindings.keys()],['dota_dashboard#key_g']);

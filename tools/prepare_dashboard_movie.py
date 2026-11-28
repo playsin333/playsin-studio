@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 from panorama import attribute, attrs, background_tree, blocks, items, name, pid, readkv, replace_laco, value, walk, writekv
+from prepare_portrait import append_styles
 
 
 def save(source, tree, chunk, target):
@@ -32,6 +33,20 @@ def prepare(vpk):
     attrs(movie)['id']['name'] = value('PlaysinDashboardMovie')
     layers.insert(index + 1, movie)
     save(source, tree, chunk, designer / 'modules/shared-dashboard.vxml_c')
+
+    # The loadout draws its hero-specific image, tint and vignette over the dashboard.
+    # The model and equipment UI belong to separate siblings of this decorative layer.
+    style_key = 'panorama/styles/hero_loadout_background_images.vcss_c'
+    page_key = 'panorama/layout/dashboard_page_hero_new_v2.vxml_c'
+    stock = items(vpk, lambda path: path in (style_key, page_key))
+    hero = background_tree(dict(blocks(stock[page_key]))[b'LaCo'])['m_AST']['m_pRoot']
+    page, = [n for n in walk(hero) if name(n) == 'DOTAHeroPageNewV2']
+    art, = [n for n in page['vecChildren'] if pid(n) == 'HeroLoadoutBackgroundImageContainer']
+    model, = [n for n in page['vecChildren'] if pid(n) == 'HeroSceneGroup']
+    assert any(pid(n) == 'HeroLoadoutBackgroundImage' for n in walk(art))
+    assert any(pid(n) == 'FocusedHeroSetPreview' for n in walk(model))
+    rule = b'DOTAHeroPageNewV2 #HeroLoadoutBackgroundImageContainer{visibility:collapse;}'
+    (designer / 'modules/shared-hero-loadout.vcss_c').write_bytes(append_styles(stock[style_key], rule))
 
 
 if __name__ == '__main__':
