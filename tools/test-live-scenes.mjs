@@ -37,67 +37,100 @@ console.log('OK · смена фильма, отсутствие данных, �
 // A pinned background must keep playing while the underlying scene changes.
 const controls=new Map();classes.clear();attributes.clear();movies.length=0;
 let homeVisible=true,typing=false;
+let focused=null;
+const focusQueue=[];
 page.BHasClass=cls=>cls==='PageVisible'&&homeVisible;
 page.BHasDescendantKeyFocus=()=>typing;
 page.GetChildCount=()=>1;
 page.GetChild=()=>({paneltype:'TextEntry',BHasKeyFocus:()=>true});
 const createPanel=(type,parent,id)=>{
-  const panel={id,type,children:[],options:[],classes:new Set(),BHasClass(cls){return this.classes.has(cls)},AccessDropDownMenu(){return this.popup},SetFocus(){this.focused=true},AddClass(name){this.classes.add(name)},
+  const panel={id,type,parent,children:[],style:{},classes:new Set(),
+    actualuiscale_x:0.5,actualuiscale_y:0.5,actuallayoutwidth:960,actuallayoutheight:540,
+    GetPositionWithinWindow(){return this.position??{x:0,y:0}},
+    IsValid(){return true},SetAcceptsFocus(value){this.acceptsFocus=value},
+    SetFocus(){const prev=focused;focused=this;if(prev!==this)prev?.onblur?.()},
+    BHasDescendantKeyFocus(){for(let p=focused?.parent;p;p=p.parent)if(p===this)return true;return false},
+    BHasClass(cls){return this.classes.has(cls)},AddClass(name){this.classes.add(name)},
     SetHasClass(name,state){if(state)this.classes.add(name);else this.classes.delete(name)},
-    AddOption(option){this.options.push(option)},SetSelectedIndex(index){this.index=index},
-    GetSelected(){return this.options[this.index]},SetPanelEvent(event,callback){this[event]=callback}};
+    SetPanelEvent(event,callback){this[event]=callback}};
   if(parent.children)parent.children.push(panel);
   if(id)controls.set(id,panel);
   return panel;
 };
 config.buttons=[1,2];
-const bindings=new Map(),activations=[];
+const bindings=new Map();
 function loadPicker(settings){
   bindings.clear();
+  focusQueue.length=0;focused=null;
+  let started=false;
   runInNewContext(script.replace('/*LIVE_CONFIG*/null',JSON.stringify(settings)),{
-    $:{GetContextPanel:()=>page,CreatePanel:createPanel,Schedule:(_,fn)=>{step=fn},Msg(){},
-      RegisterKeyBind:(scope,key,fn)=>bindings.set(scope+'#'+key,fn),
-      DispatchEvent:(...args)=>activations.push(args)},
+    $:{GetContextPanel:()=>page,CreatePanel:createPanel,Schedule:(delay,fn)=>{
+      if(started&&delay===0)focusQueue.push(fn);else step=fn;
+    },Msg(){},
+      RegisterKeyBind:(scope,key,fn)=>bindings.set(scope+'#'+key,fn)},
     Date:class {getHours(){return hour} getMinutes(){return minute}},studioWidgetClock(){},studioLastPlayedMatch:()=>match
   });
-  step();
+  step();started=true;
   return controls.get('PlaysinBackgroundToggle');
 }
 hour=12;minute=0;match=null;
 let toggle=loadPicker(config);
-assert.equal(toggle.type,'DropDown');
-assert.equal(toggle.index,0);
+assert.equal(toggle.type,'Button');
+assert.equal(toggle.children[0].text,'Фон · Авто');
 assert(!toggle.classes.has('PlaysinPickerHidden'));
 assert.equal(bindings.size,1);
 const f8=bindings.get('dota_dashboard#key_f8');
+const overlay=controls.get('PlaysinPickerOverlay'), menu=controls.get('PlaysinBackgroundMenu');
+const backdrop=controls.get('PlaysinPickerDismiss'), row=controls.get('PlaysinOption1');
+assert.equal(overlay.parent,page);
+assert.deepEqual(overlay.children,[backdrop,menu]);
+assert(!overlay.hittest);assert(!overlay.hittestchildren);
 homeVisible=false;f8();homeVisible=true;
 typing=true;f8();typing=false;
-assert.equal(activations.length,0);
-f8();assert.deepEqual(activations.pop(),['Activated',toggle,'keyboard']);
-toggle.popup={type:'DropDownMenu'};toggle.AddClass('DropDownMenuVisible');
-f8();assert.deepEqual(activations.pop(),['Cancelled',toggle.popup,'keyboard']);
-assert(toggle.focused);
-// Mouse rows apply directly. Decorative labels may not steal hit tests.
-const row=toggle.options[1];
+assert(!menu.visible);
+toggle.position={x:913,y:502};toggle.actuallayoutheight=18;
+f8();
+assert(menu.visible&&backdrop.visible&&overlay.hittestchildren);
+assert(toggle.BHasClass('PlaysinPickerOpen'));
+assert.equal(menu.style.position,'1672px 908px 0px');
+assert.equal(focused,controls.get('PlaysinOption0'));
+focused.onmoveup();assert.equal(focused,controls.get('PlaysinOption2'));
+focused.onmovedown();assert.equal(focused,controls.get('PlaysinOption0'));
+while(focusQueue.length)focusQueue.shift()();
+assert(menu.visible);
+focused.oncancel();assert.equal(focused,toggle);assert(!menu.visible);
+f8();
+f8();assert(!menu.visible&&!backdrop.visible&&!overlay.hittestchildren);
+row.onactivate();assert(!attributes.has('playsin_manual_background'));
+toggle.position={x:100,y:103};toggle.onactivate();
+assert.equal(menu.style.position,'200px 242px 0px');
 assert.equal(row.type,'Button');assert.equal(row.hittest,true);assert.equal(row.hittestchildren,false);
 assert(row.children.every(label=>label.hittest===false));
-row.onactivate();assert.equal(toggle.index,1);
+row.onactivate();
 assert.equal(attributes.get('playsin_manual_background'),0);
-assert.deepEqual(activations.pop(),['Cancelled',toggle.popup,'mouse']);
-toggle.SetHasClass('DropDownMenuVisible',false);
+assert.equal(toggle.children[0].text,'Фон · 1');
+assert(!menu.visible&&!backdrop.visible&&!overlay.hittestchildren);
 assert(movies.at(-1).endsWith('scene_1.webm'));
 tick(12,1,sf,2,3);assert.equal(movies.length,1);
-toggle.SetSelectedIndex(0);toggle.oninputsubmit();
+toggle.onactivate();assert(row.BHasClass('PlaysinSelected'));
+assert(row.acceptsFocus);assert.equal(focused,row);
+const chat=createPanel('TextEntry',page,'Chat');
+chat.SetFocus();while(focusQueue.length)focusQueue.shift()();
+assert(!menu.visible);assert.equal(focused,chat);
+toggle.onactivate();
+backdrop.onactivate();assert(!menu.visible);assert.equal(attributes.get('playsin_manual_background'),0);
+toggle.onactivate();controls.get('PlaysinOption0').onactivate();
 assert(movies.at(-1).endsWith('scene_2.webm'));
-// If a native selector commits without inputsubmit, the next tick reconciles it.
-toggle.SetSelectedIndex(2);tick(12,2,sf,2,3);assert.equal(attributes.get('playsin_manual_background'),1);
+toggle.onactivate();homeVisible=false;tick(12,2,sf,2,3);homeVisible=true;
+assert(!menu.visible&&!overlay.hittestchildren);
+toggle.onactivate();controls.get('PlaysinOption2').onactivate();assert.equal(attributes.get('playsin_manual_background'),1);
 toggle=loadPicker({...config,pickerHidden:true,pickerKey:'G'});
-assert(toggle.classes.has('PlaysinPickerHidden'));
+assert(toggle.classes.has('PlaysinPickerHidden'));assert.equal(toggle.children[0].text,'Фон · 2');
 assert.deepEqual([...bindings.keys()],['dota_dashboard#key_g']);
 toggle=loadPicker({...config,pickerKey:''});
 assert.equal(bindings.size,0);
-assert.equal(toggle.options.length,3);
-console.log('OK · выбор фона, F8, другая клавиша, отключение, скрытый режим, ввод текста и уход из лобби');
+assert.equal(controls.get('PlaysinBackgroundMenu').children.length,3);
+console.log('OK · слой над карточками, кнопки, выбор и возврат в авто, F8, скрытый режим, позиция и закрытие');
 
 const matchScript=await readFile(new URL('live_match.js',import.meta.url),'utf8');
 let state=10,winner=0,playerId=0,owner=0,watching=false,map='maps/dota.vpk';

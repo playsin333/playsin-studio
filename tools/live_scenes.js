@@ -3,49 +3,76 @@
     var page=$.GetContextPanel(), config=/*DS_LIVE_BEGIN*//*LIVE_CONFIG*/null/*DS_LIVE_END*/;
     if(!config)return;
     var active=-1, activeMovie='', lastRule=-1, clockGeneration=0;
-    var choices=config.buttons||[], manual=-1, picker, toggle;
+    var choices=config.buttons||[], manual=-1, picker, toggle, caption, overlay, backdrop, menu;
+    var rows=[], menuOpen=false;
     var dashboard=page;
     while(dashboard.GetParent())dashboard=dashboard.GetParent();
     if(choices.length){
         var saved=dashboard.GetAttributeInt('playsin_manual_background',-1);
         if(saved>=0 && saved<choices.length)manual=saved;
     }
-    function selectedIndex(){
-        var selected=toggle.GetSelected();
-        var match=selected && /^PlaysinOption(\d+)$/.exec(selected.id);
-        if(!match)return null;
-        var index=Number(match[1])-1;
-        return index>=-1 && index<choices.length?index:null;
+    function closeMenu(restoreFocus){
+        menuOpen=false;
+        overlay.hittestchildren=false;
+        backdrop.visible=false;menu.visible=false;
+        toggle.SetHasClass('PlaysinPickerOpen',false);
+        if(restoreFocus)toggle.SetFocus();
     }
-    function setChoice(index){
-        if(index===null || manual===index)return false;
+    function positionMenu(){
+        // Panorama returns window coordinates in display pixels, but CSS uses
+        // logical pixels. Use the rendered toggle even for right/bottom anchors.
+        var anchor=toggle.GetPositionWithinWindow(), origin=overlay.GetPositionWithinWindow();
+        var sx=overlay.actualuiscale_x||1, sy=overlay.actualuiscale_y||1;
+        var x=((anchor.x===undefined?anchor[0]:anchor.x)-(origin.x===undefined?origin[0]:origin.x))/sx;
+        var y=((anchor.y===undefined?anchor[1]:anchor.y)-(origin.y===undefined?origin[1]:origin.y))/sy;
+        var height=rows.length*32, width=248;
+        var available=overlay.actuallayoutheight/sy, below=y+toggle.actuallayoutheight/sy;
+        var top=below+height<=available?below:Math.max(0,y-height);
+        var left=Math.max(0,Math.min(x,overlay.actuallayoutwidth/sx-width));
+        menu.style.position=Math.round(left)+'px '+Math.round(top)+'px 0px';
+    }
+    function toggleMenu(){
+        if(menuOpen){closeMenu(true);return;}
+        positionMenu();
+        menuOpen=true;
+        overlay.hittestchildren=true;
+        backdrop.visible=true;menu.visible=true;
+        toggle.SetHasClass('PlaysinPickerOpen',true);
+        rows.forEach(function(row,index){row.SetHasClass('PlaysinSelected',index===manual+1);});
+        rows[manual+1].SetFocus();
+    }
+    function choose(index){
+        if(!menuOpen)return;
         manual=index;
         dashboard.SetAttributeInt('playsin_manual_background',manual);
+        caption.text=index<0?'Фон · Авто':'Фон · '+(index+1);
+        closeMenu(true);
         $.Msg('[Playsin Studio] background='+manual+(manual>=0?' movie='+config.scenes[choices[manual]].movie:' auto'));
-        return true;
+        update();
     }
     function addChoice(index,title){
-        var option=$.CreatePanel('Button',toggle,'PlaysinOption'+(index+1));
-        option.AddClass('PlaysinBackgroundOption');
-        var shortLabel=$.CreatePanel('Label',option,'');
-        shortLabel.AddClass('PlaysinPickerShort');
-        shortLabel.text=index<0?'Фон · Авто':'Фон · '+(index+1);
-        var longLabel=$.CreatePanel('Label',option,'');
-        longLabel.AddClass('PlaysinPickerLong');
-        longLabel.text=title;
-        // The popup hit-tests its full row, including both labels. A plain
-        // Panel responds to a scripted Activated but need not activate on a click.
-        shortLabel.hittest=false;longLabel.hittest=false;
-        toggle.AddOption(option);
-        option.hittest=true;option.hittestchildren=false;
-        option.SetPanelEvent('onactivate',function(){
-            if(!toggle.BHasClass('DropDownMenuVisible'))return;
-            setChoice(index);
-            toggle.SetSelectedIndex(index+1);
-            if(toggle.BHasClass('DropDownMenuVisible'))
-                $.DispatchEvent('Cancelled',toggle.AccessDropDownMenu(),'mouse');
-            update();
+        var row=$.CreatePanel('Button',menu,'PlaysinOption'+(index+1));
+        row.AddClass('PlaysinBackgroundOption');
+        row.style.width='100%';row.style.height='32px';
+        row.hittest=true;row.hittestchildren=false;
+        row.SetAcceptsFocus(true);
+        var label=$.CreatePanel('Label',row,'');
+        label.text=title;label.hittest=false;
+        label.style.marginLeft='10px';label.style.verticalAlign='center';
+        label.style.color='#e4e6ef';label.style.fontSize='17px';
+        row.SetPanelEvent('onactivate',function(){choose(index);});
+        var ordinal=index+1;
+        row.SetPanelEvent('onmoveup',function(){rows[(ordinal+rows.length-1)%rows.length].SetFocus();});
+        row.SetPanelEvent('onmovedown',function(){rows[(ordinal+1)%rows.length].SetFocus();});
+        row.SetPanelEvent('oncancel',function(){closeMenu(true);});
+        row.SetPanelEvent('onblur',function(){
+            // Focus is between rows while Panorama delivers InputFocusLost.
+            // Let the next row or an external control receive it first.
+            $.Schedule(0,function(){
+                if(menuOpen && menu.IsValid() && !menu.BHasDescendantKeyFocus())closeMenu(false);
+            });
         });
+        rows.push(row);
     }
     function editingText(panel){
         while(panel){
@@ -63,27 +90,40 @@
     function createPicker(){
         picker=$.CreatePanel('Panel',page.FindChildTraverse('PlaysinPageContent')||page,'PlaysinBackgroundPicker');
         picker.hittest=false;picker.hittestchildren=true;
-        // A stock DropDown dismisses on outside clicks and has its own focus handling.
-        toggle=$.CreatePanel('DropDown',picker,'PlaysinBackgroundToggle');
+        toggle=$.CreatePanel('Button',picker,'PlaysinBackgroundToggle');
+        toggle.hittest=true;toggle.hittestchildren=false;
         toggle.SetHasClass('PlaysinPickerHidden',config.pickerHidden===true);
+        caption=$.CreatePanel('Label',toggle,'');
+        caption.AddClass('PlaysinPickerShort');caption.hittest=false;
+        caption.text=manual<0?'Фон · Авто':'Фон · '+(manual+1);
+        toggle.SetPanelEvent('onactivate',toggleMenu);
+
+        // Keep rows in the home page's input tree, above its stock promotional
+        // cards. A native DropDown's popup can dismiss without activating a row.
+        overlay=$.CreatePanel('Panel',page,'PlaysinPickerOverlay');
+        overlay.style.width='100%';overlay.style.height='100%';
+        overlay.style.ignoreParentFlow=true;overlay.style.zIndex='10000';
+        overlay.hittest=false;
+        backdrop=$.CreatePanel('Button',overlay,'PlaysinPickerDismiss');
+        backdrop.style.width='100%';backdrop.style.height='100%';
+        backdrop.style.backgroundColor='#00000000';
+        backdrop.SetPanelEvent('onactivate',function(){closeMenu(false);});
+        menu=$.CreatePanel('Panel',overlay,'PlaysinBackgroundMenu');
+        menu.style.width='248px';menu.style.flowChildren='down';
+        menu.style.zIndex='1';menu.style.backgroundColor='#202631fa';
+        menu.hittest=false;menu.hittestchildren=true;
         addChoice(-1,'Авто · по правилам');
         choices.forEach(function(target,index){
             addChoice(index,(index+1)+'. '+config.scenes[target].title);
         });
-        toggle.SetSelectedIndex(manual+1);
-        toggle.SetPanelEvent('oninputsubmit',function(){
-            if(setChoice(selectedIndex()))update();
-        });
+        closeMenu();
         var key=config.pickerKey===undefined?'F8':config.pickerKey;
         if(!/^(F(?:[1-9]|1[0-2])|[A-Z0-9])$/.test(key))return;
         try{
             // Same namespace and key spelling as Valve's panorama/dota_keybinds.cfg.
             $.RegisterKeyBind('dota_dashboard','key_'+key.toLowerCase(),function(){
                 if(!page.IsValid()||!page.BHasClass('PageVisible')||editingText(dashboard))return;
-                if(toggle.BHasClass('DropDownMenuVisible')){
-                    $.DispatchEvent('Cancelled',toggle.AccessDropDownMenu(),'keyboard');
-                    toggle.SetFocus();
-                }else $.DispatchEvent('Activated',toggle,'keyboard');
+                toggleMenu();
             });
         }catch(e){$.Msg('[Playsin Studio] picker key '+key+': '+e);}
     }
@@ -106,9 +146,10 @@
         var match=studioLastPlayedMatch();
         var r=select(match,minute), node=config.dashboardBackground?dashboard.FindChildTraverse('PlaysinDashboardMovie'):page.FindChildTraverse('DotaStudioLobbyMovie');
         if(node && choices.length && !picker)createPicker();
-        // Native keyboard/controller selection can be committed before or
-        // after oninputsubmit, depending on the active input device.
-        if(toggle&&!toggle.BHasClass('DropDownMenuVisible'))setChoice(selectedIndex());
+        if(menuOpen){
+            if(!page.BHasClass('PageVisible'))closeMenu();
+            else positionMenu();
+        }
         var movie=manual<0?config.scenes[r.target].movie:config.scenes[choices[manual]].movie;
         if(node && (r.target!==active||r.index!==lastRule||movie!==activeMovie)){
             var old=active, next=config.scenes[r.target];

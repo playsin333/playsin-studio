@@ -1,4 +1,4 @@
-# Playsin Studio 1.6.1 для Windows x64
+# Playsin Studio 1.6.2 для Windows x64
 
 ## Сетки героев
 

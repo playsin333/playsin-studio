@@ -56,14 +56,12 @@ export async function liveLobbyFiles(live,features,read,clearNav){
     '#PlaysinBackgroundToggle{horizontal-align:center;padding:0px 4px;background-color:#202631f5;background-image:none;border:0px solid transparent;box-shadow:none;}',
     '#PlaysinBackgroundToggle.PlaysinPickerHidden{background-color:#0000;}',
     '#PlaysinBackgroundToggle.PlaysinPickerHidden .PlaysinPickerShort{opacity:0;}',
-    '#PlaysinBackgroundToggle.PlaysinPickerHidden.DropDownMenuVisible{background-color:#202631f5;}',
-    '#PlaysinBackgroundToggle.PlaysinPickerHidden.DropDownMenuVisible .PlaysinPickerShort{opacity:1;}',
-    '#PlaysinBackgroundToggle .PlaysinBackgroundOption{width:100%;height:100%;}',
+    '#PlaysinBackgroundToggle.PlaysinPickerHidden.PlaysinPickerOpen{background-color:#202631f5;}',
+    '#PlaysinBackgroundToggle.PlaysinPickerHidden.PlaysinPickerOpen .PlaysinPickerShort{opacity:1;}',
     '#PlaysinBackgroundToggle .PlaysinPickerShort{horizontal-align:center;vertical-align:center;width:fit-children;margin:0px;color:#e4e6ef;font-size:17px;text-overflow:ellipsis;}',
-    '#PlaysinBackgroundToggle .PlaysinPickerLong,#PlaysinBackgroundToggleDropDownMenu .PlaysinPickerShort{visibility:collapse;}',
-    '#PlaysinBackgroundToggleDropDownMenu{width:248px;background-color:#171b23fa;}',
-    '#PlaysinBackgroundToggleDropDownMenu .PlaysinBackgroundOption{width:100%;height:32px;}',
-    '#PlaysinBackgroundToggleDropDownMenu .PlaysinPickerLong{width:100%;height:100%;padding:4px 10px;font-size:17px;color:#e4e6ef;text-overflow:ellipsis;}'
+    '#PlaysinBackgroundMenu .PlaysinBackgroundOption{border-bottom:1px solid #59616a55;}',
+    '#PlaysinBackgroundMenu .PlaysinBackgroundOption.PlaysinSelected{background-color:#394552;}',
+    '#PlaysinBackgroundMenu .PlaysinBackgroundOption:hover,#PlaysinBackgroundMenu .PlaysinBackgroundOption:focus{background-color:#505c6a;}'
   );
   let mediaSize=0;
   const byDigest=new Map(), references=new Set();
