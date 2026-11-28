@@ -205,6 +205,7 @@ internal static class PackInspection {
         return script;
     }
     sealed class LiveConfig {
+        public int[] buttons {get;set;}
         public LiveScene[] scenes {get;set;}
         public LiveRule[] rules {get;set;}
     }
@@ -219,6 +220,7 @@ internal static class PackInspection {
         var config=serializer.Deserialize<LiveConfig>(source.Substring(a+left.Length,b-a-left.Length));
         Require(config!=null&&config.scenes!=null&&config.scenes.Length>0&&config.scenes[0]!=null&&config.scenes[0].movie=="lobby"&&config.rules!=null,"Не задана обычная сцена.");
         var movies=new HashSet<string>(StringComparer.Ordinal);
+        Require(config.buttons==null||(config.buttons.Length<=8&&config.buttons.Distinct().Count()==config.buttons.Length&&config.buttons.All(i=>i>=0&&i<config.scenes.Length)),"Список кнопок фона повреждён.");
         foreach(var scene in config.scenes){
             Require(scene!=null&&scene.movie!=null,"Не задан фон сцены.");
             string path="panorama/videos/dota_studio/"+scene.movie+".webm";

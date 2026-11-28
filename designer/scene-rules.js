@@ -1,3 +1,4 @@
+import {bindBackgroundChoices} from './background-choices.js';
 import {buildPanelSurface,createSkinPainter,placeGuild} from './panel-editor.js';
 import {arrangement,paintWidgets,widgetConfig,widgetEntries,widgetSpecs} from './widgets.js';
 import {studioLayerRect} from './lobby-layers.js';
@@ -137,6 +138,8 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     target.value=current||'win';
   }
   const validKeys=()=>new Set([...Object.keys(slots),...library.map(r=>r.key)]);
+  const drawBackgrounds=bindBackgroundChoices({storage,features,project,validKeys,title,note,
+    addRows:rows=>{library=[...rows,...library]},refresh:()=>draw()});
   function timeFields(){
     const range=timeMode.value==='range',timed=timeMode.value!=='any';
     $('ruleStartField').hidden=!timed;$('ruleEndField').hidden=!range;
@@ -164,6 +167,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     const list=$('ruleList');list.replaceChildren();tags.clear();
     $('rulesAtBuild').checked=!!features.sceneRulesAtBuild;
     $('rulesLive').checked=!!features.sceneRulesLive;
+    drawBackgrounds();
     $('ruleUndo').disabled=!prior;$('ruleEmpty').hidden=$('ruleDefaults').hidden=!!rules.length;
     for(const [i,r] of rules.entries()){
       const row=el('li',null,'rule-row');row.dataset.ruleId=r.id;

@@ -34,6 +34,29 @@ tick(10,2,null,1,4);tick(10,3,null,0,0);tick(23,0,{hero:'invoker',outcome:'win'}
 assert.equal(messages.length,8);
 console.log('OK · смена фильма, отсутствие данных, приоритет, минута, полночь и конец интервала');
 
+// A pinned background must keep playing while the underlying scene changes.
+const controls=new Map();classes.clear();attributes.clear();movies.length=0;
+const createPanel=(type,parent,id)=>{
+  const panel={visible:true,AddClass(){},SetHasClass(){},SetPanelEvent(event,callback){this[event]=callback}};
+  if(id)controls.set(id,panel);
+  return panel;
+};
+config.buttons=[1,2];
+runInNewContext(script.replace('/*LIVE_CONFIG*/null',JSON.stringify(config)),{
+  $:{GetContextPanel:()=>page,CreatePanel:createPanel,Schedule:(_,fn)=>{step=fn},Msg(){}},
+  Date:class {getHours(){return hour} getMinutes(){return minute}},studioWidgetClock(){},studioLastPlayedMatch:()=>match
+});
+tick(12,0,null,0,0);
+controls.get('PlaysinBackgroundToggle').onactivate();
+assert.equal(controls.get('PlaysinBackgroundMenu').visible,true);
+controls.get('PlaysinBackground1').onactivate();
+assert.equal(controls.get('PlaysinBackgroundMenu').visible,false);
+assert(movies.at(-1).endsWith('scene_1.webm'));
+tick(12,1,sf,2,3);assert.equal(movies.length,1);
+controls.get('PlaysinBackgroundAuto').onactivate();
+assert(movies.at(-1).endsWith('scene_2.webm'));
+console.log('OK · закрепление фона, независимость раскладки и возврат к текущему правилу');
+
 const matchScript=await readFile(new URL('live_match.js',import.meta.url),'utf8');
 let state=10,winner=0,playerId=0,owner=0,watching=false,map='maps/dota.vpk';
 const cache={};

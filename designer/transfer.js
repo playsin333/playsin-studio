@@ -1,3 +1,4 @@
+import {backgroundKeys} from './background-choices.js';
 import {normaliseLoop,isMoving} from './loop-media.js';
 import {normaliseSceneRules,sceneWidgetSnapshot} from './scene-rules.js';
 import {validNames} from './candy.js';
@@ -33,6 +34,7 @@ function safeSettings(input,includePrivate){
   out.sceneRules=normaliseSceneRules(input.sceneRules);
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
   out.sceneRulesLive=input.sceneRulesLive===true;
+  out.backgroundButtons=backgroundKeys(input.backgroundButtons);
   out.includeLobby=input.includeLobby!==false;
   out.hud=normaliseHud(input.hud);
   if(input.englishGroups){

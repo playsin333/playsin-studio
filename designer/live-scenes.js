@@ -1,3 +1,4 @@
+import {backgroundKeys} from './background-choices.js';
 import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
 import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
 import {loadMatchImages} from './match-card.js';
@@ -12,14 +13,15 @@ const sceneTitles={normal:'Обычное лобби',win:'После побед
 export async function collectLiveScenes(storage,settings,project){
   const rules=normaliseSceneRules(settings.sceneRules), scenes=new Map();
   const library=await storage('readonly',s=>s.get('sceneLibraryIndex'))||[];
-  const needed=new Set(['normal',...rules.filter(r=>r.enabled).map(r=>r.target)]);
+  const buttons=backgroundKeys(settings.backgroundButtons);
+  const needed=new Set(['normal',...rules.filter(r=>r.enabled).map(r=>r.target),...buttons]);
   for(const target of needed){
     const row=library.find(r=>r.key===target);
     const state=project[target]||(row&&await storage('readonly',s=>s.get(target)));
     if(state)scenes.set(target,{state:structuredClone(state),slot:row?.scene||target,title:row?.name||sceneTitles[target]});
   }
   const keys=[...scenes.keys()];
-  return {scenes:[...scenes.values()],rules:rules.flatMap((r,i)=>r.enabled&&scenes.has(r.target)?
+  return {buttons:buttons.filter(key=>scenes.has(key)).map(key=>keys.indexOf(key)),scenes:[...scenes.values()],rules:rules.flatMap((r,i)=>r.enabled&&scenes.has(r.target)?
     [{index:i+1,hero:ruleHeroKey(r.hero),outcome:r.outcome,time:r.time,target:keys.indexOf(r.target)}]:[])};
 }
 
@@ -49,6 +51,16 @@ function appendCss(resource,css){
 
 export async function liveLobbyFiles(live,features,read){
   const files=[],scenes=[],homeCss=[],socialCss=[];
+  if(live.buttons?.length)homeCss.push(
+    '#PlaysinBackgroundPicker{horizontal-align:center;vertical-align:top;margin-top:66px;flow-children:down;}',
+    '#PlaysinBackgroundToggle{horizontal-align:center;}',
+    '#PlaysinBackgroundMenu{flow-children:down;background-color:#171b23fa;padding:4px;border:1px solid #565c70;}',
+    '.PlaysinBackgroundButton{background-color:#202631f5;padding:4px 10px;}',
+    '#PlaysinBackgroundMenu .PlaysinBackgroundButton{width:248px;}',
+    '.PlaysinBackgroundButton Label{color:#e4e6ef;font-size:17px;height:23px;text-overflow:ellipsis;}',
+    '.PlaysinBackgroundButton:hover{background-color:#3a4252;}',
+    '.PlaysinSelected Label{color:#b2c4ff;}'
+  );
   let mediaSize=0;
   const byDigest=new Map(), references=new Set();
   for(const [i,{state,slot,title}] of live.scenes.entries()){
@@ -80,7 +92,7 @@ export async function liveLobbyFiles(live,features,read){
   let css=appendCss(await read('modules/live-home.vcss_c'),homeCss.join(''));
   if(references.size)css=addImageDependencies(css,[...references]);
   files.push(['vcss_c','panorama/styles','dashboard_page_home',css]);
-  const config=JSON.stringify({rules:live.rules,scenes}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const config=JSON.stringify({rules:live.rules,scenes,buttons:live.buttons||[]}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   if(config.length>4*1024*1024)throw Error('Описание сцен превышает 4 МиБ. Сократите количество правил или виджетов.');
   const script=rewriteBlocks(await read('modules/live-scenes.vjs_c'),(tag,data)=>{
     if(tag!=='DATA')return data;

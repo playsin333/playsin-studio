@@ -285,6 +285,10 @@ function props(){
       button.setAttribute('aria-pressed',!model().media&&(model().preset||'stock')===preset);palette.append(button);
     }
     pane.append(palette,btn('Выбрать файл…',()=>$('file').click()));
+    pane.append(btn('Фоны в игре…',async()=>{
+      await $('sceneRules').onclick();
+      if($('sceneRulesDialog').open)$('backgroundAdd').focus();
+    }));
     if(!model().media||isMoving(model().media)){
       const edit=btn('Монтаж петли…',()=>{
         const scene=active,state=model(),source=state.media||moviePath(state);

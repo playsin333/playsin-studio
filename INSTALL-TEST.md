@@ -1,4 +1,4 @@
-# Playsin Studio 1.0.0 · проверка на своём компьютере
+# Playsin Studio 1.1.0 · проверка на своём компьютере
 
 Распакуй **весь ZIP приложения** в отдельную папку. Открой `PlaysinStudio.exe` рядом с DLL и папкой `www`. Для запуска нужны Windows x64, .NET Framework 4.7.2 или новее и Microsoft Edge WebView2 Runtime. Первые шесть шагов проходят в студии при закрытой Dota.
 
