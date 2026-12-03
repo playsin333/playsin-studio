@@ -88,11 +88,12 @@ function status(text){
 function save(withWidgets=false){
   rememberScene();document.dispatchEvent(new Event('studio-scene-change'));
   const current=++revision;
-  storage('readwrite',s=>{if(withWidgets)s.put(features,'features');return s.put(project,'scenes')}).then(()=>{if(current===revision){
+  const written=storage('readwrite',s=>{if(withWidgets)s.put(features,'features');return s.put(project,'scenes')}).then(()=>{if(current===revision){
     const n=$('sceneSaveFeedback');n.textContent='Сохранено';clearTimeout(save.notice);
     save.notice=setTimeout(()=>{n.textContent=''},2200);
-  }},()=>status('Ошибка локального сохранения'));
+  }return true},()=>{status('Ошибка локального сохранения');return false});
   $('undo').disabled=!history.length;
+  return written;
 }
 function checkpoint(){recordCanvasEdit([active,structuredClone(model())])}
 bindSceneUndo(([scene,state,widgets,position])=>{active=scene;$('scene').value=scene;project[scene]=state;
@@ -109,7 +110,23 @@ function inspectSceneObject(id){
   document.dispatchEvent(new Event('studio-close-widget-dock'));
   if(!editing)setMode(true);selection=id;showInspector(true);render();
 }
-const panelEditor=bindPanelEditor({board:$('board'),model,status,sharedBackground:()=>features.dashboardBackground===true,select(id){
+async function setSceneTransparency(id,enabled){
+  const scene=model(),skins=scene.panelSkins??={},previous=skins[id];
+  if((previous?.transparent===true)===enabled)return true;
+  checkpoint();
+  const next={...previous};
+  if(enabled)next.transparent=true;
+  else delete next.transparent;
+  if(Object.keys(next).length)skins[id]=next;else delete skins[id];
+  render();
+  if(await save())return true;
+  if(scene.panelSkins===skins && (skins[id]===next || (!Object.keys(next).length && !skins[id]))){
+    if(previous)skins[id]=previous;else delete skins[id];
+    render();
+  }
+  return false;
+}
+const panelEditor=bindPanelEditor({board:$('board'),model,status,setSceneTransparency,sharedBackground:()=>features.dashboardBackground===true,select(id){
   if(!reference)inspectSceneObject(id);
 },apply(id,value){
   checkpoint();const skins=model().panelSkins??={};const safe=skinState(value,id);
@@ -359,17 +376,10 @@ function props(){
   pane.append(detail);
   if(id==='profile'){
     const enabled=model().panelSkins?.profile?.transparent===true;
-    const toggle=btn(enabled?'Вернуть подложку':'Убрать подложку',()=>{
-      checkpoint();const skins=model().panelSkins??={};
-      if(enabled)delete skins.profile;else skins.profile={transparent:true};
-      render();save();
-    });toggle.id='profileClear';toggle.setAttribute('aria-pressed',String(enabled));pane.append(toggle);
+    const toggle=btn(enabled?'Вернуть подложку':'Убрать подложку',()=>setSceneTransparency('profile',!enabled));
+    toggle.id='profileClear';toggle.setAttribute('aria-pressed',String(enabled));pane.append(toggle);
     const flat=model().panelSkins?.search?.transparent===true;
-    const flatSearch=btn('Плоский поиск',()=>{
-      checkpoint();const skins=model().panelSkins??={};
-      if(flat)delete skins.search;else skins.search={transparent:true};
-      render();save();
-    });
+    const flatSearch=btn('Плоский поиск',()=>setSceneTransparency('search',!flat));
     flatSearch.id='flatSearch';flatSearch.setAttribute('aria-pressed',String(flat));pane.append(flatSearch);
   }
   if(!isSocial&&features.quietLobby){
@@ -581,7 +591,7 @@ document.addEventListener('studio-portrait-export',async e=>{
 });
 const widgetOverlay=document.createElement('div');widgetOverlay.className='widget-readout';widgetOverlay.id='lobbyWidgets';$('board').append(widgetOverlay);
 bindLoadout(storage);
-const features=await setupSections(storage,status);
+const features=await setupSections(storage,status,{model,setSceneTransparency});
 document.addEventListener('studio-dashboard-background-change',render);
 bindWidgetSceneObjects({inspect:inspectSceneObject,rect,commit(id,r){
   const before=history.at(-1);selection=id;moveObject(id,r);return history.at(-1)!==before?history.at(-1):null;

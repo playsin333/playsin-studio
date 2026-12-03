@@ -45,7 +45,7 @@ export function createSkinPainter(){
   }
   return paint;
 }
-export function bindPanelEditor({board,model,select,apply,status,sharedBackground}){
+export function bindPanelEditor({board,model,select,apply,status,setSceneTransparency,sharedBackground}){
   const nodes={},paint=createSkinPainter();
   for(const [id,spec] of Object.entries(panelSpec)){
     const n=buildPanelSurface(id);nodes[id]=n;
@@ -87,7 +87,7 @@ export function bindPanelEditor({board,model,select,apply,status,sharedBackgroun
     const reset=el('button','','Вернуть штатный фон');reset.id='resetPanelSkin';reset.type='button';reset.disabled=!Object.keys(skin).length;reset.onclick=()=>apply(id,{});
     if(id==='play'||id==='nav'){
       const transparent=el('button','',id==='nav'?'Только кнопки и вкладки':'Только надпись «Играть»');transparent.type='button';transparent.id=id==='nav'?'navTextOnly':'playTextOnly';
-      transparent.setAttribute('aria-pressed',String(!!skin.transparent));transparent.onclick=()=>apply(id,{transparent:true});pane.append(transparent);
+      transparent.setAttribute('aria-pressed',String(!!skin.transparent));transparent.onclick=()=>id==='play'?setSceneTransparency(id,!skin.transparent):apply(id,{transparent:true});pane.append(transparent);
     }
     pane.append(colour,palette,upload,input,size);
     if(skin.media&&skin.tone){

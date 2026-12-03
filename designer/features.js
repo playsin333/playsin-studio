@@ -1,3 +1,4 @@
+import {bindTransparency,transparencySearch} from './transparent-lobby.js';
 import {desaturation} from './backdrop-contrast.js';
 import {bindPreviews,openPage,openGameWidget,viewGameImage} from './feature-preview.js';
 import {candySessions,candyTotal,maxRolls,readCandyLog} from './candy.js';
@@ -12,8 +13,7 @@ const catalog = [
   ['accept','Принятие матча','Поиск и подтверждение','Компактное окно Dota Plus использует штатные действия игры. Повторный поиск появляется, когда он доступен.'],
   ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. Для переноса истории между запусками импортируйте журнал игры.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
-  ['dashboardBackground','Фон на вкладках','Герои, Арсенал, Просмотр, База знаний и Игротека','Показывает фон лобби под основными вкладками и в профиле игрока, включая историю, боевую статистику, трофеи и билеты.'],
-  ['compactRanked','Прозрачная панель «Играть»','Меню «Играть»','Режимы, роли и поиск матча видны поверх фона лобби. В рейтинге можно свернуть панель до звания и медали.'],
+  ['transparentLobby','Прозрачное лобби','Фон на вкладках, панель «Играть» и друзья',''],
   ['backgroundDim','Приглушить фон','Яркость фона лобби','Снижает яркость фона до 62%. Профиль, кнопки и виджеты сохраняют яркость.'],
   ['backgroundMono','Чёрно-белый фон','Цвет фона лобби','Обесцвечивает фон всех трёх сцен. Цветные иконки, карточки и собственные панели сохраняют цвет.'],
   ['portrait','Портрет героя','GIF, видео и изображения в HUD','Выберите медиа, настройте кадр и добавьте его на нижнюю панель игры.']
@@ -21,7 +21,7 @@ const catalog = [
 const lobbyEffects=new Set(['quietLobby','backgroundDim','backgroundMono','dashboardBackground']);
 const icons = {
   ownRank:'M4 5h16l-3 9-5 5-5-5z',statSite:'M4 18h16M6 15V9m5 6V5m5 10v-4',autoAccept:'M3 12l5 5L21 5',
-  dashboardBackground:'M2 4h20v16H2z M2 9h20 M8 4v5',
+  transparentLobby:'M2 4h20v16H2z M2 9h20 M8 4v5',
   compactRanked:'M12 2l8 3v6c0 4-5 9-8 11-3-2-8-7-8-11V5z',
   quietLobby:'M3 6h18v12H3z M4 20 20 4',
   backgroundDim:'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 4v16',
@@ -49,7 +49,7 @@ function element(tag,style,content){
   if(content!=null)node.textContent=content;
   return node;
 }
-export function bindFeatures(settings,persist,status,storage){
+export function bindFeatures(settings,persist,status,storage,lobbyScene){
   const $=id=>document.getElementById(id);
   const page=$('featureList').closest('article');
   page.querySelector('h1 + p')?.remove();
@@ -77,7 +77,8 @@ export function bindFeatures(settings,persist,status,storage){
   lobbyLabel.append(lobbyToggle,'Включить оформление лобби');
   $('composition').before(lobbyLabel);
   const dependency=element('p');dependency.id='dependencyNote';composition.append(dependency);
-  const included=key=>key==='portrait'?portraitIncluded:!!settings[key];
+  const transparency=bindTransparency(preview,settings,persist,lobbyScene,render);
+  const included=key=>key==='transparentLobby'?transparency.activeKeys().length>0:key==='portrait'?portraitIncluded:!!settings[key];
   lobbyToggle.onchange=async()=>{
     const before=settings.includeLobby;settings.includeLobby=lobbyToggle.checked;render();lobbyToggle.disabled=true;
     try{if(!await persist()){settings.includeLobby=before;lobbyToggle.checked=before;render()}}
@@ -139,6 +140,12 @@ export function bindFeatures(settings,persist,status,storage){
     name.append(element('b','',title),element('small','',sub));button.append(glyph,name);
     button.setAttribute('aria-controls','preview');
     button.onclick=()=>{active=key;render()};
+    if(key==='transparentLobby'){
+      const count=element('span','transparency-count');
+      button.setAttribute('aria-controls','lobbyTransparency');
+      button.append(count);row.append(button);$('featureList').append(row);
+      featureRows.set(key,{row,button,count});continue;
+    }
     if(key==='portrait'){
       const jump=element('button','feature-arrow','›');jump.type='button';jump.ariaLabel='Открыть редактор портрета';jump.title=jump.ariaLabel;jump.onclick=()=>document.querySelector('[data-page=portrait]').click();
       row.append(button,jump);$('featureList').append(row);featureRows.set(key,{row,button,input:null});continue;
@@ -169,9 +176,10 @@ export function bindFeatures(settings,persist,status,storage){
     document.body.style.setProperty("--studio-gray",desaturation(settings)/100);
     for(const key of lobbyEffects)document.body.classList.toggle(key,!!settings[key]);
     const query=$('search').value.trim().toLowerCase();
-    const rows=catalog.filter(([key,title,sub])=>(title+' '+sub).toLowerCase().includes(query)&&(!$('enabledOnly').checked||included(key)));
+    const rows=catalog.filter(([key,title,sub])=>(title+' '+sub+(key==='transparentLobby'?' '+transparencySearch:'')).toLowerCase().includes(query)&&(!$('enabledOnly').checked||included(key)));
     if(!rows.some(r=>r[0]===active))active=null;
-    for(const [key,{row,button,input}] of featureRows){
+    for(const [key,{row,button,input,count}] of featureRows){
+      if(count)count.textContent=transparency.activeKeys().length+' / 5';
       row.hidden=!rows.some(r=>r[0]===key);button.setAttribute('aria-pressed',key===active);if(input)input.checked=!!settings[key];
     }
     empty.hidden=rows.length>0;
@@ -179,16 +187,19 @@ export function bindFeatures(settings,persist,status,storage){
     page.querySelector('.detail').hidden=!detail;idle.hidden=!!detail||!rows.length;
     $('previewTitle').textContent=detail?.[1]||'';
     $('detailText').textContent=detail?.[3]||'';
+    $('detailText').hidden=!detail?.[3];
     $('rankApply').hidden=active!=='ownRank';
+    transparency.sync(active==='transparentLobby');preview.hidden=active==='transparentLobby';
     drawPreview(active);$('candyOptions').hidden=active!=='candy';if(active==='candy')renderHistory();
     const sceneName=$('scene')?.value||'normal';
     const extra=widgetEntries(settings,sceneName).map(entry=>[entry.key,entry.title]);
     const useLobby=settings.includeLobby!==false;
     const hud=normaliseHud(settings.hud);
     const autoScene=useLobby&&(settings.sceneRulesLive===true||settings.sceneRulesAtBuild===true);
-    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>included(k)&&(useLobby||!lobbyEffects.has(k))),...(hud!=='stock'?[['hud','Рамка HUD · '+hudThemes[hud].title]]:[]),...(normaliseHudScale(settings.hudScale)!==100?[['hud','Масштаб HUD · '+settings.hudScale+'%']]:[]),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
+    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>included(k)&&(useLobby||(k==='transparentLobby'?settings.compactRanked:!lobbyEffects.has(k)))),...(hud!=='stock'?[['hud','Рамка HUD · '+hudThemes[hud].title]]:[]),...(normaliseHudScale(settings.hudScale)!==100?[['hud','Масштаб HUD · '+settings.hudScale+'%']]:[]),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
     if(soundCount)rowsInPack.push(['sounds','Звуки · '+soundCount]);
     const needsLobby=[...extra,...catalog.filter(([k])=>lobbyEffects.has(k)&&included(k))].map(([,title])=>title);
+    if(transparency.activeKeys().some(key=>key!=='compactRanked'))needsLobby.push('Прозрачное лобби');
     dependency.hidden=useLobby||!needsLobby.length;
     dependency.textContent=dependency.hidden?'':'Требуется оформление лобби: '+needsLobby.join(', ')+'.';
     const chips=rowsInPack.map(([key,title])=>{
@@ -237,6 +248,11 @@ export function bindFeatures(settings,persist,status,storage){
   for(const b of document.querySelectorAll('[data-native]'))b.onclick=()=>window.chrome.webview.postMessage(b.dataset.native);
   const openWidgets=element('button','widget-jump','Настроить виджеты');
   openWidgets.onclick=()=>document.querySelector('[data-page=widgets]')?.click();page.querySelector('.composition').append(openWidgets);
+  let sceneSignature='';
+  document.addEventListener('studio-scene-change',()=>{
+    const signature=JSON.stringify([$('scene').value,...transparency.activeKeys()]);
+    if(signature!==sceneSignature){sceneSignature=signature;render()}
+  });
   $('scene')?.addEventListener('change',render);
   bindGameWidgets(settings,persist,()=>{render();document.dispatchEvent(new Event('studio-widgets-change'))});
   bindDashboard(settings,persist,status);render();

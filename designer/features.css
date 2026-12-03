@@ -122,3 +122,13 @@ body[data-page=features] #featurePage{padding:clamp(18px,3.5vw,48px);background:
 .leaderboard-number{position:absolute;left:25.5%;bottom:6%;width:49%;height:21%;display:grid;place-items:center;white-space:nowrap;font:bold 19cqw/1 Arial,sans-serif;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:#f7e5c3;text-shadow:1px 1px 1px #20160d}
 .leaderboard-number[data-digits="4"]{font-size:18cqw;letter-spacing:0}
 .leaderboard-number[data-digits="5"]{font-size:15.5cqw;letter-spacing:0}
+
+.transparency-count{margin-left:auto;color:var(--feature-muted);font-size:12px;white-space:nowrap}
+.lobby-transparency fieldset{margin:12px 0;padding:10px 14px;border:1px solid var(--feature-edge);border-radius:6px;min-width:0}
+.lobby-transparency legend{padding:0 6px;font-weight:600}
+.lobby-transparency label{display:flex;align-items:baseline;gap:8px;padding:5px 0;cursor:pointer}
+.lobby-transparency label input{flex:none}
+.lobby-transparency label small{display:block;color:var(--feature-muted);margin-top:3px}
+.lobby-transparency p,.lobby-transparency output{font-size:12px}
+
+.lobby-transparency output:empty{display:none}

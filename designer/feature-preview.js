@@ -139,13 +139,6 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
     if(key==='accept')accept();
     if(key==='candy')candy();
     if(key==='english')english();
-    if(key==='dashboardBackground'){
-      area.append(el('strong','','Общий фон для страниц главного меню'),el('p','','Выберите фон в лобби. После применения сборки он появится на вкладках главного меню и в профиле игрока. Для нескольких фонов откройте «Фоны в игре…» в редакторе лобби.'),action('Открыть лобби',()=>openPage('lobby')));
-    }
-    if(key==='compactRanked'){
-      area.append(el('strong','','Панель «Играть»'),el('p','','Нажмите «Играть» в Доте. Режимы, роли и кнопка «Найти игру» появятся поверх фона. В рейтинге нажмите «Только звание», чтобы оставить медаль. «Показать режимы» вернёт полный список.'));
-    }
-
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
       figure.append(gameImage('sunset.webp','Пример фона сцены'));

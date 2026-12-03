@@ -30,7 +30,7 @@ function sectionIcon(page){
   path.setAttribute('d',symbols[page]);path.setAttribute('fill','currentColor');path.setAttribute('fill-rule','evenodd');
   svg.append(path);return svg;
 }
-export async function setupSections(storage,status){
+export async function setupSections(storage,status,lobbyScene){
   const $=id=>document.getElementById(id);
   const settings=Object.assign({accept:false,candy:false,prior:0,font:'play'},await storage('readonly',s=>s.get('features')));
   async function persist(){
@@ -75,7 +75,7 @@ export async function setupSections(storage,status){
     });
   }
   bindHeroGrids();
-  bindFeatures(settings,persist,status,storage);
+  bindFeatures(settings,persist,status,storage,lobbyScene);
   document.querySelector('[data-page=home]').click();
   setupFonts(settings,persist);
   setupHud(settings,persist,storage);

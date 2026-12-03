@@ -99,7 +99,10 @@ export async function encodeProject(data,withHistory){
     const panelSkins={};
     for(const key of [...Object.keys(panelSpec),'profile','search','navLogo']){
       const skin=s.panelSkins?.[key];
-      if(['play','nav','profile','search'].includes(key)&&skin?.transparent===true)panelSkins[key]={transparent:true};
+      if(['play','nav','profile','search'].includes(key)&&skin?.transparent===true){
+        panelSkins[key]={transparent:true};
+        if(key==='play'&&(skin.media||skin.tone))Object.assign(panelSkins[key],{tone:skin.tone,attachment:await attachment(skin.media,skin.media?.type==='image/gif'?'play.gif':'play.png')});
+      }
       else if(skin&&(skin.media||skin.tone))panelSkins[key]={tone:skin.tone,attachment:await attachment(skin.media,key+(key==='play'&&skin.media?.type==='image/gif'?'.gif':'.png'))};
     }
     const mediaWidgets=await Promise.all((s.mediaWidgets||[]).map(async({media,...props})=>({...props,attachment:await attachment(media,props.caption||'Виджет')})));
@@ -170,8 +173,8 @@ export async function decodeProject(file){
       valid(isObject(s.panelSkins));
       for(const [key,skin] of Object.entries(s.panelSkins)){
         valid((Object.hasOwn(panelSpec,key)||key==='navLogo'||['profile','search'].includes(key)&&skin?.transparent===true)&&isObject(skin));
-        if(['play','nav','profile','search'].includes(key)&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
-        const result={};
+        if(['nav','profile','search'].includes(key)&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
+        const result=key==='play' && skin.transparent===true ? {transparent:true} : {};
         if(skin.tone!=null){valid(/^#[0-9a-f]{6}$/i.test(skin.tone));result.tone=skin.tone}
         if(skin.attachment!=null){
           const media=readAttachment(skin.attachment),{width:w,height:h}=key==='navLogo'?{width:128,height:128}:panelSpec[key];
@@ -187,7 +190,7 @@ export async function decodeProject(file){
           try{valid(bitmap.width===w&&bitmap.height===h)}finally{bitmap.close()}
           result.media=media;
         }
-        if(result.tone||result.media)panelSkins[key]=result;
+        if(result.transparent||result.tone||result.media)panelSkins[key]=result;
       }
     }
     const media=readAttachment(s.attachment),loop=normaliseLoop(s.loop);
