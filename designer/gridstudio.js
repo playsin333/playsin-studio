@@ -29,3 +29,25 @@ export async function gridFile(id,signal){
     });
     return new File([blob],'GridStudio '+id+'.webm',{type:'video/webm'});
 }
+
+export async function importBackgroundLink(input,signal){
+  let grid;
+  try{grid=gridId(input)}catch{}
+  if(grid)return gridFile(grid,signal);
+  let url;
+  try{url=new URL(input)}catch{throw Error('Введите прямую HTTPS-ссылку или номер GridStudio.')}
+  if(url.protocol!=='https:'||url.username||url.password)throw Error('Поддерживаются HTTPS-ссылки без данных входа.');
+  if(/(^|\.)pinterest\.[a-z.]+$/.test(url.hostname)||url.hostname==='pin.it')
+    throw Error('Это страница пина. Откройте оригинал и скопируйте адрес изображения i.pinimg.com или выберите сохранённый файл.');
+  let response;
+  try{response=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer'})}
+  catch{throw Error('Сайт не разрешил загрузку или недоступен. Сохраните файл и нажмите «Выбрать файл».')}
+  const type=(response.headers.get('content-type')||'').split(';')[0];
+  if(!response.ok||!['image/png','image/jpeg','image/webp','image/gif','video/webm','video/mp4'].includes(type))throw Error('По ссылке нужен файл PNG, JPG, WebP, GIF, MP4 или WebM.');
+  const limit=128*1024*1024,reader=response.body.getReader(),chunks=[];
+  let size=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;
+    size+=value.length;if(size>limit){await reader.cancel();throw Error('Файл больше 128 МиБ.')}chunks.push(value);
+  }}finally{reader.releaseLock()}
+  return new File(chunks,url.pathname.split('/').pop()||'Фон',{type});
+}

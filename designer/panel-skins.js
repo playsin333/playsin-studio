@@ -1,12 +1,12 @@
 import {pngTexture} from './items-pack.js';
 
 export const homeLogoTexture='panorama/images/control_icons/dota_logo_white_png.vtex';
-export function transparentHomeNav(scope){
+export function transparentHomeNav(scope,texture=homeLogoTexture,clear=true){
   const button=scope+' #TopBarHome';
-  return scope+' #TopBarBackground{opacity:0;}'+
+  return (clear?scope+' #TopBarBackground{opacity:0;}':'')+
     scope+' #HomeButtonMap,'+button+' #SimpleDotaLogoBackground,'+button+' .RadioBox,'+button+':hover .RadioBox,'+button+':selected:hover .RadioBox{visibility:collapse;background-image:none;}'+
-    button+' #SimpleDotaLogo{opacity:1;width:30px;height:30px;pre-transform-scale2d:1;transform:translateY(-7px);'+
-      'background-image:url("s2r://'+homeLogoTexture+'");background-size:contain;background-position:center;'+
+    button+' #SimpleDotaLogo{opacity:1;width:30px;height:30px;pre-transform-scale2d:1;horizontal-align:center;vertical-align:center;transform:none;'+
+      'background-image:url("s2r://'+texture+'");background-size:contain;background-position:center;'+
       'wash-color:#c5cdd3;img-shadow:0px 1px 3px #000c;}'+
     button+':selected #SimpleDotaLogo,'+button+':hover #SimpleDotaLogo{wash-color:white;brightness:1.2;}';
 }
@@ -20,6 +20,7 @@ const validTone=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
 export function skinState(s,id){
   if(['nav','play','profile'].includes(id)&&s?.transparent===true)return {transparent:true};
   const media=s?.media;
+  if(id==='navLogo')return media?.type==='image/png'?{media}:{};
   return {...(validTone(s?.tone)?{tone:s.tone.toLowerCase()}:{}),...(media instanceof Blob&&(media.type==='image/png'||id==='play'&&media.type==='image/gif')?{media}:{})};
 }
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
@@ -32,7 +33,8 @@ export async function preparePanelImage(file,id){
   let pic;try{pic=await createImageBitmap(file)}catch{throw Error('Не удалось прочитать изображение.')}
   try{
     if(pic.width*pic.height>32*1024*1024)throw Error('Выберите изображение до 32 мегапикселей.');
-    const {width:w,height:h}=panelSpec[id],c=canvas(w,h),scale=Math.max(w/pic.width,h/pic.height);
+    const {width:w,height:h}=id==='navLogo'?{width:128,height:128}:panelSpec[id],c=canvas(w,h);
+    const scale=(id==='navLogo'?Math.min:Math.max)(w/pic.width,h/pic.height);
     c.getContext('2d').drawImage(pic,(w-pic.width*scale)/2,(h-pic.height*scale)/2,pic.width*scale,pic.height*scale);
     return await png(c);
   }finally{pic.close()}

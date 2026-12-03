@@ -10,9 +10,9 @@
 .skin-surface.skin-motion .skin-art {background-size:cover;background-position:center}
 .skin-surface.skin-custom .skin-face,.guild-surface .skin-face {visibility:visible}
 .skin-simple-nav .skin-face {mask-image:linear-gradient(to right,#000 13%,transparent 13%,transparent 17%,#000 17%)}
-.skin-simple-nav::after {
+.skin-simple-nav::after,.has-home-logo::after {
   content:"";position:absolute;left:14.21875%;top:19.23%;width:1.5625%;height:38.46%;pointer-events:none;
-  background:url("assets/topbar-home.png") center/contain no-repeat;filter:drop-shadow(0 1px 1.5px #000c);
+  background:var(--home-logo,url("assets/topbar-home.png")) center/contain no-repeat;filter:drop-shadow(0 1px 1.5px #000c);
 }
 .skin-surface.guild-surface .skin-face {inset:6%;width:88%;height:88%;object-fit:contain}
 .skin-surface.guild-surface {border-radius:10%;background:linear-gradient(155deg,#20282d,#10171b)}

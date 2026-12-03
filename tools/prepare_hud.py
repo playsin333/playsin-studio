@@ -37,6 +37,11 @@ def shapes():
             for bottom in (False, True):
                 rect(W-x-w if right else x, H-y-h if bottom else y, w, h, color)
 
+    rim(3, "#272727")
+    corner(1, 1, 30, 2, "#e5e5e5")
+    corner(1, 2, 2, 18, "#989898")
+    themes["mono"], pieces = pieces, []
+
     # A machined brass frame: stepped corner plates, horizontal mill marks and rivets.
     rim(5, "#292019")
     rim(2, "#87643f")

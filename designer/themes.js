@@ -1,3 +1,4 @@
+import {desaturation} from './backdrop-contrast.js';
 import {applyParts,originalSample,portableTheme,projected,selectedChanges,themeKeys,themeParts,themeTransaction,themeUndoKey,undoParts} from './theme-parts.js';
 import {buildPanelSurface,createSkinPainter,placeGuild} from './panel-editor.js';
 import {studioLayerRect} from './lobby-layers.js';
@@ -69,7 +70,7 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     const back=scene.media?mediaNode(scene.media,'theme-back'):element('img','theme-back');
     if(!scene.media){back.src='assets/'+(wallpaper[scene.preset]||'neutral')+'.webp';back.alt=''}
     if(back.tagName==='VIDEO')back.onloadedmetadata=()=>{back.currentTime=scene.loop?.start||0};
-    if(settings.backgroundMono||settings.backgroundDim)back.style.filter=(settings.backgroundMono?'grayscale(1) ':'')+(settings.backgroundDim?'brightness(.62)':'');
+    if(settings.backgroundMono||settings.backgroundDim)back.style.filter=(settings.backgroundMono?'grayscale('+desaturation(settings)/100+') ':'')+(settings.backgroundDim?'brightness(.62)':'');
     fragment.append(back);
     for(const id of ['nav','play','guild']){
       const n=buildPanelSurface(id,'div');paintSkin(n,scene.panelSkins,settings.dashboardBackground===true);

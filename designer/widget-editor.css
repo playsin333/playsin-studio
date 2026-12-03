@@ -57,3 +57,9 @@
 }
 
 .we-add{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.we-add select{max-width:180px}
+
+#lobbyWidgetDock{position:absolute;z-index:6;top:50px;right:0;bottom:55px;width:clamp(245px,27%,370px);padding:12px;overflow:auto;background:#202523;border-left:1px solid #49534d}
+#lobbyWidgetDock .we-stage,#lobbyWidgetDock .we-stage-tip,#lobbyWidgetDock .we-library{display:none}
+#lobbyWidgetDock .we-desk{display:block}
+#lobbyWidgetDock .we-tools{display:flex;flex-wrap:wrap}
+#lobbyWidgetDock .lobby-widgets-head{margin-bottom:8px}

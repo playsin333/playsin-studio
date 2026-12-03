@@ -15,17 +15,39 @@ DOTAProfileBattleStatsPage #TableHeaderSpacer,
 DOTAProfileHeroStatsPage .HeroStatsHeaderRow,
 DOTAProfileHeroStatsPage .TeammateStatsHeader,
 DOTAProfileTeammateStatsPage .TeammateStatsHeader {
-    background-color: #0c141d66;
+    background-color:#0000;background-image:none;box-shadow:none;
 }
 
 DOTAProfileHeroStatsPage #StatsContents,
 DOTAProfileBattleStatsPage #BattleReportStats,
 DOTAProfileTeammateStatsPage #TeammateStats {
-    background-color: #0b121a42;
+    background-color:#0000;background-image:none;box-shadow:none;
 }
 
 DOTAProfileHeroStatsPage #ProfileInteractable Label,
 DOTAProfileBattleStatsPage #ProfileInteractable Label,
 DOTAProfileTeammateStatsPage #ProfileInteractable Label {
-    text-shadow: 0px 1px 2px 3 #070b10ee;
+    text-shadow: 0px 1px 2px #10151bbb;
+}
+
+DOTAProfileHeroStatsPage #RecentGamesTable {background-color:#0000;background-image:none;box-shadow:none;}
+DOTAProfileHeroStatsPage #RecentGamesTable Panel.RecentGame.Even {background-color:#0000;background-image:none;box-shadow:none;}
+DOTAProfileHeroStatsPage #RecentGamesTable Panel.RecentGame:hover {background-color:#0000;background-image:none;box-shadow:none;}
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame Label.Duration,
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame Label.GameType,
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame Label.TimestampDate,
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame Label.TimestampTime {
+    color:#d5dfe6;text-shadow:none;
+}
+DOTAProfileHeroStatsPage #ProfileInteractable #RankConfidenceProgressBarLabel {
+    color:#c4cfd8;text-shadow:none;
+}
+
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame,
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame.Even,
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame:hover {
+    background-color:#0000;background-image:none;
+}
+DOTAProfileHeroStatsPage #RecentGamesTable .RecentGame Label {
+    text-shadow:0px 1px 2px #121821cc;
 }

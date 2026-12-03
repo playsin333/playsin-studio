@@ -7,7 +7,7 @@ const keyGroups=[
 ];
 const pickerKeys=new Set(['',...keyGroups.flatMap(([,keys])=>keys)]);
 export function pickerSettings(settings){
-  return {pickerKey:pickerKeys.has(settings?.pickerKey)?settings.pickerKey:'F8',pickerHidden:settings?.pickerHidden===true};
+  return {pickerKey:pickerKeys.has(settings?.pickerKey)?settings.pickerKey:'F8',pickerHidden:settings?.pickerHidden===true,musicBackground:settings?.musicBackground!==false};
 }
 const validKey=/^(?:normal|win|loss|scene:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
 export function backgroundKeys(raw){
@@ -16,7 +16,7 @@ export function backgroundKeys(raw){
 export function bindBackgroundChoices({storage,features,project,validKeys,title,note,addRows,refresh}){
   const byId=id=>document.getElementById(id);
   const field=byId('backgroundChoices'),list=byId('backgroundList'),files=byId('backgroundFiles');
-  const hotkey=byId('pickerKey'),hidden=byId('pickerHidden');
+  const hotkey=byId('pickerKey'),hidden=byId('pickerHidden'),music=byId('musicBackground');
   for(const [name,keys] of keyGroups){
     const group=document.createElement('optgroup');group.label=name;
     for(const key of keys)group.append(new Option(key,key));
@@ -50,7 +50,7 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
     }catch{note('Не удалось сохранить список. Проверьте свободное место.');}
     finally{saving=false;field.disabled=false;refresh();}
   }
-  hidden.onchange=hotkey.onchange=()=>save(selected(),[],pickerSettings({pickerHidden:hidden.checked,pickerKey:hotkey.value}));
+  hidden.onchange=hotkey.onchange=music.onchange=()=>save(selected(),[],pickerSettings({pickerHidden:hidden.checked,pickerKey:hotkey.value,musicBackground:music.checked}));
   byId('backgroundAdd').onclick=()=>files.click();
   files.onchange=async()=>{
     const batch=Array.from(files.files),keys=selected();files.value='';
@@ -101,6 +101,8 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
     const keys=selected();
     const settings=pickerSettings(features);
     hidden.checked=settings.pickerHidden;
+    music.checked=settings.musicBackground && !!globalThis.playsinMusicAddress;
+    music.disabled=!globalThis.playsinMusicAddress;
     hotkey.value=settings.pickerKey;
     list.replaceChildren();
     for(const key of new Set([...keys,...validKeys()])){

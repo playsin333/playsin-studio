@@ -15,7 +15,12 @@ def decoration(theme):
     def add(ax,ay,x,y,w,h,color,angle=0):
         shapes.append(dict(ax=ax,ay=ay,x=x,y=y,w=w,h=h,color=color,angle=angle))
     for top in ('top','bottom'):
-        if theme=='forge':
+        if theme=='mono':
+            add('left',top,0,0,'100%',2,'#303030')
+            for side in ('left','right'):
+                add(side,top,1,1,30,2,'#e5e5e5')
+                add(side,top,1,2,2,18,'#989898')
+        elif theme=='forge':
             add('left',top,0,0,'100%',3,'#6c4c31')
             for side in ('left','right'):
                 add(side,top,0,0,34,3,'#e9bd7f')
@@ -41,12 +46,25 @@ def decoration(theme):
 def make_panel(id):
     return {'eType':value('PANEL'),'name':value('Panel'),'vecChildren':[attribute('id',id),attribute('hittest','false'),attribute('hittestchildren','false')]}
 def dim(n):return n if isinstance(n,str) else f'{n}px'
+def build_scales(stock_vpk):
+    path='panorama/styles/hudstyles.vcss_c'
+    style=items(stock_vpk,lambda key:key==path)[path]
+    manifest={}
+    for percent in range(70,100,5):
+        css=(f'#HUDElements #lower_hud,#HUDElements #minimap_container,#HUDElements #DotaStudioCustomStrip'
+             f'{{transform-origin:50% 100%;pre-transform-scale2d:{percent/100:g};}}')
+        result=append_styles(style,css.encode('ascii'))
+        (OUTPUT/f'hud-scale-{percent}.vcss_c').write_bytes(result)
+        manifest[percent]=zlib.crc32(result)
+    (OUTPUT/'hud-scale-manifest.json').write_text(json.dumps(manifest,separators=(',',':'))+'\n',encoding='utf8')
+
 def build(stock_vpk):
+    build_scales(stock_vpk)
     files=items(stock_vpk,lambda n:n in (HUD,HUD_STYLE))
     resource=files[HUD];chunk=dict(blocks(resource))[b'LaCo'];original=background_tree(chunk)
     check=dict(blocks(files[HUD_STYLE]))[b'DATA'];assert b'#minimap_block{width: 244px;height: 244px;' in check
     manifest={};spec={}
-    for theme in ('forge','glacier','jade','custom'):
+    for theme in ('mono','forge','glacier','jade','custom'):
         tree=deepcopy(original);root=tree['m_AST']['m_pRoot'];rules=[]
         if theme=='custom':
             # Insert after lower_hud but before the unrelated HUD panels (scoreboard, notices).

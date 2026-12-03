@@ -52,6 +52,7 @@ const createPanel=(type,parent,id)=>{
     BHasDescendantKeyFocus(){for(let p=focused?.parent;p;p=p.parent)if(p===this)return true;return false},
     BHasClass(cls){return this.classes.has(cls)},AddClass(name){this.classes.add(name)},
     SetHasClass(name,state){if(state)this.classes.add(name);else this.classes.delete(name)},
+    SetImage(url){this.image=url},
     SetPanelEvent(event,callback){this[event]=callback}};
   if(parent.children)parent.children.push(panel);
   if(id)controls.set(id,panel);
@@ -68,7 +69,7 @@ function loadPicker(settings){
       if(started&&delay===0)focusQueue.push(fn);else step=fn;
     },Msg(){},
       RegisterKeyBind:(scope,key,fn)=>bindings.set(scope+'#'+key,fn)},
-    Date:class {getHours(){return hour} getMinutes(){return minute}},studioWidgetClock(){},studioLastPlayedMatch:()=>match
+    Date:class extends Date {getHours(){return hour} getMinutes(){return minute}},studioWidgetClock(){},studioLastPlayedMatch:()=>match
   });
   step();started=true;
   return controls.get('PlaysinBackgroundToggle');
@@ -131,6 +132,25 @@ toggle=loadPicker({...config,pickerKey:''});
 assert.equal(bindings.size,0);
 assert.equal(controls.get('PlaysinBackgroundMenu').children.length,3);
 console.log('OK · слой над карточками, кнопки, выбор и возврат в авто, F8, скрытый режим, позиция и закрытие');
+
+movie.GetParent=()=>page;
+page.MoveChildAfter=(layer,node)=>assert.equal(node,movie);
+const musicAddress='http://127.0.0.1:48230/test/';
+toggle=loadPicker({...config,musicAddress});
+toggle.onactivate();
+const musicOption=controls.get('PlaysinOption9');
+assert.equal(musicOption.children[0].text,'9. Сейчас играет');
+musicOption.onactivate();
+assert.equal(toggle.children[0].text,'Фон · 9');
+assert.equal(controls.get('PlaysinMusicBackground').visible,true);
+assert.equal(controls.get('PlaysinMusicWidget').visible,false);
+assert(classes.has('PlaysinMusicHome'));
+toggle.onactivate();
+assert.equal(focused,musicOption);
+controls.get('PlaysinOption0').onactivate();
+assert.equal(controls.get('PlaysinMusicBackground').visible,false);
+assert.equal(toggle.children[0].text,'Фон · Авто');
+console.log('OK · девятый музыкальный фон, фокус при неполном списке и возврат в авто');
 
 const matchScript=await readFile(new URL('live_match.js',import.meta.url),'utf8');
 let state=10,winner=0,playerId=0,owner=0,watching=false,map='maps/dota.vpk';

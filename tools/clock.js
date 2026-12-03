@@ -1,47 +1,36 @@
 function studioWidgetClock(page,config,current){
     if(!config || !config.items)return;
+    var mediaHost=page.FindChildTraverse('PlaysinMediaWidgets');
+    if(mediaHost){mediaHost.visible=false;mediaHost.RemoveAndDeleteChildren();}
+    if(config.media&&config.media.length){
+        mediaHost=mediaHost||$.CreatePanel('Panel',page.FindChildTraverse('PlaysinPageContent')||page,'PlaysinMediaWidgets');
+        mediaHost.visible=true;mediaHost.hittest=false;mediaHost.hittestchildren=false;mediaHost.style.width='100%';mediaHost.style.height='100%';
+        config.media.forEach(function(w){
+            var box=$.CreatePanel('Panel',mediaHost,'');
+            box.style.x=w.x+'px';box.style.y=w.y+'px';box.style.width=w.w+'px';box.style.height=w.h+'px';
+            var image=$.CreatePanel('Image',box,'');image.style.width='100%';image.style.height='100%';
+            if(w.caption){
+                image.style.marginBottom='22px';
+                var caption=$.CreatePanel('Label',box,'');caption.text=w.caption;caption.style.fontSize='19px';
+                caption.style.color='white';caption.style.horizontalAlign='center';caption.style.verticalAlign='bottom';
+            }
+            function frame(i){
+                if(!image.IsValid()||(current&&!current()))return;
+                image.SetImage('s2r://panorama/images/dota_studio/'+w.frames[i]+'.vtex');
+                if(w.frames.length>1)$.Schedule(w.times[i]/1000,function(){frame((i+1)%w.frames.length);});
+            }
+            frame(0);
+        });
+    }
     var dashboard=page;
     while(dashboard.GetParent())dashboard=dashboard.GetParent();
     if(!dashboard.DotaStudioLobbyStarted)dashboard.DotaStudioLobbyStarted=Date.now();
-    var cardItem=null;
-    config.items.forEach(function(item){if(item.key==='lastRanked')cardItem=item;});
-    var toggle=page.FindChildTraverse('PlaysinMatchToggle');
-    if(!cardItem && toggle)toggle.visible=false;
-    function setupMatchToggle(){
-        var card=page.FindChildTraverse('StudioWidget_lastRanked');
-        if(!card)return false;
-        if(!toggle){
-            toggle=$.CreatePanel('Button',page.FindChildTraverse('PlaysinPageContent')||page,'PlaysinMatchToggle');
-            toggle.style.width='28px';toggle.style.height='28px';
-            toggle.style.backgroundColor='#202631ef';
-            var glyph=$.CreatePanel('Label',toggle,'PlaysinMatchToggleText');
-            glyph.hittest=false;glyph.style.horizontalAlign='center';glyph.style.verticalAlign='center';
-            glyph.style.fontSize='20px';glyph.style.color='#eef1f4';
-        }
-        var caption=toggle.FindChildTraverse('PlaysinMatchToggleText');
-        function paint(){
-            var hidden=dashboard.GetAttributeInt('playsin_match_hidden',0)===1;
-            card.style.opacity=hidden?'0':'1';caption.text=hidden?'+':'−';
-        }
-        toggle.style.x=cardItem.toggleX+'px';toggle.style.y=cardItem.toggleY+'px';toggle.visible=true;
-        toggle.SetPanelEvent('onactivate',function(){
-            dashboard.SetAttributeInt('playsin_match_hidden',dashboard.GetAttributeInt('playsin_match_hidden',0)?0:1);
-            paint();
-        });
-        toggle.SetPanelEvent('onmouseover',function(){
-            $.DispatchEvent('UIShowTextTooltip',toggle,dashboard.GetAttributeInt('playsin_match_hidden',0)?'Показать последний матч':'Скрыть последний матч');
-        });
-        toggle.SetPanelEvent('onmouseout',function(){$.DispatchEvent('UIHideTextTooltip',toggle);});
-        paint();return true;
-    }
-    var toggleReady=!cardItem;
     var started=dashboard.DotaStudioLobbyStarted;
     var months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
     function pad(n){return n<10?'0'+n:String(n);}
     function tick(){
         if(!page.IsValid() || (current && !current()))return;
         var d=new Date(),ready=true,needsClock=false;
-        if(!toggleReady){toggleReady=setupMatchToggle();if(!toggleReady)ready=false;}
         config.items.forEach(function(item){
             var label=page.FindChildTraverse('StudioWidgetText_'+item.key);
             if(!label || !label.IsValid()){ready=false;return;}

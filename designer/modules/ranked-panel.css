@@ -33,61 +33,61 @@ DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCo
 DOTAPlay.SlideOutVisible.SectionVisible_Ranked.EligibleForRanked.PlaysinRankedCompact #GameStyle_Ranked Label{color:white;text-shadow:0px 1px 3px black;}
 
 /* The scene art, bevel and shadow live in a separate, decorative subtree. */
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutBackground {
+DOTAPlay #PlaySlideOutBackground {
     visibility: collapse;
 }
 
 /* Keep the native section sizes, selected stripe, hit targets and check marks. */
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .PlayTabSection,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent #WeekendTourneyButton,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent #RankDisplayContainer,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .RankedMMRSection,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .TeamIdentity,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .UnrankedGameModeContainer,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent #FeaturedGameModeContainer,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent #FeaturedGameModeHeader {
+DOTAPlay #PlaySlideOutContent .PlayTabSection,
+DOTAPlay #PlaySlideOutContent #WeekendTourneyButton,
+DOTAPlay #PlaySlideOutContent #RankDisplayContainer,
+DOTAPlay #PlaySlideOutContent .RankedMMRSection,
+DOTAPlay #PlaySlideOutContent .TeamIdentity,
+DOTAPlay #PlaySlideOutContent .UnrankedGameModeContainer,
+DOTAPlay #PlaySlideOutContent #FeaturedGameModeContainer,
+DOTAPlay #PlaySlideOutContent #FeaturedGameModeHeader {
     background-color: #0000;
     background-image: none;
     border-color: #0000;
     box-shadow: none;
 }
 
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .GameStyle,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .GameStyle:hover,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .GameStyle:selected {
+DOTAPlay #PlaySlideOutContent .GameStyle,
+DOTAPlay #PlaySlideOutContent .GameStyle:hover,
+DOTAPlay #PlaySlideOutContent .GameStyle:selected {
     background-color: #0000;
     background-image: none;
     box-shadow: none;
 }
 
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent Label,
-DOTAPlay:not(.PlaysinNativePlay) #RankedRolesTableSlideOut Label,
-DOTAPlay:not(.PlaysinNativePlay) #PlayButton Label {
-    text-shadow: 0px 0px 2px 3.0 black;
+DOTAPlay #PlaySlideOutContent Label,
+DOTAPlay:not(.PlaysinSidePanel) #RankedRolesTableSlideOut Label,
+DOTAPlay:not(.PlaysinSidePanel) #PlayButton Label {
+    text-shadow: 0px 1px 2px #121821aa;
 }
 
 /* The native rank label has its own two-ID shadow. Use a tight edge at HUD scale. */
-DOTAPlay:not(.PlaysinNativePlay) #RankNameContainer #RankNameLarge,
-DOTAPlay:not(.PlaysinNativePlay) #RankedRolesContainer Label,
-DOTAPlay:not(.PlaysinNativePlay) #RankedHighPriorityInfo #RankedHighPriorityTitleLabel,
-DOTAPlay:not(.PlaysinNativePlay) #RoleTokensPanel #RoleTokensLabel {
-    text-shadow: 0px 0px 2px 5.0 black;
+DOTAPlay:not(.PlaysinSidePanel) #RankNameContainer #RankNameLarge,
+DOTAPlay:not(.PlaysinSidePanel) #RankedRolesContainer Label,
+DOTAPlay:not(.PlaysinSidePanel) #RankedHighPriorityInfo #RankedHighPriorityTitleLabel,
+DOTAPlay:not(.PlaysinSidePanel) #RoleTokensPanel #RoleTokensLabel {
+    text-shadow: 0px 1px 2px #121821bb;
 }
 
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .GameStyle:enabled Label,
-DOTAPlay:not(.PlaysinNativePlay) #WeekendTourneyButton:enabled Label {
+DOTAPlay #PlaySlideOutContent .GameStyle:enabled Label,
+DOTAPlay:not(.PlaysinSidePanel) #WeekendTourneyButton:enabled Label {
     color: #cdd5d9;
 }
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .GameStyle:enabled:hover Label,
-DOTAPlay:not(.PlaysinNativePlay) #PlaySlideOutContent .GameStyle:enabled:selected Label,
-DOTAPlay:not(.PlaysinNativePlay) #WeekendTourneyButton:enabled:hover Label {
+DOTAPlay #PlaySlideOutContent .GameStyle:enabled:hover Label,
+DOTAPlay #PlaySlideOutContent .GameStyle:enabled:selected Label,
+DOTAPlay:not(.PlaysinSidePanel) #WeekendTourneyButton:enabled:hover Label {
     color: white;
 }
 
-DOTAPlay:not(.PlaysinNativePlay) #RankedRolesTableSlideOut,
-DOTAPlay:not(.PlaysinNativePlay) #RankedRolesTableSlideOut #RankedRolesTableTitle,
-DOTAPlay:not(.PlaysinNativePlay) #RankedRolesTableSlideOut .RowE,
-DOTAPlay:not(.PlaysinNativePlay) #RankedRolesTableSlideOut .RowH {
+DOTAPlay:not(.PlaysinSidePanel) #RankedRolesTableSlideOut,
+DOTAPlay:not(.PlaysinSidePanel) #RankedRolesTableSlideOut #RankedRolesTableTitle,
+DOTAPlay:not(.PlaysinSidePanel) #RankedRolesTableSlideOut .RowE,
+DOTAPlay:not(.PlaysinSidePanel) #RankedRolesTableSlideOut .RowH {
     background-color: #0000;
     box-shadow: none;
 }
@@ -105,4 +105,26 @@ DOTAPlay.SlideOutVisible:not(.PlaysinNativePlay) #PlayButton #DotaStudioPlayMoti
 }
 DOTAPlay.SlideOutVisible.PlayButtonStartsSearching:not(.PlaysinNativePlay) #PlayButton:not(:activationdisabled):hover Label {
     color: #c9f2dc;
+}
+
+DOTAPlay #PlaySlideOutContent,
+DOTAPlay #RankedRolesTableSlideOut,
+DOTAPlay #WeekendTourneySetup {
+    background-color:#0000;
+    background-image:none;
+    box-shadow:none;
+    border-color:#0000;
+}
+
+/* The seasonal panel owns its curtain, difficulty controls and tutorial toggle. */
+DOTAPlay #PlaySlideOutContent .DarkCarnivalCustomGamePlaySection {
+    background-color: #170f1cf2;
+}
+DOTAPlay #PlaySlideOutContent .DarkCarnivalDifficultyButton:enabled Label {
+    color: #e8dfd4;
+}
+DOTAPlay #PlaySlideOutContent .DarkCarnivalDifficultyButton:selected Label,
+DOTAPlay #PlaySlideOutContent .DarkCarnivalDifficultyButton:enabled:hover Label {
+    color: white;
+    text-shadow: 0px 1px 3px #100b14;
 }

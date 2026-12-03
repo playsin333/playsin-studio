@@ -1,3 +1,6 @@
+import {backdropContrast,saturation} from './backdrop-contrast.js';
+import {packMediaWidgets} from './media-widgets.js';
+import {profileOptions,displayedRank,rankFromOptions} from './profile-options.js';
 import {originalLobbyMovie} from './original-lobby-movie.js';
 import {addImageDependencies,rewriteBlocks} from './resource-dependencies.js';
 import {loadMatchImages} from './match-card.js';
@@ -6,7 +9,7 @@ import {studioLayers} from './lobby-layers.js';
 import {panelResources,transparentHomeNav,homeLogoTexture} from './panel-skins.js';
 import {patchLanguage,selectedTranslations} from './english.js';
 import {abilityResources} from './abilities-pack.js';
-import {itemResources} from './items-pack.js';
+import {itemResources,pngTexture} from './items-pack.js';
 import {soundResources} from './sound-pack.js';
 import {hudResources} from './hud-pack.js';
 import {widgetEntries,patchWidgetLayout,widgetScriptConfig} from './widgets.js';
@@ -39,27 +42,32 @@ function writeSlot(resource,marker,capacity,value){
     throw Error('Некорректный шаблон '+marker);
   resource.fill(32,start,start+capacity);resource.set(payload,start);
 }
-async function lobbyFiles(cards,movie,features,scene,clearNav){
+async function lobbyFiles(cards,movie,features,scene,clearNav,mediaRows){
   if(features.widgets?.lastRanked)await loadMatchImages();
   const entries=widgetEntries(features,scene);
-  const showWidgets=entries.length>0;
+  const textures=[],media=await packMediaWidgets(mediaRows,textures);
+  const showWidgets=entries.length>0||media.length>0;
   const homeMovie=movie&&!features.dashboardBackground;
-  const layout=await bytes('assets/layout'+(homeMovie?'-film':'')+(showWidgets?'-clock':'')+(homeMovie&&clearNav?'-clear-nav':'')+'.bin');
-  if(homeMovie)writeSlot(layout,'DS_LOBBY_MOVIE_',120,'width:100%;height:100%;'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':''));
-  if(showWidgets)patchWidgetLayout(layout,entries,writeSlot);
+  let layout=await bytes('assets/layout'+(homeMovie?'-film':'')+(showWidgets?'-clock':'')+(homeMovie&&clearNav?'-clear-nav':'')+'.bin');
+  if(homeMovie)writeSlot(layout,'DS_LOBBY_MOVIE_',120,'width:100%;height:100%;'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:'+saturation(features)+';':''));
+  if(showWidgets){
+    patchWidgetLayout(layout,entries,writeSlot);
+    const refs=entries.flatMap(e=>(e.matchParts||[]).map(p=>p.resource).filter(Boolean));
+    if(refs.length)layout=addImageDependencies(layout,[...new Set(refs)]);
+  }
   for(const [i,c] of cards.entries()){
     const marker='DS_CARD_'+i+'_';
     const width=Math.round(c.w*1920/100),height=Math.round(width*234/330);
     const style='horizontal-align: left; vertical-align: top; x: '+Math.round(c.x*1920/100)+'px; y: '+Math.round(c.y*1080/100)+'px; width: '+width+'px; height: '+height+'px; visibility: '+(c.visible&&!features.quietLobby?'visible':'collapse')+';';
     writeSlot(layout,marker,marker.length+210,style);
   }
-  const files=[['vxml_c','panorama/layout','dashboard_page_home',layout]];
+  const files=[...textures,['vxml_c','panorama/layout','dashboard_page_home',layout]];
   if(movie)files.push(['webm','panorama/videos/dota_studio','lobby',new Uint8Array(await movie.arrayBuffer())]);
   if(showWidgets){
-    const script=await bytes('modules/dota_studio_clock.vjs_c');
+    let script=await bytes('modules/dota_studio_clock.vjs_c');
     const marker='/*CONFIG_SLOT*/null';
-    const config=JSON.stringify(widgetScriptConfig(entries)).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-    writeSlot(script,marker,marker.length+8192,config);
+    const config=JSON.stringify({...widgetScriptConfig(entries),media}).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+    script=rewriteBlocks(script,(tag,data)=>tag==='DATA'?str(new TextDecoder().decode(data).replace(marker+' '.repeat(8192),()=>config)):data);
     files.push(['vjs_c','panorama/scripts','dota_studio_clock',script]);
   }
   return files;
@@ -84,38 +92,43 @@ async function lobbyPositions(overrides,skinRules){
 export async function makePack(cards,movie,features={},options={}){
   const clearNav=options.panelSkins?.nav?.transparent===true;
   const live=features.includeLobby!==false&&options.live ? await liveLobbyFiles(options.live,features,bytes,clearNav) : null;
-  const files=features.includeLobby===false?[]:live?live.files:await lobbyFiles(cards,movie,features,options.scene||'normal',clearNav);
+  const files=features.includeLobby===false?[]:live?live.files:await lobbyFiles(cards,movie,features,options.scene||'normal',clearNav,options.mediaWidgets);
+  const contrast=live?live.contrast:features.includeLobby!==false&&(features.dashboardBackground||features.compactRanked)?await backdropContrast(movie):{};
   if(features.includeLobby!==false){
     const skins=await panelResources(options.panelSkins,features.compactRanked);
     files.push(...skins.files);
     const style=await lobbyPositions(live?{}:options.studioLayers,skins.home);
     const shared=features.dashboardBackground===true&&(live||movie);
     const nav=options.panelSkins?.nav;
+    const logo=options.panelSkins?.navLogo?.media;
+    const logoTexture=logo?'panorama/images/dota_studio/home_logo_png.vtex':homeLogoTexture;
+    if(logo)files.push(['vtex_c','panorama/images/dota_studio','home_logo_png',await pngTexture(logo,128,128)]);
     const simpleNav=clearNav||(shared&&!nav?.tone&&!nav?.media);
     let dashboardRules=live?.socialCss||'';
-    if(simpleNav)dashboardRules+=transparentHomeNav(shared?'DOTADashboard':'.OnHomePage');
+    if(simpleNav||logo)dashboardRules+=transparentHomeNav(shared?'DOTADashboard':'.OnHomePage',logoTexture,simpleNav);
     if(shared){
       files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/shared-dashboard.vxml_c')]);
       files.push(['vcss_c','panorama/styles','hero_loadout_background_images',await bytes('modules/shared-hero-loadout.vcss_c')]);
-      files.push(['vcss_c','panorama/styles','dashboard_page_profile_stats_shared',await bytes('modules/shared-profile-tables.vcss_c')]);
+      const tableStyle=await bytes('modules/shared-profile-tables.vcss_c');
+      files.push(['vcss_c','panorama/styles','dashboard_page_profile_stats_shared',contrast.profile?appendCss(tableStyle,contrast.profile):tableStyle]);
       files.push(['vcss_c','panorama/styles/events/dark_carnival','dark_carnival_shared',await bytes('modules/shared-dark-carnival.vcss_c')]);
-      dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+(features.backgroundMono?'0':'1')+';}'+
-        'DOTADashboard #TopBarSecondaryTabs{background-color:#12192266;}DOTADashboard .TopBarMenuItem Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
+      dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+saturation(features)+';}'+
+        'DOTADashboard #TopBarSecondaryContainer,DOTADashboard #TopBarSecondaryContent #TopBarSecondaryTabs{background-color:#0000;background-image:none;box-shadow:none;}DOTADashboard .TopBarMenuItem Label{color:#e0e5ea;text-shadow:0px 1px 2px #151b22aa;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
         '#DashboardForeground DOTAWatchLivePage .WatchBGDark,#DashboardForeground DOTACollectionPage .ViewerContainer{background-color:#101820ce;}';
-      const profileTab='DOTAProfileTabs RadioButton.SecondaryTabButton:enabled';
-      dashboardRules+=profileTab+' Label{color:#d9e3e8;text-shadow:0px 0px 2px 3 #101419;}'+
+      const profileTab='DOTADashboard #TopBarSecondaryTabs RadioButton.SecondaryTabButton:enabled';
+      dashboardRules+=profileTab+' Label{color:#d9e3e8;text-shadow:0px 1px 2px #151b22aa;}'+
         profileTab+':selected Label,'+profileTab+':hover Label{color:white;}';
       for(const page of ['CrownfallBPHome','OnDarkCarnivalStorePage']){
         const root='DOTADashboard.'+page;
         const tab=root+' DOTADarkCarnivalTabs .SecondaryTabButton';
         dashboardRules+=root+'.DarkCarnivalTabContent #TopBarSecondaryTabs{background-color:#0000;}'+
-          tab+' Label{color:#e0e5ea;text-shadow:0px 1px 2px 3 #000e;}'+
+          tab+' Label{color:#e0e5ea;text-shadow:0px 1px 2px #151b22aa;}'+
           tab+':selected Label,'+tab+':hover Label{color:white;}';
       }
     }
     if(dashboardRules){
       let resource=style?.[3]||await bytes('modules/lobby-positions.vcss_c');
-      if(simpleNav)resource=addImageDependencies(resource,[homeLogoTexture]);
+      if(simpleNav||logo)resource=addImageDependencies(resource,[logoTexture]);
       files.push(['vcss_c','panorama/styles','dashboard',appendCss(resource,dashboardRules)]);
     }else if(style)files.push(style);
     if(skins.play){
@@ -124,6 +137,7 @@ export async function makePack(cards,movie,features={},options={}){
     }
   }
   if(features.compactRanked){
+    for(const name of ['lobby','lobby_browser'])files.push(['vcss_c','panorama/styles',name,await bytes('modules/play-'+name+'.vcss_c')]);
     let dashboard=files.find(f=>f[0]==='vcss_c'&&f[2]==='dashboard');
     if(!dashboard){dashboard=['vcss_c','panorama/styles','dashboard',await bytes('modules/lobby-positions.vcss_c')];files.push(dashboard);}
     dashboard[3]=appendCss(dashboard[3],new TextDecoder().decode(await bytes('modules/ranked-dashboard.css')));
@@ -134,7 +148,7 @@ export async function makePack(cards,movie,features={},options={}){
     if(!files.some(f=>f[0]==='vxml_c'&&f[2]==='play'))files.push(['vxml_c','panorama/layout','play',await bytes('modules/ranked-play.vxml_c')]);
     let style=files.find(f=>f[0]==='vcss_c'&&f[2]==='play');
     if(!style){style=['vcss_c','panorama/styles','play',await bytes('modules/panel-play.vcss_c')];files.push(style);}
-    style[3]=appendCss(style[3],new TextDecoder().decode(await bytes('modules/ranked-panel.css')));
+    style[3]=appendCss(style[3],new TextDecoder().decode(await bytes('modules/ranked-panel.css'))+(contrast.play||''));
   }
   for(const [selection,encode] of [[options.items,itemResources],[options.abilities,abilityResources]]){
     if(!selection?.length)continue;
@@ -144,19 +158,37 @@ export async function makePack(cards,movie,features={},options={}){
     }
   }
   files.push(...await soundResources(options.soundOverrides));
-  files.push(...await hudResources(features.hud,options.portraitMovie,bytes,options.hudOverlay,options.heroPortraitMovies));
-  if(features.historyMmr){
-    const validRating=n=>Number.isSafeInteger(n)&&n>=0&&n<=99999;
-    const entries=(features.matches||[]).filter(m=>m.ranked===true&&['win','loss'].includes(m.result)&&
-      typeof m.hero==='string'&&m.hero.trim()&&Number.isSafeInteger(m.time)&&m.time>0&&validRating(m.mmrBefore)&&validRating(m.mmrAfter))
-      .map(m=>[m.time,m.hero.trim(),m.result,m.mmrAfter-m.mmrBefore]);
-    const source=new TextDecoder().decode(await bytes('modules/history-mmr.js'));
-    const marker='/*HISTORY_DATA*/[]';
-    if(source.split(marker).length!==2)throw Error('Повреждён сценарий истории MMR.');
-    const data=str(source.replace(marker,()=>JSON.stringify(entries).replace(/[\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16))));
-    const script=rewriteBlocks(await bytes('modules/dota_studio_clock.vjs_c'),(tag,old)=>tag==='DATA'?data:old);
-    files.push(['vjs_c','panorama/scripts','playsin_history_mmr',script],
-      ['vxml_c','panorama/layout','dashboard_page_profile_hero_stats',await bytes('modules/history-mmr.vxml_c')]);
+  files.push(...await hudResources(features.hud,options.portraitMovie,bytes,options.hudOverlay,options.heroPortraitMovies,features.hudScale));
+  const optionsProfile=profileOptions(features);
+  async function addScript(name,source){
+    const script=rewriteBlocks(await bytes('modules/dota_studio_clock.vjs_c'),(tag,old)=>tag==='DATA'?str(source):old);
+    files.push(['vjs_c','panorama/scripts',name,script]);
+  }
+  if(features.autoAccept){
+    const compact=features.accept?'auto-compact':'auto-stock';
+    files.push(['vxml_c','panorama/layout/popups','popup_accept_match',await bytes('modules/'+compact+'.vxml_c')]);
+    await addScript('playsin_auto_accept',new TextDecoder().decode(await bytes('modules/auto-accept.js')).replace('/*DELAY*/3',String(optionsProfile.acceptDelay)));
+  }
+  if(features.statSite){
+    for(const [file,dir,name] of [['stats-player','panorama/layout/showcase','dashboard_page_showcase'],['stats-match','panorama/layout','dashboard_page_post_game']])
+      files.push(['vxml_c',dir,name,await bytes('modules/'+file+'.vxml_c')]);
+    await addScript('playsin_stat_site',new TextDecoder().decode(await bytes('modules/stat-site.js')).replace('/*SITE*/"Dotabuff"',JSON.stringify(optionsProfile.site)));
+  }
+  if(features.ownRank){
+    const baseRank=displayedRank(features);
+    files.push(['vxml_c','panorama/layout','friend_menu',await bytes('modules/rank-mini.vxml_c')]);
+    const placeSource=new TextDecoder().decode(await bytes('modules/rank-place.js'))+'\n';
+    const miniSource=new TextDecoder().decode(await bytes('modules/own-medal.js'));
+    await addScript('playsin_own_medal',placeSource+miniSource.replace('/*MEDAL*/null',()=>JSON.stringify(baseRank)));
+    const editor=new TextDecoder().decode(await bytes('modules/rank-editor.js'));
+    const rankSource=placeSource+editor.replace('/*OPTIONS*/null',()=>JSON.stringify(optionsProfile))
+      .replace('/*RESOLVE*/null',()=>rankFromOptions.toString());
+    const styleName='dashboard_page_profile_stats_shared';
+    let style=files.find(f=>f[0]==='vcss_c'&&f[2]===styleName);
+    if(!style){style=['vcss_c','panorama/styles',styleName,await bytes('modules/rank-history-stock.vcss_c')];files.push(style)}
+    style[3]=appendCss(style[3],new TextDecoder().decode(await bytes('modules/rank-editor.css')));
+    await addScript('playsin_rank_editor',rankSource);
+    files.push(['vxml_c','panorama/layout','dashboard_page_profile_hero_stats',await bytes('modules/own-rank.vxml_c')]);
   }
   if(features.english){
     for(const [src,name,tokens] of selectedTranslations(features.englishGroups)){
@@ -170,14 +202,16 @@ export async function makePack(cards,movie,features={},options={}){
   for(const key of ['accept','candy']){
     if(!features[key])continue;
     for(const path of manifest[key]){
+      if(features.autoAccept&&path.endsWith('/popup_accept_match.vxml_c'))continue;
       const slash=path.lastIndexOf('/'),dot=path.lastIndexOf('.');
-      const data=await bytes('modules/'+path.slice(slash+1));
+      let data=await bytes('modules/'+path.slice(slash+1));
       if(path.endsWith('ancient_candy_tracker.vjs_c')){
-        const marker=str('1234567890'),start=new TextDecoder('latin1').decode(data).indexOf('1234567890');
-        if(start<0)throw Error('Не найдено начальное значение счётчика');
-        const prior=(features.prior??0)+Object.values(features.sessions||{}).reduce((sum,v)=>sum+v.rolls,0);
-        if(!Number.isSafeInteger(prior)||prior<0||prior>999999999)throw Error('Проверь число круток');
-        data.set(str(String(prior).padEnd(marker.length)),start);
+        const sessions=Object.values(features.sessions||{});
+        const prior=sessions.reduce((sum,v)=>sum+v.rolls,features.prior||0);
+        if(!Number.isSafeInteger(prior)||prior<0||prior>999999999)throw Error('Проверьте число замен.');
+        const last=sessions.reduce((latest,row)=>(row.dates||[]).reduce((a,b)=>Math.max(a,b),latest),0);
+        const source=new TextDecoder().decode(await bytes('modules/candy-tracker.js')).replace('"prior":1234567890','"prior":'+prior).replace('"last":0','"last":'+last);
+        data=rewriteBlocks(data,(tag,old)=>tag==='DATA'?str(source):old);
       }
       files.push([path.slice(dot+1),path.slice(0,slash),path.slice(slash+1,dot),data]);
     }

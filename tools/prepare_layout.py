@@ -22,18 +22,16 @@ source = next(n for n in walk(read(news)[0]['m_AST']['m_pRoot']) if name(n) == '
 panels = [deepcopy(n) for n in source['vecChildren'] if n['eType'] == value('PANEL')]
 assert len(panels) == 3
 from panorama import attrs
-assert '742' in name(attrs(panels[0])['layout']) and name(panels[1]) == 'DOTAFrontpageCellDarkCarnival' and pid(panels[2]) == 'QuarteroCell'
-page['vecChildren'] = [n for n in page['vecChildren'] if pid(n) != 'TodayPages']
+# Keep the stable editor slots while following the current native banner layouts.
+by_layout = {name(attrs(panel).get('layout', {})).rsplit('/', 1)[-1]:panel for panel in panels}
+panels = [by_layout['front_page_trove_of_terror_cell.vxml'], by_layout['front_page_cell_dark_carnival.vxml'],
+          next(panel for panel in panels if pid(panel) == 'QuarteroCell')]
+today = next(n for n in page['vecChildren'] if pid(n) == 'TodayPages')
+today['vecChildren'] = [n for n in today['vecChildren'] if name(n) != 'style'] + [attribute('style','visibility: collapse;')]
+actions = [name(attrs(n).get('onactivate', {})) for n in walk(read(tabs)[0]['m_AST']['m_pRoot'])]
+shop, = [action for action in actions if action.startswith('DOTAShowDarkCarnivalCandyShopPage(')]
 for index, panel in enumerate(panels):
-    panel['vecChildren'] = [n for n in panel.get('vecChildren', []) if name(n) != 'style' and not (index==1 and name(n)=='class')]
-    if index == 1:
-        actions = [name(attrs(n).get('onactivate', {})) for n in walk(read(tabs)[0]['m_AST']['m_pRoot'])]
-        shop, = [action for action in actions if action.startswith('DOTAShowDarkCarnivalCandyShopPage(')]
-        panel['vecChildren'].extend(attribute(k,v) for k,v in {
-            'class':'FrontpageCell FrontPageDarkCarnivalCell','style':'width: 100%; height: 100%;',
-            'hittest':'false','hittestchildren':'false'}.items())
-        panel = {'eType':value('PANEL'),'name':value('Button'),'vecChildren':[
-            attribute('id','DotaStudioCandyShop'), attribute('onactivate',shop), panel]}
+    panel['vecChildren'] = [n for n in panel.get('vecChildren', []) if name(n) != 'style']
     panel['vecChildren'].append(attribute('style','DS_CARD_' + str(index) + '_' + ' '*210))
     page['vecChildren'].append(panel)
 dest = Path(__file__).resolve().parents[1] / 'designer/assets'

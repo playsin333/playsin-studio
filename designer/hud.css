@@ -37,3 +37,16 @@
 .swatch-forge{border:3px ridge #b88b52}.swatch-glacier{border-block:2px solid #8bd5e3;border-inline:2px dashed #4c8c9c}
 .swatch-jade{border:4px double #a3ae7f;background:#1d3d34}.swatch-custom{background:repeating-conic-gradient(#3c473f 0% 25%,#212923 0% 50%) 0 0/12px 12px}
 @media(max-width:760px){.hud-workbench{padding:12px}.hud-zones{gap:3px}.hud-zones button{padding:5px}.hud-workbench .hud-view-title{align-items:flex-start}}
+
+#hudPage .hud-pick,#hudPage .hud-workbench,.hud-more{background:#202124;border:1px solid #393b40;border-radius:8px;margin-bottom:14px;padding:16px}
+#hudPage .hud-options{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:12px 0}
+#hudPage .hud-options button{background:#1b1c1e;border-color:#393b3e;min-height:55px}
+#hudPage .hud-options button[aria-pressed=true]{background:#303236;border-color:#d6d6d8}
+#hudPage .hud-options small{color:#babcc1}.swatch-mono{background:#272727;border:3px double #dedede}
+.hud-more>summary{cursor:pointer;font-weight:600}.hud-more .hud-preview{margin-top:12px;background:#1b1c1e}.hud-more .hud-zones{margin-top:12px}
+
+.hud-scale{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:15px 0}
+.hud-scale input{width:clamp(110px,22vw,260px);accent-color:var(--accent)}
+.hud-scale output{min-width:4ch;font-variant-numeric:tabular-nums}
+.hud-scale button{font-size:12px}.hud-strip{background:#0b0b0b}
+#hudStripCanvas{transform-origin:center bottom}

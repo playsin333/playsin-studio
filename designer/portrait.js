@@ -242,7 +242,15 @@ export async function bindPortrait(storage){
     root.dataset.state=locked?'busy':has?(ready?'ready':invalidMedia===current.media?'invalid':'loading'):'empty';
     target.disabled=locked;
     const list=Object.keys(assigned);
-    $('portraitAssignments').textContent=list.length?'Назначения: '+list.map(k=>byHero.get(k).title+(assigned[k].enabled?'':' (выкл.)')).join(', '):'Индивидуальных назначений пока нет.';
+    const assignments=$('portraitAssignments');
+    assignments.replaceChildren();
+    for(const k of list){
+      const button=document.createElement('button');button.type='button';button.disabled=locked;
+      button.textContent=byHero.get(k).title+(assigned[k].enabled?'':' (выкл.)');
+      button.onclick=()=>selectTarget(k);assignments.append(button);
+    }
+    $('assignHeroPortrait').disabled=locked;
+    if(!list.length)assignments.textContent='Выберите героя и загрузите для него портрет.';
     $('portraitScope').textContent=heroKey?'Портрет для '+byHero.get(heroKey).title+'. Без включённого назначения используется общий портрет или штатная модель.':'Общий портрет для героев без собственного назначения.';
     $('portraitEmpty').hidden=has;frame.hidden=!has;dragHint.hidden=!ready;
     $('choosePortrait').disabled=locked;$('emptyChoosePortrait').disabled=locked;$('samplePortrait').disabled=locked;
@@ -361,6 +369,10 @@ export async function bindPortrait(storage){
     say('');render();if(visible())activation();
   }
   target.replaceChildren(new Option('Общий портрет',''),...heroCatalog.map(hero=>new Option(hero.title,hero.key)));
+  $('assignHeroPortrait').onclick=()=>{
+    target.focus();
+    if(target.showPicker)try{target.showPicker()}catch{}
+  };
   target.onchange=()=>selectTarget(target.value);
   document.addEventListener('studio-hero-portrait-saved',event=>{
     assigned=event.detail.entries;

@@ -78,6 +78,7 @@ export function matchParts(card,row,width=card.width,height=card.height){
     const text=clean(row?.items?.[i],80),asset=images.items.get(token(text));
     content['item'+(i+1)]=asset?{asset}:{text};
   }
+  if(!row)return [{key:'hero',x:Math.round(width*.06),y:Math.round(height*.32),w:Math.round(width*.88),h:Math.round(height*.36),font:Math.max(12,Math.round(height*.14)),text:card.source==='all'?'Пока нет матчей':'Пока нет рейтинговых матчей',icon:'',resource:''}];
   return Object.entries(card.parts).map(([key,p])=>{
     const x=Math.round(p.x*width),y=Math.round(p.y*height);
     const w=Math.max(1,Math.round((p.x+p.w)*width)-x),h=Math.max(1,Math.round((p.y+p.h)*height)-y);

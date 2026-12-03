@@ -1,0 +1,16 @@
+DOTAProfileHeroStatsPage #PlaysinLocalMMR,DOTAProfileHeroStatsPage #PlaysinHistoryBadge {visibility:collapse;}
+DOTAProfileHeroStatsPage.LocalUser.PlaysinCustomRating #PlaysinLocalMMR,
+DOTAProfileHeroStatsPage.LocalUser.PlaysinCustomBadge #PlaysinHistoryBadge {visibility:visible;}
+DOTAProfileHeroStatsPage.LocalUser.PlaysinCustomRating .MMRNumberContainer > Label:not(#PlaysinLocalMMR),
+DOTAProfileHeroStatsPage.LocalUser.PlaysinCustomBadge #RankBadge {visibility:collapse;}
+#PlaysinEditRank {background-color:#0000;background-image:none;border:0px solid #0000;box-shadow:none;}
+#PlaysinRankEditHint {visibility:collapse;horizontal-align:center;font-size:13px;color:#c7af84;text-shadow:0px 1px 2px #0009;}
+DOTAProfileHeroStatsPage.LocalUser.PlaysinEditHint #PlaysinRankEditHint {visibility:visible;}
+DOTAProfileHeroStatsPage.LocalUser.PlaysinEditHint #MMRContainer {padding-top:0px;padding-bottom:0px;}
+DOTAProfileHeroStatsPage.LocalUser.PlaysinEditHint #PlaysinEditRank .MMRValue {margin-bottom:0px;}
+#PlaysinRankEditor {horizontal-align:center;vertical-align:center;width:320px;padding:18px;flow-children:down;background-color:#19232cfb;border:1px solid #778287;z-index:20;}
+#PlaysinRankEditor Label {color:#ebeeee;font-size:17px;}
+#PlaysinRankEditor .PlaysinRankHint {font-size:14px;margin-bottom:8px;}
+#PlaysinRankEditor TextEntry {width:260px;height:34px;background-color:#0f151c;color:white;}
+#PlaysinRankEditor .PlaysinRankAction {padding:4px 8px;margin-top:3px;background-color:#34414b;}
+#PlaysinRankEditor .PlaysinRankAction:hover {brightness:1.35;}

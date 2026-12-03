@@ -27,6 +27,15 @@ export function createSkinPainter(){
       url=skin.media?URL.createObjectURL(skin.media):'';
       cache.set(id,{media:skin.media,url});
     }
+    if(id==='nav'){
+      const logo=settings?.navLogo?.media,old=cache.get('navLogo');
+      if(logo!==old?.media){
+        if(old?.url)URL.revokeObjectURL(old.url);
+        cache.set('navLogo',{media:logo,url:logo?URL.createObjectURL(logo):''});
+      }
+      node.style.setProperty('--home-logo',logo?'url("'+cache.get('navLogo').url+'")':'url("assets/topbar-home.png")');
+    }
+    node.classList.toggle('has-home-logo',id==='nav'&&!!settings?.navLogo?.media);
     const simpleNav=id==='nav'&&(skin.transparent||(sharedBackground&&!skin.tone&&!skin.media));
     node.classList.toggle('skin-simple-nav',!!simpleNav);
     node.classList.toggle('skin-custom',!!(simpleNav||skin.transparent||skin.tone||skin.media));
@@ -85,6 +94,17 @@ export function bindPanelEditor({board,model,select,apply,status,sharedBackgroun
       const clear=el('button','','Убрать тонирование');clear.type='button';clear.onclick=()=>apply(id,{media:skin.media});pane.append(clear);
     }
     pane.append(reset);
+    if(id==='nav'){
+      const file=el('input');file.type='file';file.accept='image/png';file.hidden=true;file.id='navLogoFile';
+      const load=el('button','','Выбрать PNG эмблемы…');load.onclick=()=>file.click();
+      file.onchange=async()=>{
+        try{const img=file.files[0];if(!img)return;if(img.type!=='image/png')throw Error('Для эмблемы нужен PNG.');
+          const media=await preparePanelImage(img,'navLogo');if(scene===model())apply('navLogo',{media});
+        }catch(e){status(e.message)}
+      };
+      const restore=el('button','','Вернуть эмблему Dota');restore.disabled=!scene.panelSkins?.navLogo?.media;
+      restore.onclick=()=>apply('navLogo',{});pane.append(load,file,restore);
+    }
   }
   return {draw,inspect,moveParty:r=>placeGuild(nodes.guild,r)};
 }

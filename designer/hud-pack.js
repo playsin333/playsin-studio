@@ -2,6 +2,7 @@ import {heroCatalog} from './abilities-pack.js';
 import {pngTexture} from './items-pack.js';
 export const hudThemes = Object.freeze({
   stock:{title:'Штатный',description:'Оформление игрового клиента.'},
+  mono:{title:'Монохром',description:'Графитовая рамка с тонкими серебристыми углами.'},
   forge:{title:'Латунь',description:'Чеканная окантовка и тёплые металлические накладки.'},
   glacier:{title:'Ледник',description:'Холодные угловые направляющие и открытые боковины.'},
   jade:{title:'Нефрит',description:'Зелёная эмаль и бронзовые ромбовидные вставки.'},
@@ -9,6 +10,9 @@ export const hudThemes = Object.freeze({
 });
 export function normaliseHud(value){
   return typeof value==='string'&&Object.hasOwn(hudThemes,value)?value:'stock';
+}
+export function normaliseHudScale(value){
+  return Number.isInteger(value)&&value>=70&&value<=100&&value%5===0 ? value : 100;
 }
 const heroes = new Set(heroCatalog.map(hero=>hero.key));
 async function assignedPortraits(movies,readBytes){
@@ -23,9 +27,12 @@ async function assignedPortraits(movies,readBytes){
   for(const key of keys)files.push(['webm','panorama/videos/dota_studio/heroes',key,new Uint8Array(await movies[key].arrayBuffer())]);
   return files;
 }
-export async function hudResources(value,portraitMovie,readBytes,artwork,heroMovies={}){
-  const id=normaliseHud(value),byHero=Object.keys(heroMovies).length>0;if(id==='stock'&&!portraitMovie&&!byHero)return [];
+export async function hudResources(value,portraitMovie,readBytes,artwork,heroMovies={},scale=100){
+  const id=normaliseHud(value),byHero=Object.keys(heroMovies).length>0;
   const files=[];
+  const percent=normaliseHudScale(scale);
+  if(percent!==100)files.push(['vcss_c','panorama/styles','hudstyles',await readBytes('modules/hud-scale-'+percent+'.vcss_c')]);
+  if(id==='stock'&&!portraitMovie&&!byHero)return files;
   async function pair(base,name){
     const [xml,css]=await Promise.all([readBytes(base+'.vxml_c'),readBytes(base+'.vcss_c')]);
     files.push(['vxml_c','panorama/layout/hud',name,xml],['vcss_c','panorama/styles/hud',name,css]);

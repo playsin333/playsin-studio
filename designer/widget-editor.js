@@ -54,7 +54,7 @@ export function setupWidgetEditor(settings,persist,refresh){
           <label>Цвет<select id="widget-colour"></select></label>
         </div>
         <div class="we-ins-actions"><label><input id="weVisible" type="checkbox"> Показывать в этой сцене</label>
-          <button id="weCenter" type="button">По центру</button><button type="button" id="weResetWidget">По умолчанию</button></div>
+          <button id="weCenter" type="button">По центру</button><button type="button" id="weResetWidget">Удалить виджет со сцены</button></div>
         <output id="weStatus" aria-live="polite"></output>
       </div>
     </div>`;
@@ -171,9 +171,9 @@ export function setupWidgetEditor(settings,persist,refresh){
   const matchRect=()=>arrangement(widgetConfig(settings),currentScene(),'lastRanked');
   const openCard=setupMatchCardEditor({
     read:()=>matchRect().card,rows:()=>settings.matches,sceneTitle:()=>scenes[currentScene()],
-    colour:()=>(palette[matchRect().colour]||palette.ivory)[1],enabled:()=>Boolean(settings.widgets.lastRanked),
+    colour:()=>(palette[matchRect().colour]||palette.ivory)[1],enabled:()=>Boolean(settings.widgets.lastRanked&&matchRect().visible),
     apply:(card,on)=>saveChange(()=>{
-      selected='lastRanked';setRect({card,...(on&&!settings.widgets.lastRanked?{visible:true}:{})});settings.widgets.lastRanked=on;
+      selected='lastRanked';setRect({card,visible:on});if(on)settings.widgets.lastRanked=true;
     },'Композиция матча сохранена.')
   });
   $('weMatchComposition').onclick=openCard;
@@ -181,17 +181,22 @@ export function setupWidgetEditor(settings,persist,refresh){
   if(shortcut)shortcut.onclick=()=>{select('lastRanked');openCard()};
   const allShortcut=document.getElementById('lobbyEditWidgets');
   if(allShortcut){
-    const drawer=document.createElement('dialog');
-    drawer.id='lobbyWidgetsDialog';drawer.setAttribute('aria-labelledby','lobbyWidgetsTitle');
-    drawer.innerHTML='<div class="lobby-widgets-head"><h2 id="lobbyWidgetsTitle">Виджеты лобби</h2><button type="button">Готово</button></div>';
-    document.body.append(drawer);const anchor=document.createComment('game widget inspector');host.before(anchor);
-    let wasHidden=false;
+    const drawer=document.createElement('section');
+    drawer.id='lobbyWidgetDock';drawer.hidden=true;
+    drawer.innerHTML='<div class="lobby-widgets-head"><h2>Виджеты лобби</h2><button type="button">Готово</button></div><button id="addMediaWidget" type="button">Картинка или GIF…</button>';
+    document.getElementById('lobbyPage').append(drawer);
+    const anchor=document.createComment('widget editor');host.before(anchor);let wasHidden=false;
+    function close(){
+      if(drawer.hidden)return;drawer.hidden=true;anchor.after(host);host.hidden=wasHidden;cancelDrag();
+    }
     allShortcut.onclick=()=>{
-      wasHidden=host.hidden;host.hidden=false;drawer.append(host);drawer.showModal();draw();$('weAddType').focus();
-      document.dispatchEvent(new Event('studio-preview-refresh'));
+      if(drawer.hidden){wasHidden=host.hidden;host.hidden=false;drawer.append(host);drawer.hidden=false}
+      draw();$('weAddType').focus();
     };
-    drawer.querySelector('button').onclick=()=>drawer.close();
-    drawer.onclose=()=>{anchor.after(host);host.hidden=wasHidden;cancelDrag()};
+    drawer.querySelector('button').onclick=close;
+    drawer.querySelector('#addMediaWidget').onclick=()=>document.dispatchEvent(new Event('studio-add-media'));
+    document.addEventListener('studio-close-widget-dock',close);
+    new MutationObserver(()=>{if(document.body.dataset.page!=='lobby')close()}).observe(document.body,{attributes:true,attributeFilter:['data-page']});
   }
   loadMatchImages().then(()=>{draw();document.dispatchEvent(new Event('studio-preview-refresh'))}).catch(()=>{});
   document.addEventListener('studio-scale-widget',e=>{
@@ -210,7 +215,7 @@ export function setupWidgetEditor(settings,persist,refresh){
   function resetSelectedWidget(){
     saveChange(()=>resetWidgetLayout(settings,currentScene(),selected),'Виджет убран из этой сцены. Его можно вернуть кнопкой «Отменить».');
   }
-  $('weResetWidget').title='Убрать виджет из этой сцены, как в чистой Dota';
+  $('weResetWidget').title='Удалить только из выбранной сцены. Действие можно отменить.';
   $('weResetWidget').onclick=resetSelectedWidget;
   document.addEventListener('studio-reset-widget',e=>{select(e.detail);resetSelectedWidget()});
   $('weCenter').onclick=()=>{const r=arrangement(widgetConfig(settings),currentScene(),selected);place({x:Math.round((1920-r.w)/2),y:Math.round((1080-r.h)/2)})};

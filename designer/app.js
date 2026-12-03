@@ -1,4 +1,6 @@
-import {gridFile,gridId} from './gridstudio.js';
+import {displayedRank,leaderboardNumber} from './profile-options.js';
+import {mediaInspector,prepareWidgetFile} from './media-widgets.js';
+import {importBackgroundLink} from './gridstudio.js';
 import {isMoving,loopCanvas,loopSummary} from './loop-media.js';
 import {editLoop} from './loop-editor.js';
 import {canvasHistory as history,recordCanvasEdit,bindSceneUndo,undoCanvasEdit as undo} from './canvas-history.js';
@@ -27,7 +29,7 @@ const showInspector=show=>{inspector.hidden=!show;$('toggleProperties').setAttri
 $('closeprops').onclick=()=>{showInspector(false);$('toggleProperties').focus()};
 $('toggleProperties').onclick=()=>{if(!editing)setMode(true);else showInspector(inspector.hidden)};
 
-const catalog=[['patch','Обновление 7.42'],['carnival','Dark Carnival'],['quartero','Квортеро']];
+const catalog=[['patch','Trove of Terror'],['carnival','Dark Carnival'],['quartero','Квортеро']];
 const social={profile:['Профиль и друзья','assets/profile-head.webp'],party:['Группа','assets/party-neutral.webp']};
 const project={normal:defaults(),win:defaults(),loss:defaults()};
 let active='normal',selection='background',snap=true,reference=false,drag=null,assetUrl=null,revision=0;
@@ -35,6 +37,7 @@ let editing=false;
 function setMode(edit){
   if(drag)return;
   editing=edit;
+  if(!edit)document.dispatchEvent(new Event('studio-close-widget-dock'));
   showInspector(edit);
   document.body.classList.toggle('editing',edit);
   $('viewMode').setAttribute('aria-pressed',!edit);
@@ -103,6 +106,7 @@ function btn(label,click){const b=document.createElement('button');b.textContent
 function photo(path){const img=new Image();img.alt='';img.src=path;img.draggable=false;return img}
 function inspectSceneObject(id){
   if(document.body.dataset.page!=='lobby')document.querySelector('.sections [data-page=lobby]').click();
+  document.dispatchEvent(new Event('studio-close-widget-dock'));
   if(!editing)setMode(true);selection=id;showInspector(true);render();
 }
 const panelEditor=bindPanelEditor({board:$('board'),model,status,sharedBackground:()=>features.dashboardBackground===true,select(id){
@@ -116,18 +120,21 @@ function layer(id,label,path){
   const item=btn(label,()=>{selection=id;showInspector(true);render();if(catalog.some(([key])=>key===id))focusLayer(id)});item.prepend(photo(path));item.setAttribute('aria-pressed',selection===id);return item;
 }
 const cardArt=id=>'assets/ground-'+(id==='quartero'?'quartero-card':id)+'.webp';
-const cardDestinations={patch:'Открывает заметки об обновлении 7.42.',carnival:'Открывает карту события Dark Carnival.',quartero:'Открывает сезон Квортеро.'};
+const cardDestinations={patch:'Открывает карточку Trove of Terror.',carnival:'Открывает страницу события Dark Carnival.',quartero:'Открывает сезон Квортеро.'};
 function layers(){
   const pickerLayer=btn('Кнопка «Фон»',()=>inspectSceneObject('picker'));pickerLayer.setAttribute('aria-pressed',String(selection==='picker'));
-  $('layers').replaceChildren(layer('background','Фон',wallpaper(model())),...(features.sceneRulesLive&&features.backgroundButtons?.length?[pickerLayer]:[]),...Object.entries(social).map(([id,[label,path]])=>layer(id,label,path)),...Object.entries(panelSpec).map(([id,s])=>layer(id,s.title,s.stock)),...catalog.map(([id,label],i)=>{
+  $('layerPicker').querySelector('summary').textContent='Слои · '+(widgetKey(selection)?widgetEntries(features,active).find(e=>e.key===widgetKey(selection))?.title||'Виджет':Object.fromEntries(catalog)[selection]||social[selection]?.[0]||panelSpec[selection]?.title||({music:'Сейчас играет',picker:'Кнопка фона',chat:'Чат группы',background:'Фон'})[selection]);
+  $('layers').replaceChildren(layer('background','Фон',wallpaper(model())),btn('Сейчас играет',()=>inspectSceneObject('music')),...(features.sceneRulesLive&&features.backgroundButtons?.length?[pickerLayer]:[]),...Object.entries(social).map(([id,[label,path]])=>layer(id,label,path)),...Object.entries(panelSpec).map(([id,s])=>layer(id,s.title,s.stock)),...catalog.map(([id,label],i)=>{
     const item=layer(id,label,cardArt(id));item.dataset.selectLayer=id;
     if(model().cards[i].visible!==false)return item;
     const group=document.createElement('span');group.className='hidden-layer-group';
     item.title=label+' · скрыта';item.classList.add('layer-hidden');
     const restore=btn('Вернуть',()=>{selection=id;changeCardVisibility(id,true);focusLayer(id)});
     restore.dataset.restoreLayer=id;restore.ariaLabel='Вернуть на экран: '+label;group.append(item,restore);return group;
-  }));
+  }),...widgetEntries(features,active).map(e=>btn(e.title,()=>inspectSceneObject('widget:'+e.key))),...(model().mediaWidgets||[]).map(w=>btn(w.caption||'Картинка',()=>inspectSceneObject('media:'+w.id))));
 }
+$('layers').addEventListener('click',()=>$('layerPicker').open=false);
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#layerPicker'))$('layerPicker').open=false});
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.key!=='Delete'||document.body.dataset.page!=='lobby'||!editing||reference||drag||document.querySelector('dialog[open]'))return;
   if((e.target!==document.body&&!e.target.closest('#layers,#props'))||e.target.matches('input,textarea,select,[contenteditable=true]'))return;
@@ -158,8 +165,9 @@ function geometry(node,r){
   node.hidden=r.visible===false;
 }
 function rect(id,state=model()){
+  if(id.startsWith('media:'))return state.mediaWidgets?.find(w=>w.id===id.slice(6));
   if(widgetKey(id))return canvasWidgetRect(features,active,id);
-  if(id==='picker'||social[id])return studioLayerRect(state.studioLayers,id);
+  if(id==='picker'||id==='music'||social[id])return studioLayerRect(state.studioLayers,id);
   const row=state.cards[catalog.findIndex(([key])=>key===id)];
   return {x:row.x*19.2,y:row.y*10.8,w:row.w*19.2,h:row.w*19.2*156/220,visible:row.visible};
 }
@@ -170,7 +178,8 @@ function setRect(id,r){
     const x=clamp(Math.round(r.x),0,1920-r.w),y=clamp(Math.round(r.y),0,1080-r.h);
     setCanvasWidgetPosition(features,active,key,x,y);return {...r,x,y};
   }
-  if(id==='picker'){model().studioLayers=studioLayers({...model().studioLayers,picker:{x:r.x,y:r.y}});return rect(id)}
+  if(id.startsWith('media:')){Object.assign(rect(id),{x:r.x,y:r.y});return rect(id)}
+  if(id==='picker'||id==='music'){model().studioLayers=studioLayers({...model().studioLayers,[id]:{x:r.x,y:r.y}});return rect(id)}
   const state=model(),w=social[id]?r.w:clamp(Math.round(r.w),115,749);
   const h=social[id]?r.h:w*156/220;
   const x=clamp(Math.round(r.x),0,Math.floor(1920-w)),y=clamp(Math.round(r.y),0,Math.floor(1080-layerAnchorHeight(id,h)));
@@ -202,6 +211,12 @@ function initObject(node,id,label){
   node.onkeydown=e=>{
     const vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     if(!editing||reference)return;
+    if(e.key==='Delete'&&(widgetKey(id)||id.startsWith('media:'))){
+      e.preventDefault();selection=id;
+      if(widgetKey(id))document.dispatchEvent(new CustomEvent('studio-reset-widget',{detail:widgetKey(id)}));
+      else removeMedia();
+      return;
+    }
     if(e.key==='Delete'&&catalog.some(([key])=>key===id)){
       e.preventDefault();selection=id;changeCardVisibility(id,false);focusLayer(id);return;
     }
@@ -212,6 +227,8 @@ function initObject(node,id,label){
 }
 function renderCards(state){
   if(!$('cards').children.length){
+    const music=btn('Сейчас играет',()=>{});music.type='button';music.className='lobby-object music-preview';
+    $('board').append(music);initObject(music,'music','Музыкальный виджет');
     const picker=btn('Фон',()=>{});picker.type='button';picker.className='lobby-object picker-preview';$('board').append(picker);initObject(picker,'picker','Кнопка «Фон»');
     for(const [id,label] of catalog){
       const node=document.createElement('button');node.type='button';node.className='card lobby-object';
@@ -219,10 +236,11 @@ function renderCards(state){
     }
     for(const [id,[label]] of Object.entries(social))initObject($('board').querySelector('[data-layer="'+id+'"]'),id,label);
   }
-  for(const node of $('board').querySelectorAll('.lobby-object')){decorate(node,node.dataset.layer,state);if(node.dataset.layer==='picker')node.hidden=reference||!features.backgroundButtons?.length||!features.sceneRulesLive||(!editing&&features.pickerHidden===true)}
+  for(const node of $('board').querySelectorAll('.lobby-object')){decorate(node,node.dataset.layer,state);if(node.dataset.layer==='music')node.hidden=reference; if(node.dataset.layer==='picker')node.hidden=reference||!features.backgroundButtons?.length||!features.sceneRulesLive||(!editing&&features.pickerHidden===true)}
 }
 function startDrag(e,id,node){
   if(!editing||reference||e.button!==0||drag)return;
+  document.dispatchEvent(new Event('studio-close-widget-dock'));
   e.preventDefault();selection=id;layers();props();hideCardButton.hidden=true;
   for(const n of $('board').querySelectorAll('.lobby-object,#lobbyWidgets .studio-widget')){
     n.classList.toggle('selected',n===node);n.setAttribute('aria-pressed',String(n===node));
@@ -265,20 +283,28 @@ function updateFields(r){for(const key of ['x','y','w'])if($(key))$(key).value=M
 function props(){
   const pane=$('props');pane.replaceChildren();const heading=document.createElement('h3');pane.append(heading);
   const chosen=widgetKey(selection);
+  if(selection.startsWith('media:')){mediaInspector(pane,heading,rect(selection),changeMedia,()=>removeMedia());return}
   if(chosen){
     widgetProperties(pane,heading,chosen,rect(selection),r=>moveObject(selection,r));
-    const size=document.createElement('select'),label=document.createElement('label');
-    label.textContent='Масштаб';label.append(size);
-    const current=Math.round(rect(selection).scale*100);
-    for(const pct of [...new Set([40,50,60,70,85,100,115,130,150,180,current])].sort((a,b)=>a-b))size.add(new Option(pct+' %',pct,false,pct===current));
-    size.onchange=()=>document.dispatchEvent(new CustomEvent('studio-scale-widget',{detail:{key:chosen,scale:Number(size.value)/100}}));
+    const size=document.createElement('input'),label=document.createElement('label');
+    label.textContent='Размер, %';label.append(size);
+    size.type='number';size.min=40;size.max=180;size.step=1;size.required=true;size.id='canvasWidgetSize';
+    size.value=Math.round(rect(selection).scale*100);
+    size.onchange=()=>{if(size.reportValidity())document.dispatchEvent(new CustomEvent('studio-scale-widget',{detail:{key:chosen,scale:size.valueAsNumber/100}}))};
     pane.append(label);
-    const reset=btn('По умолчанию',()=>{
+    const reset=btn('Удалить виджет со сцены',()=>{
       document.dispatchEvent(new CustomEvent('studio-reset-widget',{detail:chosen}));
       status('Виджет убран из этой сцены. Доступна отмена.');
     });
     reset.title='Убрать виджет из этой сцены, как в чистой Dota';
     reset.id='canvasResetWidget';pane.append(reset);return;
+  }
+  if(selection==='music'){
+    heading.textContent='Сейчас играет';
+    const help=document.createElement('p');help.textContent='Перетащите карточку. Стрелки сдвигают её на 1 пиксель, Shift со стрелками — на 10. Соберите и примените проект.';
+    pane.append(help,btn('По центру',()=>moveObject('music',{...rect('music'),x:790,y:482})),btn('Вернуть положение из настроек',()=>{
+      checkpoint();delete (model().studioLayers||{}).music;render();save();
+    }));return;
   }
   if(selection==='picker'){
     heading.textContent='Кнопка «Фон»';
@@ -307,13 +333,7 @@ function props(){
     heading.textContent='Фон лобби';
     featureSwitch('dashboardBackground','Тот же фон на вкладках и за героем');
     if(model().media){const info=document.createElement('p');info.textContent=model().media.name||'Свой фон';pane.append(info)}
-    const palette=document.createElement('div');palette.className='theme-palette';
-    for(const [preset,[label,asset]] of Object.entries(themes)){
-      const button=btn(label,()=>{checkpoint();model().media=null;delete model().loop;model().preset=preset;render();save()});
-      button.dataset.theme=preset;button.prepend(photo('assets/'+asset+'.webp'));
-      button.setAttribute('aria-pressed',!model().media&&(model().preset||'stock')===preset);palette.append(button);
-    }
-    pane.append(palette,btn('Выбрать файл…',()=>$('file').click()),btn('Из GridStudio…',()=>{
+    pane.append(btn('Выбрать файл…',()=>$('file').click()),btn('Вставить ссылку…',()=>{
       $('gridMessage').textContent='';$('gridDialog').showModal();$('gridUrl').focus();
     }));
     pane.append(btn('Фоны в игре…',async()=>{
@@ -321,7 +341,7 @@ function props(){
       if($('sceneRulesDialog').open)$('backgroundAdd').focus();
     }));
     if(!model().media||isMoving(model().media)){
-      const edit=btn('Монтаж петли…',()=>{
+      const edit=btn('Настроить повтор видео…',()=>{
         const scene=active,state=model(),source=state.media||moviePath(state);
         editLoop({source,loop:state.loop,title:state.media?.name||themeFor(state)[0],save:loop=>{
           if(active!==scene||model()!==state||(state.media||moviePath(state))!==source)throw Error('Фон изменился. Откройте монтаж ещё раз.');
@@ -352,10 +372,12 @@ function props(){
     });
     flatSearch.id='flatSearch';flatSearch.setAttribute('aria-pressed',String(flat));pane.append(flatSearch);
   }
-  if(!isSocial){
-    const notice=document.createElement('div');notice.className='quiet-lobby-hint';
-    const text=document.createElement('p');text.textContent='Фишка «Скрыть афиши» скрывает всю ленту.';
-    notice.append(text,btn('Отключить фишку',()=>{if($('quietLobbyEnabled').checked)$('quietLobbyEnabled').click()}));pane.append(notice);
+  if(!isSocial&&features.quietLobby){
+    const notice=document.createElement('p');notice.textContent='В старом проекте все афиши скрыты.';
+    pane.append(notice,btn('Перейти к отдельным афишам',async()=>{
+      await storage('readwrite',s=>s.put({...features,quietLobby:false},'features'));
+      features.quietLobby=false;document.body.classList.remove('quietLobby');render();
+    }));
   }
   const fields=document.createElement('div');fields.className='insfields';
   for(const [key,label] of [['x','X, px'],['y','Y, px'],...(!isSocial?[['w','Ширина, px']]:[])]){
@@ -406,11 +428,52 @@ function syncPlayback(){
 new MutationObserver(()=>{if(document.body.dataset.page!=='lobby')endDrag(false);syncPlayback()})
   .observe(document.body,{attributes:true,attributeFilter:['data-page']});
 document.addEventListener('visibilitychange',syncPlayback);
+const mediaNodes=new Map();
+function paintMediaWidgets(state){
+  const list=state.mediaWidgets||[];
+  for(const [id,rec] of mediaNodes)if(!list.some(w=>w.id===id)){rec.node.remove();URL.revokeObjectURL(rec.url);mediaNodes.delete(id)}
+  for(const w of list){
+    let rec=mediaNodes.get(w.id);
+    if(!rec){
+      const node=document.createElement('button');node.type='button';node.className='custom-media-widget';
+      node.append(new Image(),document.createElement('span'));$('board').append(node);
+      initObject(node,'media:'+w.id,'Картинка');rec={node};mediaNodes.set(w.id,rec);
+    }
+    if(rec.file!==w.media){if(rec.url)URL.revokeObjectURL(rec.url);rec.file=w.media;rec.url=URL.createObjectURL(w.media);rec.node.firstChild.src=rec.url}
+    rec.node.lastChild.textContent=w.caption;rec.node.title=w.caption||'Картинка';
+    geometry(rec.node,w);rec.node.disabled=!editing||reference;rec.node.setAttribute('aria-pressed',String(selection==='media:'+w.id));
+  }
+}
+function changeMedia(values){
+  checkpoint();Object.assign(rect(selection),values);render();save();
+}
+function removeMedia(){
+  checkpoint();model().mediaWidgets=model().mediaWidgets.filter(w=>w.id!==selection.slice(6));selection='background';render();save();
+}
+document.addEventListener('studio-add-media',()=>{
+  const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp,image/gif';input.id='widgetMediaFile';
+  const state=model();input.hidden=true;document.body.append(input);input.oncancel=()=>input.remove();
+  input.onchange=async()=>{
+    try{if(!input.files[0])return;const w=await prepareWidgetFile(input.files[0]);if(state!==model())return;
+      checkpoint();(state.mediaWidgets??=[]).push(w);inspectSceneObject('media:'+w.id);save();
+    }catch(error){status(error.message)}finally{input.remove()}
+  };input.click();
+});
 function render(){
+  if(selection.startsWith('media:')&&!rect(selection))selection='background';
   const state=reference?defaults():model();$('back').style.backgroundImage='url('+wallpaper(state)+')';
   const chat=$('board').querySelector('.chat');
   chat.disabled=!editing||reference;chat.setAttribute('aria-pressed',String(!chat.disabled&&selection==='chat'));
-  background(state);updateWidgetOverlay();renderCards(state);panelEditor.draw(state,selection,editing,reference);layers();props();cardAction();$('title').textContent=$('scene').selectedOptions[0].textContent;
+  const profile=$('board').querySelector('.profile');
+  let badge=profile.querySelector('.preview-own-rank');
+  const rank=features.ownRank&&!reference?displayedRank(features):null;
+  if(rank){
+    if(!badge){badge=document.createElement('span');badge.className='preview-own-rank';profile.append(badge)}
+    const pip=rank.tier<8?'url("assets/ranks/pip'+rank.stars+'.webp"),':'';
+    badge.style.backgroundImage=pip+'url("assets/ranks/'+rank.badge+'.webp")';badge.replaceChildren();if(rank.place)badge.append(leaderboardNumber(rank.place));
+  }else badge?.remove();
+  profile.classList.toggle('has-own-rank',!!rank);
+  background(state);paintMediaWidgets(state);updateWidgetOverlay();renderCards(state);panelEditor.draw(state,selection,editing,reference);layers();props();cardAction();$('title').textContent=$('scene').selectedOptions[0].textContent;
   document.dispatchEvent(new Event('studio-scene-change'));
 }
 async function importFile(file,signal){
@@ -428,21 +491,19 @@ async function importFile(file,signal){
 }
 let gridRequest;
 $('gridClose').onclick=()=>$('gridDialog').close();
-$('gridDialog').onclose=()=>{gridRequest?.abort();gridRequest=null;$('gridSubmit').disabled=false};
+$('gridDialog').onclose=()=>{if($('gridDialog').open)return;gridRequest?.abort();gridRequest=null;$('gridSubmit').disabled=false};
 $('gridImport').onsubmit=async e=>{
   e.preventDefault();
   if(gridRequest)return;
-  let id;
-  try{
-    id=gridId($('gridUrl').value);
-  }catch{$('gridMessage').textContent='Введите номер, например 53, или ссылку на карточку GridStudio.';$('gridUrl').focus();return}
+  const link=$('gridUrl').value.trim(),scene=active,startRevision=revision;
   const request=new AbortController();gridRequest=request;$('gridSubmit').disabled=true;
-  $('gridMessage').textContent='Загружаем видео…';
+  $('gridMessage').textContent='Загружаем фон…';
   try{
-    const media=await gridFile(id,request.signal);
+    const media=await importBackgroundLink(link,request.signal);
+    if(active!==scene||revision!==startRevision)throw Error('Сцена изменилась во время загрузки.');
     if(request.signal.aborted)return;
     if(!await importFile(media,request.signal))throw Error('Не удалось добавить видео в сцену.');
-    $('gridDialog').close();status('Фон GridStudio добавлен в сцену');
+    $('gridDialog').close();status('Фон добавлен в сцену');
   }catch(error){if(!request.signal.aborted)$('gridMessage').textContent=error.message}
   finally{if(gridRequest===request){gridRequest=null;$('gridSubmit').disabled=false}}
 };
@@ -466,11 +527,14 @@ async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,se
   try{
     const settings=structuredClone(features);
     const useRules=!selectedScene&&!portraitOnly&&!itemsOnly&&settings.includeLobby!==false;
-    const live=useRules&&settings.sceneRulesLive ? await collectLiveScenes(storage,settings,project) : null;
+    let live=useRules&&settings.sceneRulesLive ? await collectLiveScenes(storage,settings,project) : null;
     const auto=useRules&&!live&&settings.sceneRulesAtBuild;
     const picked=selectedScene||(auto?await resolveJournalScene(storage,settings,project):null);
     const scene=live?live.scenes[0].state:structuredClone(picked?.state||model()),sceneName=live?'normal':picked?.slot||active;
     const modules=portraitOnly||itemsOnly?{includeLobby:false}:live?settings:withSceneWidgets(settings,sceneName,scene.widgetSnapshot);
+    if(!live && useRules && globalThis.playsinMusicAddress){
+      live={scenes:[{state:scene,slot:sceneName,title:'Главная'}],rules:[],buttons:[],musicBackground:false};
+    }
     if(selectedScene)modules.includeLobby=true;
     const record=itemsOnly||portraitOnly?.heroKey?null:portraitOnly?portraitOnly.portrait:await readPortrait(storage);
     const assigned=itemsOnly?{}:portraitOnly?(portraitOnly.heroKey?{[portraitOnly.heroKey]:portraitOnly.portrait}:{}):await readHeroPortraits(storage);
@@ -499,7 +563,7 @@ async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,se
     else if(modules.includeLobby!==false){progress('Подготовка фона…');movie=await background(scene)}
     const hudOverlay=modules.hud==='custom'?await storage('readonly',s=>s.get('hudOverlay')):null;
     const soundOverrides=portraitOnly||itemsOnly?{}:await storage('readonly',s=>s.get('soundOverrides'));
-    const pack=await makePack(scene.cards,movie,modules,{hudOverlay,portraitMovie,heroPortraitMovies,items,abilities,soundOverrides,live,scene:sceneName,studioLayers:scene.studioLayers,panelSkins:scene.panelSkins});
+    const pack=await makePack(scene.cards,movie,modules,{mediaWidgets:scene.mediaWidgets,hudOverlay,portraitMovie,heroPortraitMovies,items,abilities,soundOverrides,live,scene:sceneName,studioLayers:scene.studioLayers,panelSkins:scene.panelSkins});
     const name=itemsOnly?'items':portraitOnly?'portrait':modules.includeLobby===false?'modules':live?'live':sceneName;
     const fileName=installToken?'Dota-Studio-'+(itemsOnly?'items':'project')+'-install-'+installToken+'.zip':'Dota-Studio-'+name+'.zip';
     savePack(pack,fileName);

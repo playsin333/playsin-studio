@@ -1,5 +1,5 @@
 import {loopCanvas} from './loop-media.js';
-import {hudThemes,normaliseHud} from './hud-pack.js';
+import {hudThemes,normaliseHud,normaliseHudScale} from './hud-pack.js';
 import {portraitCrop,readPortrait,readHeroPortraits,effectivePortrait} from './portrait.js';
 const zones={map:'Миникарта',portrait:'Герой',abilities:'Способности',items:'Инвентарь',shop:'Магазин'};
 const W=1280,H=176;
@@ -80,23 +80,36 @@ export function setupHud(settings,persist,storage){
     const c=detail.getContext('2d'),scale=Math.min(detail.width/rw,detail.height/rh),dw=rw*scale,dh=rh*scale;
     c.clearRect(0,0,detail.width,detail.height);c.drawImage(main,l,t,rw,rh,(detail.width-dw)/2,(detail.height-dh)/2,dw,dh);
   }
+  const slider=$('hudScale');
+  function paintScale(value){
+    $('hudPercent').textContent=value+'%';
+    main.style.transform='scale('+(holding?1:value/100)+')';
+  }
+  slider.oninput=()=>paintScale(Number(slider.value));
+  slider.onchange=()=>{
+    const value=normaliseHudScale(Number(slider.value));
+    if(value!==normaliseHudScale(settings.hudScale))return run(()=>commit(chosen(),art,false,value));
+  };
+  $('hudScaleReset').onclick=()=>run(()=>commit(chosen(),art,false,100));
   function render(){
+    const percent=normaliseHudScale(settings.hudScale);
+    slider.value=percent;slider.disabled=busy;$('hudScaleReset').disabled=busy||percent===100;paintScale(percent);
     const id=chosen();$('hudPreviewTitle').textContent=hudThemes[id].title;$('hudRegionTitle').textContent=zones[region];$('hudIncluded').textContent=id==='stock'?'Штатное оформление':'В сборке · '+hudThemes[id].title;
     for(const [key,b] of buttons){b.setAttribute('aria-pressed',String(key===id));b.disabled=busy}
     for(const [key,b] of chips)b.setAttribute('aria-pressed',String(key===region));
-    compare.disabled=busy||id==='stock';$('hudUndo').disabled=busy||!prior;$('hudUpload').disabled=busy;
+    compare.disabled=busy||(id==='stock'&&percent===100);$('hudUndo').disabled=busy||!prior;$('hudUpload').disabled=busy;
     $('hudSourceLabel').textContent=record&&!holding?'Invoker · '+record.name:'Локальный повтор · Invoker';draw();
   }
   function notify(){document.dispatchEvent(new CustomEvent('studio-hud-change',{detail:{id:chosen(),title:hudThemes[chosen()].title}}))}
-  async function commit(id,nextArt,undo=false){
+  async function commit(id,nextArt,undo=false,scale=normaliseHudScale(settings.hudScale)){
     const oldId=chosen(),oldArt=art;let decoded=null;
     if(nextArt!==oldArt&&nextArt)decoded=await createImageBitmap(nextArt);
     try{
       await storage('readwrite',s=>{if(nextArt!==oldArt){if(nextArt)s.put(nextArt,'hudOverlay');else s.delete('hudOverlay')}
-        return s.put({...settings,hud:id},'features')});
+        return s.put({...settings,hud:id,hudScale:scale},'features')});
     }catch(e){decoded?.close();throw e}
     if(nextArt!==oldArt){custom?.close();custom=decoded;art=nextArt}
-    prior=undo?null:{id:oldId,art:oldArt};settings.hud=id;holding=false;notify();render();
+    prior=undo?null:{id:oldId,art:oldArt,scale:normaliseHudScale(settings.hudScale)};settings.hud=id;settings.hudScale=scale;holding=false;notify();render();
   }
   async function run(fn){
     if(busy)return;busy=true;render();
@@ -150,7 +163,7 @@ export function setupHud(settings,persist,storage){
     c.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Dota-Studio-HUD-1280x176.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)},'image/png')};
   $('hudUpload').onclick=()=>$('hudFile').click();
   $('hudFile').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)run(async()=>{const png=await normaliseHudOverlay(file);await commit('custom',png);say('Прозрачная полоса сохранена в проекте.')})};
-  $('hudUndo').onclick=()=>{if(prior)run(async()=>{await commit(prior.id,prior.art,true);say('Изменение отменено.')})};
+  $('hudUndo').onclick=()=>{if(prior)run(async()=>{await commit(prior.id,prior.art,true,prior.scale);say('Изменение отменено.')})};
   $('hudCompose').onclick=()=>{document.querySelector('.sections [data-page=features]').click();document.getElementById('export').focus()};
   document.addEventListener('studio-preview-refresh',enter);document.addEventListener('studio-portrait-change',()=>{if(open)sync().catch(e=>say(e.message))});
   render();enter();

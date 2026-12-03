@@ -36,26 +36,27 @@ function withReferences(data,names){
 }
 export function addImageDependencies(xml,names){
   let found=false;
-  const result=rewriteBlocks(xml,(tag,data)=>{
+  return rewriteBlocks(xml,(tag,data)=>{
     if(tag!=='RERL')return data;
-    found=true;
-    return withReferences(data,names);
-  });
-  if(!found)throw Error('Недоступна таблица зависимостей HUD.');
-  return result;
+    found=true;return withReferences(data,names);
+  },()=>found?[]:[['RERL',withReferences(new Uint8Array(8),names)]]);
 }
-export function rewriteBlocks(xml,transform){
+export function rewriteBlocks(xml,transform,extra=()=>[]){
   const src=new DataView(xml.buffer,xml.byteOffset,xml.byteLength),count=src.getUint32(12,true),blocks=[];
-  let size=16+12*count;
   for(let i=0;i<count;i++){
     const at=16+i*12,start=at+4+src.getUint32(at+4,true);
-    let data=xml.subarray(start,start+src.getUint32(at+8,true));
-    data=transform(decode.decode(xml.subarray(at,at+4)),data);
-    const pos=Math.ceil(size/16)*16;blocks.push({data,pos,at});size=pos+data.length;
+    const tag=decode.decode(xml.subarray(at,at+4));
+    blocks.push([tag,transform(tag,xml.subarray(start,start+src.getUint32(at+8,true)))]);
   }
-  const output=new Uint8Array(size);output.set(xml.subarray(0,16+12*count));
-  const view=new DataView(output.buffer);view.setUint32(0,size,true);
-  for(const {data,pos,at} of blocks){view.setUint32(at+4,pos-at-4,true);view.setUint32(at+8,data.length,true);output.set(data,pos)}
+  blocks.push(...extra());
+  let size=16+blocks.length*12;
+  const positions=blocks.map(([,data])=>{const pos=Math.ceil(size/16)*16;size=pos+data.length;return pos});
+  const output=new Uint8Array(size);output.set(xml.subarray(0,16));
+  const view=new DataView(output.buffer);view.setUint32(0,size,true);view.setUint32(12,blocks.length,true);
+  blocks.forEach(([tag,data],i)=>{
+    const at=16+12*i,pos=positions[i];
+    output.set(utf8.encode(tag),at);view.setUint32(at+4,pos-at-4,true);
+    view.setUint32(at+8,data.length,true);output.set(data,pos);
+  });
   return output;
 }
-

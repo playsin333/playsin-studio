@@ -36,6 +36,10 @@ def build(vpk):
     (designer / 'assets/layout-live.bin').write_bytes(output)
     style = 'panorama/styles/dashboard_page_home.vcss_c'
     (designer / 'modules/live-home.vcss_c').write_bytes(items(vpk, lambda p: p == style)[style])
+    build_script(designer)
+
+
+def build_script(designer):
     scripts = Path(__file__).parent
     clock = (scripts / 'clock.js').read_text('utf-8').split('var config=/*CONFIG_SLOT*/null;')[0]
     match = (scripts / 'live_match.js').read_text('utf-8')

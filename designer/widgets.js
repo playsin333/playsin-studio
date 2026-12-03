@@ -168,7 +168,7 @@ export function widgetEntries(settings,scene='normal',placing=false){
     if(!rect.visible)continue;
     if(rect.card){
       const row=latestCardMatch(settings.matches,rect.card.source);
-      if(!row&&!placing)continue;
+
       const parts=matchParts(rect.card,row,rect.w,rect.h);
       const summary=parts.filter(p=>p.key==='hero'||p.key==='score'||p.key==='result'||p.key==='mmr').map(p=>p.text).filter(Boolean).join(' · ');
       entries.push({key,title,text:summary,...rect,matchParts:parts,longDate:config.longDate});
@@ -180,10 +180,10 @@ export function widgetEntries(settings,scene='normal',placing=false){
   return entries;
 }
 export function widgetScriptConfig(entries){
-  return {v:2,items:entries.map(({key,text,longDate,matchParts,x,y,w})=>{
+  return {v:2,items:entries.map(({key,text,longDate,matchParts})=>{
     if(key==='date')return {key,longDate};
     if(['clock','utcClock','timer'].includes(key))return {key};
-    if(matchParts)return {key,text,toggleX:x+w+30<=1920?x+w:Math.max(0,x-30),toggleY:Math.min(y,1050),parts:Object.fromEntries(matchParts.filter(p=>p.text).map(p=>[p.key,p.text]))};
+    if(matchParts)return {key,text,parts:Object.fromEntries(matchParts.filter(p=>p.text).map(p=>[p.key,p.text]))};
     return {key,text};
   })};
 }

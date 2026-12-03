@@ -1,6 +1,7 @@
+import {desaturation} from './backdrop-contrast.js';
 import {abilityByKey,heroCatalog} from './abilities-pack.js';
 import {itemCatalog} from './items-pack.js';
-import {hudThemes} from './hud-pack.js';
+import {hudThemes,normaliseHudScale} from './hud-pack.js';
 import {soundEvents} from './sound-pack.js';
 import {defaultLobbyScene} from './lobby-layers.js';
 import {arrangement,widgetConfig,widgetSpecs} from './widgets.js';
@@ -50,6 +51,8 @@ export function themeParts(data){
     }
     add('widgets',key,title,fields);
   }
+  const percent=normaliseHudScale(data.features.hudScale);
+  if(percent!==100)add('hud','scale','Масштаб HUD · '+percent+'%',[field(['features','hudScale'],percent)]);
   if(data.features.hud&&data.features.hud!=='stock'){
     const hud=data.features.hud,fields=[field(['features','hud'],hud)];
     if(hud==='custom')fields.push(field(['hudOverlay'],data.hudOverlay));
@@ -66,7 +69,7 @@ export function themeParts(data){
     add('sounds',key,soundEvents[key]+' · '+sound.name,[field(['soundOverrides',key],sound)],{media:sound.media,volume:sound.volume});
   }
   for(const [name,title] of [['backgroundDim','Приглушить фон'],['backgroundMono','Чёрно-белый фон'],['quietLobby','Скрыть афиши']]){
-    if(data.features[name])add(name==='quietLobby'?'layout':'background',name,title,[field(['features',name],true)]);
+    if(data.features[name])add(name==='quietLobby'?'layout':'background',name,title,[field(['features',name],true),...(name==='backgroundMono'?[field(['features','backgroundDesaturation'],desaturation(data.features))]:[])]);
   }
   return Object.keys(partGroups).map(key=>groups.get(key)).filter(Boolean);
 }

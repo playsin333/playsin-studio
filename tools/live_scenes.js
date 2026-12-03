@@ -5,11 +5,12 @@
     var active=-1, activeMovie='', lastRule=-1, clockGeneration=0;
     var choices=config.buttons||[], manual=-1, picker, toggle, caption, overlay, backdrop, menu;
     var rows=[], menuOpen=false;
+    var musicAddress=config.musicAddress, musicChoice=8, musicLayer, musicImage;
     var dashboard=page;
     while(dashboard.GetParent())dashboard=dashboard.GetParent();
     if(choices.length){
         var saved=dashboard.GetAttributeInt('playsin_manual_background',-1);
-        if(saved>=0 && saved<choices.length)manual=saved;
+        if(saved>=0 && (saved<choices.length || (saved===musicChoice && musicAddress && config.musicBackground!==false)))manual=saved;
     }
     function closeMenu(restoreFocus){
         menuOpen=false;
@@ -38,8 +39,9 @@
         overlay.hittestchildren=true;
         backdrop.visible=true;menu.visible=true;
         toggle.SetHasClass('PlaysinPickerOpen',true);
-        rows.forEach(function(row,index){row.SetHasClass('PlaysinSelected',index===manual+1);});
-        rows[manual+1].SetFocus();
+        var selected=manual===musicChoice?rows.length-1:manual+1;
+        rows.forEach(function(row,index){row.SetHasClass('PlaysinSelected',index===selected);});
+        rows[selected].SetFocus();
     }
     function choose(index){
         if(!menuOpen)return;
@@ -47,7 +49,7 @@
         dashboard.SetAttributeInt('playsin_manual_background',manual);
         caption.text=index<0?'Фон · Авто':'Фон · '+(index+1);
         closeMenu(true);
-        $.Msg('[Playsin Studio] background='+manual+(manual>=0?' movie='+config.scenes[choices[manual]].movie:' auto'));
+        $.Msg('[Playsin Studio] background='+manual+(manual===musicChoice?' music':manual>=0?' movie='+config.scenes[choices[manual]].movie:' auto'));
         update();
     }
     function addChoice(index,title){
@@ -61,7 +63,7 @@
         label.style.marginLeft='10px';label.style.verticalAlign='center';
         label.style.color='#e4e6ef';label.style.fontSize='17px';
         row.SetPanelEvent('onactivate',function(){choose(index);});
-        var ordinal=index+1;
+        var ordinal=rows.length;
         row.SetPanelEvent('onmoveup',function(){rows[(ordinal+rows.length-1)%rows.length].SetFocus();});
         row.SetPanelEvent('onmovedown',function(){rows[(ordinal+1)%rows.length].SetFocus();});
         row.SetPanelEvent('oncancel',function(){closeMenu(true);});
@@ -116,6 +118,7 @@
         choices.forEach(function(target,index){
             addChoice(index,(index+1)+'. '+config.scenes[target].title);
         });
+        if(musicAddress && config.musicBackground!==false)addChoice(musicChoice,'9. Сейчас играет');
         closeMenu();
         var key=config.pickerKey===undefined?'F8':config.pickerKey;
         if(!/^(F(?:[1-9]|1[0-2])|[A-Z0-9])$/.test(key))return;
@@ -140,6 +143,148 @@
         }
         return {index:0,target:0};
     }
+    var previousWidth, musicCard, timeline, fill, elapsed, endTime;
+    var generation=0, track=-1, clock=-1, sample=0, length=0, speed=0, anchor=0, stamp=0;
+    function clockText(seconds){
+        var s=Math.max(0,Math.floor(seconds));
+        return Math.floor(s/60)+':'+('0'+s%60).slice(-2);
+    }
+    function musicTick(g){
+        if(g!==generation||!page.IsValid()||!running)return;
+        if(!page.BHasClass('PageVisible')){showMusic(musicNode,false,false);return;}
+        if(length){
+            var position=Math.min(length,anchor+(Date.now()-stamp)*speed/1000);
+            var width=(100*position/length)+'%';
+            if(width!==previousWidth){(full?fill:compactFill).style.width=width;previousWidth=width;}
+            var text=clockText(position);
+            var label=full?elapsed:compactElapsed;
+            if(label.text!==text)label.text=text;
+        }
+        $.Schedule(length && speed ? .033 : .12,function(){musicTick(g);});
+    }
+    // Use the Image panel's intrinsic size as a small loopback status message.
+    // A fresh panel prevents a previous image size from satisfying a new read.
+    function readMarker(kind,slot,g,done){
+        var probe=$.CreatePanel('Image',page,'');
+        probe.hittest=false;probe.style.width='fit-children';probe.style.height='fit-children';
+        probe.style.opacity='0.01';probe.style.ignoreParentFlow=true;
+        var deadline=Date.now()+1500;
+        probe.SetImage(musicAddress+kind+slot+'.png');
+        function measure(){
+            if(!probe.IsValid())return;
+            if(g!==generation){probe.DeleteAsync(0);return;}
+            var w=probe.contentwidth/(probe.actualuiscale_x||1);
+            var h=probe.contentheight/(probe.actualuiscale_y||1);
+            if(w>=3 && h>=3){
+                probe.DeleteAsync(0);done([Math.round(w/4)-1,Math.round(h/4)-1]);return;
+            }
+            if(Date.now()>=deadline){probe.DeleteAsync(0);done(null);return;}
+            $.Schedule(.05,measure);
+        }
+        $.Schedule(.05,measure);
+    }
+    function pollMusic(g){
+        if(g!==generation||!page.IsValid())return;
+        var slot=sample++%2;
+        function again(){if(g===generation)$.Schedule(.75,function(){pollMusic(g);});}
+        function clear(){track=clock=-1;length=0;timeline.visible=false;musicImage.visible=false;dock.visible=false;}
+        readMarker('state',slot,g,function(state){
+            if(!state){clear();again();return;}
+            placeDock(state[0]%3);
+            state[0]=Math.floor(state[0]/3);
+            if(!state[0]||(!full&&!side)){clear();again();return;}
+            if(track===state[0]&&clock===state[1]){again();return;}
+            var remaining=3,parts={};
+            ['duration','mode','position'].forEach(function(kind){
+                readMarker(kind,slot,g,function(value){
+                    parts[kind]=value;
+                    if(--remaining)return;
+                    if(!parts.duration||!parts.mode||!parts.position){clear();again();return;}
+                    if(track!==state[0]){
+                        (full?musicImage:compactImage).SetImage(musicAddress+(full?'card':'widget')+(cardSlot++%2)+'.png');
+                    }
+                    musicImage.visible=full;dock.visible=!full;
+                    track=state[0];clock=state[1];speed=parts.mode[0]/16;
+                    length=parts.duration[0]+256*parts.duration[1];
+                    anchor=parts.position[0]+256*parts.position[1];stamp=Date.now();
+                    timeline.style.marginTop=(parts.mode[1]?395:246)+'px';
+                    timeline.visible=full&&length>0;compactTimeline.visible=!full&&length>0;endTime.text=clockText(length);previousWidth=null;
+                    again();
+                });
+            });
+        });
+    }
+    var musicNode,cardSlot=0,dock,compactImage,compactTimeline,compactFill,compactElapsed;
+    var running=false,full=false,side=0;
+    var dockScene=-2;
+    function placeDock(next){
+        if(side===next && dockScene===active)return;
+        side=next;dockScene=active;
+        var pos=(config.scenes[active]||{}).musicPosition;
+        if(pos && isFinite(pos.x) && isFinite(pos.y)){
+            var x=Math.max(0,Math.min(1580,pos.x)),y=Math.max(0,Math.min(964,pos.y));
+            // Anchor to the nearer edge on wide or narrow dashboards.
+            dock.style.horizontalAlign=x>790?'right':'left';dock.style.verticalAlign=y>482?'bottom':'top';
+            dock.style.margin=(y>482?0:y)+'px '+(x>790?1580-x:0)+'px '+(y>482?964-y:0)+'px '+(x>790?0:x)+'px';
+        }else{
+            dock.style.horizontalAlign=next===2?'left':'right';dock.style.verticalAlign='bottom';
+            dock.style.margin='0px 24px 126px 24px';
+        }
+    }
+    function showMusic(node,visible,fullscreen){
+        if(visible && !musicLayer){
+            var first=page.GetChild(0);
+            musicLayer=$.CreatePanel('Panel',page,'PlaysinMusicBackground');
+            musicLayer.style.width='100%';musicLayer.style.height='100%';
+            musicLayer.style.backgroundColor='#000000';musicLayer.style.ignoreParentFlow=true;
+            musicLayer.hittest=false;musicLayer.hittestchildren=false;
+            if(node.GetParent()===page)page.MoveChildAfter(musicLayer,node);
+            else if(first)page.MoveChildBefore(musicLayer,first);
+            musicCard=$.CreatePanel('Panel',musicLayer,'');
+            musicCard.style.width='640px';musicCard.style.height='448px';
+            musicCard.style.horizontalAlign='center';musicCard.style.verticalAlign='center';
+            musicImage=$.CreatePanel('Image',musicCard,'PlaysinMusicCard');
+            musicImage.style.width='100%';musicImage.style.height='100%';
+            timeline=$.CreatePanel('Panel',musicCard,'PlaysinTimeline');
+            timeline.style.width='340px';timeline.style.height='43px';timeline.style.horizontalAlign='center';
+            var rail=$.CreatePanel('Panel',timeline,'');
+            rail.style.width='100%';rail.style.height='3px';rail.style.backgroundColor='#696969';
+            fill=$.CreatePanel('Panel',rail,'PlaysinProgress');
+            fill.style.height='100%';fill.style.backgroundColor='#ffffff';
+            elapsed=$.CreatePanel('Label',timeline,'PlaysinElapsed');endTime=$.CreatePanel('Label',timeline,'');
+            endTime.style.horizontalAlign='right';
+            [elapsed,endTime].forEach(function(label){label.style.marginTop='8px';label.style.fontSize='15px';label.style.color='#c0c0c0';});
+            dock=$.CreatePanel('Panel',page,'PlaysinMusicWidget');
+            dock.hittest=false;dock.hittestchildren=false;dock.style.ignoreParentFlow=true;
+            dock.style.width='340px';dock.style.height='116px';dock.style.verticalAlign='bottom';
+            dock.style.margin='0px 24px 126px 24px';dock.style.backgroundColor='#13161a';
+            dock.style.borderRadius='6px';dock.visible=false;
+            compactImage=$.CreatePanel('Image',dock,'');
+            compactImage.style.width='340px';compactImage.style.height='92px';
+            compactTimeline=$.CreatePanel('Panel',dock,'');
+            compactTimeline.style.margin='85px 12px 0px 12px';compactTimeline.style.width='316px';compactTimeline.style.height='30px';
+            var smallRail=$.CreatePanel('Panel',compactTimeline,'');
+            smallRail.style.width='100%';smallRail.style.height='2px';smallRail.style.backgroundColor='#50565d';
+            compactFill=$.CreatePanel('Panel',smallRail,'');
+            compactFill.style.height='100%';compactFill.style.backgroundColor='#f4f4f4';
+            compactElapsed=$.CreatePanel('Label',compactTimeline,'');
+            compactElapsed.style.marginTop='4px';compactElapsed.style.fontSize='14px';compactElapsed.style.color='#c0c6ce';
+            musicLayer.visible=false;
+        }
+        var nextFull=visible&&fullscreen;
+        if(!musicLayer || (running===visible && full===nextFull))return;
+        if(full!==nextFull){
+            if(nextFull && typeof node.Pause==='function')node.Pause();
+            if(full && typeof node.Play==='function')node.Play();
+            for(var owner=page;owner;owner=owner.GetParent())owner.SetHasClass('PlaysinMusicHome',nextFull);
+        }
+        running=visible;full=nextFull;musicNode=node;generation++;
+        musicLayer.visible=full;dock.visible=false;
+        if(visible){
+            track=clock=-1;length=0;timeline.visible=false;musicImage.visible=false;
+            pollMusic(generation);musicTick(generation);
+        }
+    }
     function update(){
         var d=new Date();
         var minute=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
@@ -150,7 +295,7 @@
             if(!page.BHasClass('PageVisible'))closeMenu();
             else positionMenu();
         }
-        var movie=manual<0?config.scenes[r.target].movie:config.scenes[choices[manual]].movie;
+        var movie=manual<0||manual===musicChoice?config.scenes[r.target].movie:config.scenes[choices[manual]].movie;
         if(node && (r.target!==active||r.index!==lastRule||movie!==activeMovie)){
             var old=active, next=config.scenes[r.target];
             if(movie!==activeMovie){
@@ -158,6 +303,12 @@
                     if(activeMovie || movie!=='lobby'){
                         node.SetMovie('file://{resources}/videos/dota_studio/'+movie+'.webm');
                         if(typeof node.Play==='function')node.Play();
+                    }
+                    if(config.backdropContrast){
+                        for(var owner=page;owner;owner=owner.GetParent()){
+                            if(activeMovie)owner.SetHasClass('PlaysinBackdrop_'+activeMovie,false);
+                            owner.SetHasClass('PlaysinBackdrop_'+movie,true);
+                        }
                     }
                     activeMovie=movie;
             }
@@ -176,6 +327,7 @@
             page.SetAttributeInt('dota_studio_active_rule',lastRule);
             $.Msg('[Dota Studio] scene='+active+' rule='+lastRule+' movie='+activeMovie+' | '+config.scenes[active].title+' · '+(lastRule?'Правило №'+lastRule:'Обычное лобби'));
         }
+        if(node && musicAddress)showMusic(node,page.BHasClass('PageVisible'),manual===musicChoice);
         return node ? 1 : 0.1;
     }
     var lastError='';

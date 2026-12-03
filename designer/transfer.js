@@ -1,8 +1,11 @@
+import {desaturation} from './backdrop-contrast.js';
+import {validateMediaWidget} from './media-widgets.js';
+import {profileOptions} from './profile-options.js';
 import {backgroundKeys,pickerSettings} from './background-choices.js';
 import {normaliseLoop,isMoving} from './loop-media.js';
 import {normaliseSceneRules,sceneWidgetSnapshot} from './scene-rules.js';
 import {validNames} from './candy.js';
-import {normaliseHud} from './hud-pack.js';
+import {normaliseHud,normaliseHudScale} from './hud-pack.js';
 import {studioLayers} from './lobby-layers.js';
 import {englishGroups,normaliseEnglish} from './english.js';
 import {itemCatalog} from './items-pack.js';
@@ -28,9 +31,10 @@ async function hash(data){return new Uint8Array(await crypto.subtle.digest('SHA-
 function hex(bytes){return [...bytes].map(n=>n.toString(16).padStart(2,'0')).join('')}
 function safeSettings(input,includePrivate){
   valid(isObject(input));
-  const out={};
+  const out=profileOptions(input);
   out.personalAbilityIcons=input.personalAbilityIcons===true;
-  for(const k of ['accept','candy','historyMmr','clock','english','lessMotion','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
+  for(const k of ['ownRank','statSite','autoAccept','accept','candy','clock','english','lessMotion','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
+  out.backgroundDesaturation=desaturation(input);
   out.sceneRules=normaliseSceneRules(input.sceneRules);
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
   out.sceneRulesLive=input.sceneRulesLive===true;
@@ -38,6 +42,7 @@ function safeSettings(input,includePrivate){
   Object.assign(out,pickerSettings(input));
   out.includeLobby=input.includeLobby!==false;
   out.hud=normaliseHud(input.hud);
+  out.hudScale=normaliseHudScale(input.hudScale);
   if(input.englishGroups){
     valid(isObject(input.englishGroups));
     for(const key of Object.keys(englishGroups))valid(input.englishGroups[key]===undefined||typeof input.englishGroups[key]==='boolean');
@@ -92,12 +97,13 @@ export async function encodeProject(data,withHistory){
   }
   async function scene(s){
     const panelSkins={};
-    for(const key of [...Object.keys(panelSpec),'profile','search']){
+    for(const key of [...Object.keys(panelSpec),'profile','search','navLogo']){
       const skin=s.panelSkins?.[key];
       if(['play','nav','profile','search'].includes(key)&&skin?.transparent===true)panelSkins[key]={transparent:true};
       else if(skin&&(skin.media||skin.tone))panelSkins[key]={tone:skin.tone,attachment:await attachment(skin.media,key+(key==='play'&&skin.media?.type==='image/gif'?'.gif':'.png'))};
     }
-    return {...(s.loop?{loop:normaliseLoop(s.loop)}:{}),panelSkins,widgetSnapshot:sceneWidgetSnapshot(s.widgetSnapshot),preset:s.preset||'stock',cards:cards(s.cards),studioLayers:studioLayers(s.studioLayers),attachment:await attachment(s.media,s.media?.name||'Фон')};
+    const mediaWidgets=await Promise.all((s.mediaWidgets||[]).map(async({media,...props})=>({...props,attachment:await attachment(media,props.caption||'Виджет')})));
+    return {mediaWidgets,...(s.loop?{loop:normaliseLoop(s.loop)}:{}),panelSkins,widgetSnapshot:sceneWidgetSnapshot(s.widgetSnapshot),preset:s.preset||'stock',cards:cards(s.cards),studioLayers:studioLayers(s.studioLayers),attachment:await attachment(s.media,s.media?.name||'Фон')};
   }
   const scenes={};
   for(const key of sceneNames)scenes[key]=await scene(data.scenes[key]);
@@ -163,12 +169,12 @@ export async function decodeProject(file){
     if(s.panelSkins!==undefined){
       valid(isObject(s.panelSkins));
       for(const [key,skin] of Object.entries(s.panelSkins)){
-        valid((Object.hasOwn(panelSpec,key)||['profile','search'].includes(key)&&skin?.transparent===true)&&isObject(skin));
+        valid((Object.hasOwn(panelSpec,key)||key==='navLogo'||['profile','search'].includes(key)&&skin?.transparent===true)&&isObject(skin));
         if(['play','nav','profile','search'].includes(key)&&skin.transparent===true){panelSkins[key]={transparent:true};continue}
         const result={};
         if(skin.tone!=null){valid(/^#[0-9a-f]{6}$/i.test(skin.tone));result.tone=skin.tone}
         if(skin.attachment!=null){
-          const media=readAttachment(skin.attachment),{width:w,height:h}=panelSpec[key];
+          const media=readAttachment(skin.attachment),{width:w,height:h}=key==='navLogo'?{width:128,height:128}:panelSpec[key];
           if(key==='play'&&media?.type==='image/gif'){
             const {preparePlayGif}=await import('./panel-motion.js'),index=skin.attachment.index;
             if(!playAnimations.has(index))playAnimations.set(index,await preparePlayGif(media));
@@ -186,7 +192,12 @@ export async function decodeProject(file){
     }
     const media=readAttachment(s.attachment),loop=normaliseLoop(s.loop);
     valid(!loop||!media||isMoving(media),'Петля фона требует видео или GIF.');
-    return {...(loop?{loop}:{}),panelSkins,widgetSnapshot:sceneWidgetSnapshot(s.widgetSnapshot),preset:s.preset,cards:cards(s.cards),studioLayers:studioLayers(s.studioLayers),media};
+    const rows=s.mediaWidgets??[];valid(Array.isArray(rows)&&rows.length<=1000);
+    const ids=new Set(),mediaWidgets=[];
+    for(const {attachment,...props} of rows){
+      const w={...props,media:readAttachment(attachment)};validateMediaWidget(w);valid(!ids.has(w.id));ids.add(w.id);mediaWidgets.push(w);
+    }
+    return {mediaWidgets,...(loop?{loop}:{}),panelSkins,widgetSnapshot:sceneWidgetSnapshot(s.widgetSnapshot),preset:s.preset,cards:cards(s.cards),studioLayers:studioLayers(s.studioLayers),media};
   }
   const scenes={};for(const key of sceneNames)scenes[key]=await readScene(meta.scenes[key]);
   const libraryKeys=new Set();

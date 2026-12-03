@@ -1,5 +1,5 @@
 // Display coordinates in the 1920 × 1080 Panorama canvas.
-const bounds={picker:{x:908,y:66,w:104,h:42},profile:{x:32,y:100,w:366,h:889},party:{x:32,y:989,w:366,h:70}};
+const bounds={music:{x:1556,y:838,w:340,h:116},picker:{x:908,y:66,w:104,h:42},profile:{x:32,y:100,w:366,h:889},party:{x:32,y:989,w:366,h:70}};
 export function defaultLobbyScene(){
   return {media:null,preset:'stock',studioLayers:{},cards:[99,349,599].map(y=>({x:1532/19.2,y:y/10.8,w:330/19.2,visible:true}))};
 }
@@ -14,11 +14,13 @@ export function studioLayerRect(value,key){
     y:within(Number.isFinite(saved?.y)?saved.y:base.y,1080-layerAnchorHeight(key,base.h))};
 }
 
+function savedMusic(value){return Number.isFinite(value?.music?.x)&&Number.isFinite(value?.music?.y)}
+
 export function studioLayers(value){
   const result={};
   for(const [key,base] of Object.entries(bounds)){
     const {x,y}=studioLayerRect(value,key);
-    if(x!==base.x||y!==base.y)result[key]={x,y};
+    if(x!==base.x||y!==base.y||(key==="music"&&savedMusic(value)))result[key]={x,y};
   }
   return result;
 }

@@ -7,7 +7,7 @@
 #board .lobby-object[hidden] {display:none}
 #board .lobby-object:disabled {opacity:1}
 :is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .profile {background:#182025;color:#9aa2a5;overflow:visible}
-:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .native-profile-head {display:block;width:100%;height:8.324%;object-fit:fill}
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .native-profile-head {display:block;width:100%;height:auto;aspect-ratio:366/74;object-fit:contain}
 :is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .profile .mini {display:grid;place-items:center;margin:0;width:100%;height:27.447%;box-shadow:none;background:linear-gradient(122deg,#242d32,#141b1f 84%);font:500 .83cqw "Segoe UI",sans-serif}
 :is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .friend-rail {display:block;position:static;width:100%;height:64.229%;background:linear-gradient(150deg,#101416,#111314 70%);pointer-events:none}
 :is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .friend-rail .friends {display:block;width:100%;height:auto}
@@ -118,3 +118,23 @@ body.editing #board.zones:not(.compare) :is(.skin-surface,.chat,.profile,.party-
 
 #props .lobby-feature-switch{display:flex;align-items:center;gap:8px;margin:8px 0;color:var(--text);cursor:pointer}
 #props .lobby-feature-switch input{width:auto;margin:0}
+
+body.editing #lobbyPage aside {overflow:visible;position:relative;z-index:5;justify-content:space-between}
+#layerPicker summary {cursor:pointer;padding:7px 12px;border:1px solid #49534d;border-radius:5px}
+#layerPicker #layers {position:absolute;bottom:100%;left:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:48vh;overflow:auto;min-width:330px;padding:8px;background:#202523;border:1px solid #505a53;border-radius:6px;box-shadow:0 6px 20px #0006}
+#layerPicker #layers button {width:100%;white-space:normal;text-align:left}
+.sections [data-page=themes][hidden]{display:none}
+
+.custom-media-widget{position:absolute;display:flex;flex-direction:column;align-items:center;padding:0;border:0;background:transparent;touch-action:none;overflow:hidden}
+.custom-media-widget[hidden]{display:none}.custom-media-widget:disabled{opacity:1;pointer-events:none}
+.custom-media-widget img{width:100%;height:100%;min-height:0;object-fit:contain;flex:1}
+.custom-media-widget span{font-size:1cqw;color:white;text-shadow:0 1px 2px #15181b}.custom-media-widget span:empty{display:none}
+.custom-media-widget[aria-pressed=true]{outline:1px solid #d1decb}
+
+.has-own-rank .native-profile-head{content:url('assets/profile-head-plain.webp')}
+.clear-social .has-own-rank .native-profile-head{content:url('assets/profile-head-clear-plain.webp')}
+.preview-own-rank{position:absolute;right:1.37%;top:.11%;width:19.67%;aspect-ratio:1;background-size:contain;background-position:center;background-repeat:no-repeat;container-type:inline-size}
+
+#board .music-preview{position:absolute;z-index:5;display:flex;align-items:center;gap:.65cqw;padding:.55cqw;border:0;border-radius:.32cqw;background:#13161a;color:#eee;font-size:.98cqw;text-align:left;cursor:grab}
+#board .music-preview::before{content:'♫';display:grid;place-items:center;width:3.55cqw;height:3.55cqw;background:#30353d;border-radius:.22cqw;font-size:1.75cqw}
+#board .music-preview.selected{outline:1px solid #dfc9a7}#board .music-preview[hidden]{display:none}

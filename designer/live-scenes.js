@@ -1,3 +1,5 @@
+import {backdropContrast,saturation} from './backdrop-contrast.js';
+import {packMediaWidgets} from './media-widgets.js';
 import {backgroundKeys,pickerSettings} from './background-choices.js';
 import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
 import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
@@ -64,6 +66,7 @@ export async function liveLobbyFiles(live,features,read,clearNav){
     '#PlaysinBackgroundMenu .PlaysinBackgroundOption:hover,#PlaysinBackgroundMenu .PlaysinBackgroundOption:focus{background-color:#505c6a;}'
   );
   let mediaSize=0;
+  const contrast={profile:'',play:''};
   const byDigest=new Map(), references=new Set();
   for(const [i,{state,slot,title}] of live.scenes.entries()){
     const settings=withSceneWidgets(features,slot,state.widgetSnapshot);
@@ -90,16 +93,23 @@ export async function liveLobbyFiles(live,features,read,clearNav){
       mediaSize+=raw.byteLength;
       if(mediaSize>512*1024*1024)throw Error('Фоны сцен превышают 512 МиБ. Сократите ролики в редакторе.');
       files.push(['webm','panorama/videos/dota_studio',movie,raw]);byDigest.set(hash,movie);
+      if(features.dashboardBackground||features.compactRanked){
+        const ink=await backdropContrast(blob,'.PlaysinBackdrop_'+movie+' ');
+        contrast.profile+=ink.profile;contrast.play+=ink.play;
+      }
     }
-    scenes.push({movie,title,widgets:widgetScriptConfig(entries)});
+    const media=await packMediaWidgets(state.mediaWidgets,files,i);
+    scenes.push({movie,title,musicPosition:studioLayers(state.studioLayers).music,widgets:{...widgetScriptConfig(entries),media}});
   }
-  if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:0;':'')+'}');
+  if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:'+saturation(features)+';':'')+'}');
   const home=await read(features.dashboardBackground?'assets/layout-live-dashboard.bin':clearNav?'assets/layout-live-clear-nav.bin':'assets/layout-live.bin');
   files.push(['vxml_c','panorama/layout','dashboard_page_home',home]);
   let css=appendCss(await read('modules/live-home.vcss_c'),homeCss.join(''));
   if(references.size)css=addImageDependencies(css,[...references]);
   files.push(['vcss_c','panorama/styles','dashboard_page_home',css]);
-  const config=JSON.stringify({dashboardBackground:features.dashboardBackground===true,rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live)}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const musicAddress=globalThis.playsinMusicAddress;
+  if(musicAddress)socialCss.push('.PlaysinMusicHome #TopBarMainContent{background-color:#0a0c0e;}.PlaysinMusicHome #NavigationControls Button:enabled,.PlaysinMusicHome #DOTASettingsButton,.PlaysinMusicHome #DOTASettingsRebornButton{wash-color:#aab3bc;}.PlaysinMusicHome #NavigationControls Button:enabled:hover,.PlaysinMusicHome #DOTASettingsButton:hover,.PlaysinMusicHome #DOTASettingsRebornButton:hover{wash-color:white;}.PlaysinMusicHome #NavigationControls Button:disabled{wash-color:#535b65;}');
+  const config=JSON.stringify({backdropContrast:!!(contrast.profile||contrast.play),dashboardBackground:features.dashboardBackground===true,rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live),musicAddress:musicAddress||undefined}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   if(config.length>4*1024*1024)throw Error('Описание сцен превышает 4 МиБ. Сократите количество правил или виджетов.');
   const script=rewriteBlocks(await read('modules/live-scenes.vjs_c'),(tag,data)=>{
     if(tag!=='DATA')return data;
@@ -108,7 +118,7 @@ export async function liveLobbyFiles(live,features,read,clearNav){
     return encoder.encode(source.replace(marker,()=>config));
   });
   files.push(['vjs_c',moduleDir,'dota_studio_live',script]);
-  return {files,socialCss:socialCss.join('')};
+  return {files,socialCss:socialCss.join(''),contrast};
 }
 
 export {appendCss};

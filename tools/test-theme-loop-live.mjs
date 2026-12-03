@@ -59,12 +59,15 @@ for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]
 }
 console.log('PASS shared dashboard layer in static and live packages.');
 
-const sharedWithMmr=Buffer.from(await (await makePack(cards,await live.movie(scenes.normal),
-  {...features,dashboardBackground:true,historyMmr:true})).arrayBuffer());
-for(const resource of ['dashboard_page_profile_stats_shared','dashboard_page_profile_hero_stats','playsin_history_mmr']){
-  assert(sharedWithMmr.includes(Buffer.from(resource)),resource);
+// Old projects can still have historyMmr enabled independently of the cosmetic rank.
+for(const ownRank of [false,true]){
+  const legacy=Buffer.from(await (await makePack(cards,await live.movie(scenes.normal),
+    {...features,dashboardBackground:true,historyMmr:true,ownRank})).arrayBuffer());
+  for(const name of ['playsin_history_mmr','playsin_history_battle','dashboard_page_profile_battle_stats'])
+    assert(!legacy.includes(Buffer.from(name)),name);
+  for(const name of ['playsin_rank_editor','playsin_own_medal','dashboard_page_profile_hero_stats'])
+    assert.equal(legacy.includes(Buffer.from(name)),ownRank,name);
 }
-
 const rankedOnly=Buffer.from(await (await makePack(cards,null,{includeLobby:false,compactRanked:true})).arrayBuffer());
 assert(rankedOnly.includes(Buffer.from('DOTADashboard.PlayTabVisible:not(.OnHomePage)')));
 assert(!rankedOnly.includes(Buffer.from('dark_carnival_shared')));

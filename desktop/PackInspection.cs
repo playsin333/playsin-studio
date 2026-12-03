@@ -27,6 +27,7 @@ internal static class PackInspection {
     const string LiveStyle="panorama/styles/dashboard_page_home.vcss_c";
     static readonly Regex LiveMovie=new Regex(@"^panorama/videos/dota_studio/scene_[1-9][0-9]*\.webm$",RegexOptions.CultureInvariant);
     const string HudLayout="panorama/layout/hud/hud_reborn.vxml_c";
+    const string HudScaleStyle="panorama/styles/hudstyles.vcss_c";
     const string HudStyle="panorama/styles/hud/hud_reborn.vcss_c";
     const string HudOverlay="panorama/images/dota_studio/hud_strip_png.vtex_c";
     const string PortraitLayout="panorama/layout/hud/dota_hud_portrait.vxml_c";
@@ -35,10 +36,12 @@ internal static class PackInspection {
     const string HeroScript="panorama/scripts/dota_studio_hero_portrait.vjs_c";
     const string PortraitMovie="panorama/videos/dota_studio/portrait.webm";
     static readonly Dictionary<string,string[]> Groups=new Dictionary<string,string[]>{
+        {"Свои ПТС и ранг",new[]{"panorama/layout/friend_menu.vxml_c","panorama/scripts/playsin_own_medal.vjs_c"}},
+        {"Сайт статистики",new[]{"panorama/scripts/playsin_stat_site.vjs_c","panorama/layout/showcase/dashboard_page_showcase.vxml_c","panorama/layout/dashboard_page_post_game.vxml_c"}},
         {"Принятие матча",new[]{"panorama/layout/popups/popup_accept_match.vxml_c","panorama/styles/popups/popup_accept_match.vcss_c"}},
         {"Оформление поиска друзей",new[]{"panorama/styles/friend_menu.vcss_c"}},
         {"Прозрачная подложка профиля",new[]{"panorama/styles/showcase/mini_showcase.vcss_c"}},
-        {"MMR в истории матчей",new[]{"panorama/layout/dashboard_page_profile_hero_stats.vxml_c","panorama/scripts/playsin_history_mmr.vjs_c"}},
+        {"MMR в истории матчей",new[]{"panorama/scripts/playsin_history_mmr.vjs_c"}},
         {"Лавка конфет",new[]{"panorama/scripts/ancient_candy_tracker.vjs_c","panorama/layout/events/dark_carnival/page_dark_carnival_candy_shop.vxml_c"}},
         {"Точечный английский",new[]{"resource/localization/dota_russian.txt","resource/localization/richpresence_russian.txt"}}
     };
@@ -251,6 +254,7 @@ internal static class PackInspection {
     }
     static bool CompleteGroup(Index index,string[] paths){
         if(paths[0]=="resource/localization/dota_russian.txt")return index.files.ContainsKey(paths[0]);
+        if(paths==Groups["Принятие матча"]&&index.files.ContainsKey("panorama/scripts/playsin_auto_accept.vjs_c"))return index.files.ContainsKey(paths[0]);
         return paths.All(index.files.ContainsKey);
     }
     static IEnumerable<string> WidgetNames(string script){
@@ -353,23 +357,31 @@ internal static class PackInspection {
         return paths;
     }
     static string CheckFrame(Index index,string assets){
+        Resource scaleStyle;
+        string scale=null;
+        if(index.files.TryGetValue(HudScaleStyle,out scaleStyle)){
+            var catalogPath=Path.Combine(assets,"..","modules","hud-scale-manifest.json");
+            var variants=new JavaScriptSerializer().Deserialize<Dictionary<string,uint>>(File.ReadAllText(catalogPath));
+            scale=variants.Where(pair=>pair.Value==scaleStyle.crc).Select(pair=>pair.Key+"%").SingleOrDefault();
+            Require(scale!=null,"Неизвестный масштаб HUD.");
+        }
         Resource layout,style;
         bool hasLayout=index.files.TryGetValue(HudLayout,out layout);
         bool hasStyle=index.files.TryGetValue(HudStyle,out style);
         bool overlay=index.files.ContainsKey(HudOverlay);
         var portrait=CheckPortraitFrame(index,assets);
-        if(!hasLayout&&!hasStyle&&!overlay)return portrait;
+        if(!hasLayout&&!hasStyle&&!overlay)return scale==null?portrait:(portrait??"Штатный")+" · "+scale;
         Require(hasLayout&&hasStyle,"Неполный набор ресурсов полной рамки HUD.");
         string catalog=Path.Combine(assets,"..","modules","hud-full-manifest.json");
         var frames=new JavaScriptSerializer().Deserialize<Dictionary<string,uint[]>>(File.ReadAllText(catalog));
-        var names=new Dictionary<string,string>{{"forge","Латунь"},{"glacier","Ледник"},{"jade","Нефрит"},{"custom","Своя рамка"}};
+        var names=new Dictionary<string,string>{{"mono","Монохром"},{"forge","Латунь"},{"glacier","Ледник"},{"jade","Нефрит"},{"custom","Своя рамка"}};
         foreach(var frame in frames){
             Require(names.ContainsKey(frame.Key)&&frame.Value!=null&&frame.Value.Length==2,"Повреждён каталог полных рамок.");
             if(layout.crc!=frame.Value[0]||style.crc!=frame.Value[1])continue;
             bool custom=frame.Key=="custom";
             Require(overlay==custom,"Набор текстур не соответствует выбранной рамке HUD.");
             Require(custom?portrait==null:portrait==names[frame.Key],"Верхние слои HUD и портрет взяты из разных вариантов.");
-            return names[frame.Key];
+            return names[frame.Key]+(scale==null?"":" · "+scale);
         }
         throw new InvalidDataException("Неизвестная пара ресурсов полной рамки HUD.");
     }
@@ -402,7 +414,7 @@ internal static class PackInspection {
                     Require(start>=marker.Length&&start+4096<=script.Length&&config.Length==4096,"Повреждён шаблон портретов.");
                     Buffer.BlockCopy(config,0,script,start,4096);
                     Require(index.files[HeroScript].crc==~Update(UInt32.MaxValue,script,0,script.Length),"Список героев в сценарии не соответствует видео в VPK.");
-                    return variant.StartsWith("forge")?"Латунь":variant.StartsWith("jade")?"Нефрит":variant.StartsWith("glacier")?"Ледник":null;
+                    return variant.StartsWith("mono")?"Монохром":variant.StartsWith("forge")?"Латунь":variant.StartsWith("jade")?"Нефрит":variant.StartsWith("glacier")?"Ледник":null;
                 }
             }
         }
@@ -410,7 +422,7 @@ internal static class PackInspection {
         Require(hasXml&&hasCss,"Неполный набор ресурсов рамки HUD или портрета героя.");
         string manifest=Path.Combine(assets,"..","modules","hud-manifest.json");
         if(File.Exists(manifest)){
-            var names=new Dictionary<string,string>{{"forge","Латунь"},{"glacier","Ледник"},{"jade","Нефрит"}};
+            var names=new Dictionary<string,string>{{"mono","Монохром"},{"forge","Латунь"},{"glacier","Ледник"},{"jade","Нефрит"}};
             var variants=new JavaScriptSerializer().Deserialize<Dictionary<string,Dictionary<string,uint[]>>>(File.ReadAllText(manifest));
             bool usesFramePart=false;
             foreach(var variant in variants){
@@ -432,7 +444,7 @@ internal static class PackInspection {
     const string ProfileTabsStyle="panorama/styles/dashboard_page_profile_stats_shared.vcss_c";
     const string CarnivalStyle="panorama/styles/events/dark_carnival/dark_carnival_shared.vcss_c";
     static Item[] CheckComposition(Index index,string assets){
-        var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay};
+        var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay,HudScaleStyle};
         if(index.files.ContainsKey(SharedDashboard)){
             Require(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&index.files.ContainsKey(LobbyPositions),"Для общего фона вкладок нужны лобби, ролик и стиль панели.");
             known.Add(SharedDashboard);
@@ -440,6 +452,26 @@ internal static class PackInspection {
             known.Add(ProfileTabsStyle);
             known.Add(CarnivalStyle);
         }
+        const string autoAccept="panorama/scripts/playsin_auto_accept.vjs_c";
+        if(index.files.ContainsKey(RankedPanel))known.UnionWith(new[]{"panorama/styles/lobby.vcss_c","panorama/styles/lobby_browser.vcss_c"});
+        known.Add(autoAccept);
+        const string profileHistory="panorama/layout/dashboard_page_profile_hero_stats.vxml_c";
+        const string rankEditor="panorama/scripts/playsin_rank_editor.vjs_c";
+        bool legacyHistory=CompleteGroup(index,Groups["MMR в истории матчей"]);
+        bool hasEditor=index.files.ContainsKey(rankEditor);
+        Require(index.files.ContainsKey(profileHistory)==(hasEditor||legacyHistory),"Неполный комплект ресурсов истории профиля.");
+        if(hasEditor)Require(CompleteGroup(index,Groups["Свои ПТС и ранг"]),"Нет ресурсов редактора своего рейтинга.");
+        known.Add(profileHistory);
+        known.Add(rankEditor);
+        const string battlePage="panorama/layout/dashboard_page_profile_battle_stats.vxml_c";
+        const string battleScript="panorama/scripts/playsin_history_battle.vjs_c";
+        if(index.files.ContainsKey(battlePage)||index.files.ContainsKey(battleScript)){
+            Require(index.files.ContainsKey(battlePage)&&index.files.ContainsKey(battleScript)&&CompleteGroup(index,Groups["MMR в истории матчей"]),"Неполный набор для чтения боевой статистики.");
+            known.Add(battlePage);known.Add(battleScript);
+        }
+        if(CompleteGroup(index,Groups["Свои ПТС и ранг"]))known.Add(ProfileTabsStyle);
+        known.Add("panorama/images/dota_studio/home_logo_png.vtex_c");
+        if(index.files.ContainsKey(autoAccept))Require(index.files.ContainsKey(Groups["Принятие матча"][0]),"Нет окна автопринятия.");
         known.UnionWith(new[]{RankedPanel,PlayStyle,PanelNav,PanelPlay,PanelGuild,PlayLayout,PanelPlayMotion});
         bool live=index.files.ContainsKey(LiveScript);
         Require(live==index.files.ContainsKey(LiveStyle)&&(!live||(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&!index.files.ContainsKey(Widgets))),"Неполный набор для автоматической смены сцен.");
@@ -463,6 +495,7 @@ internal static class PackInspection {
                 if(soundCatalog==null)soundCatalog=AnnouncerSounds.Catalog(assets);
                 Require(soundCatalog.ContainsKey(path),"Звуковое событие отсутствует в каталоге.");continue;
             }
+            if(Regex.IsMatch(path,@"^panorama/images/dota_studio/widget_[0-9]+_[0-9]+_[0-9]+\.vtex_c$")&&(live||index.files.ContainsKey(Widgets)))continue;
             if(known.Contains(path)||path==HeroScript||path.StartsWith(HeroMovieFolder,StringComparison.Ordinal)||CheckAbilityAnimations.IsKnownPath(path))continue;
             Dictionary<string,Item> catalog;
             if(path.StartsWith(ItemPrefix,StringComparison.Ordinal)){

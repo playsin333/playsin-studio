@@ -60,14 +60,14 @@ body:not(.editing) #cards .card{cursor:pointer}
   .home-tools h2{margin-bottom:6px}.home-install{margin-top:12px}
 }
 
-.nav-symbol{display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;flex:0 0 24px;font:17px/1 "Segoe UI Emoji","Segoe UI",sans-serif;font-style:normal;user-select:none}
+.sections svg.nav-symbol,#homeActions svg.nav-symbol{display:block;width:20px;height:20px;flex:0 0 20px;color:inherit;pointer-events:none}
 .sections [data-page],#homeActions button{user-select:none;-webkit-tap-highlight-color:transparent}
 #homeActions button:hover,#homeActions button:active,#homeActions button:focus{background:transparent}
 #homeActions button:hover strong{color:var(--accent)}
 #homeActions button:hover .tool-arrow{color:#eef0eb;transform:translateX(2px)}
 #homeActions .tool-arrow{transition:transform .15s}
 .sections button:focus:not(:focus-visible),#homeActions button:focus:not(:focus-visible){outline:none}
-.sections .nav-symbol{filter:saturate(.82)}
+
 @media(max-height:610px){body .sections{padding-top:7px;overflow-y:auto}body .sections button{min-height:30px;padding-top:5px;padding-bottom:5px}.rail-signature{margin-top:4px;padding-top:5px}}
 @media(prefers-reduced-motion:reduce){#homeActions .tool-arrow{transition:none}}
 

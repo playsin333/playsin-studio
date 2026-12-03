@@ -1,15 +1,17 @@
+import {desaturation} from './backdrop-contrast.js';
 import {bindPreviews,openPage,openGameWidget,viewGameImage} from './feature-preview.js';
 import {candySessions,candyTotal,maxRolls,readCandyLog} from './candy.js';
 import {normaliseEnglish} from './english.js';
-import {hudThemes,normaliseHud} from './hud-pack.js';
+import {hudThemes,normaliseHud,normaliseHudScale} from './hud-pack.js';
 import {bindDashboard} from './dashboard.js';
 import {bindGameWidgets,widgetEntries} from './widgets.js';
 const catalog = [
+  ['ownRank','Свои ПТС и ранг','Личный профиль · история','Сохраните постоянные значения здесь. В своей истории Dota нажмите на число или подпись MMR, чтобы поменять ПТС до выхода из игры.'],
+  ['statSite','Сайт статистики','Профиль игрока и матч','Открывает профиль игрока или конкретный матч на Dotabuff, STRATZ или OpenDota. Данные и ранг показывает выбранный сайт. Своя медаль настраивается в «Свои ПТС и ранг».'],
+  ['autoAccept','Автопринятие','Задержка подтверждения','Подтверждает готовность после заданной задержки, пока приглашение активно.'],
   ['accept','Принятие матча','Поиск и подтверждение','Компактное окно Dota Plus использует штатные действия игры. Повторный поиск появляется, когда он доступен.'],
   ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. Для переноса истории между запусками импортируйте журнал игры.'],
-  ['historyMmr','MMR в истории матчей','Рейтинг рядом с исходом','В своём профиле Доты вы увидите разницу между MMR до и после матча из журнала студии. Укажите героя, исход и время до минуты как в истории Доты. После изменения журнала соберите и примените ZIP заново.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
-  ['quietLobby','Скрыть афиши','7.42, Dark Carnival и Квортеро','Убирает три карточки со сцены. Отключите фишку, чтобы вернуть каждую на сохранённое место.'],
   ['dashboardBackground','Фон на вкладках','Герои, Арсенал, Просмотр, База знаний и Игротека','Показывает фон лобби под основными вкладками и в профиле игрока, включая историю, боевую статистику, трофеи и билеты.'],
   ['compactRanked','Прозрачная панель «Играть»','Меню «Играть»','Режимы, роли и поиск матча видны поверх фона лобби. В рейтинге можно свернуть панель до звания и медали.'],
   ['backgroundDim','Приглушить фон','Яркость фона лобби','Снижает яркость фона до 62%. Профиль, кнопки и виджеты сохраняют яркость.'],
@@ -18,6 +20,7 @@ const catalog = [
 ];
 const lobbyEffects=new Set(['quietLobby','backgroundDim','backgroundMono','dashboardBackground']);
 const icons = {
+  ownRank:'M4 5h16l-3 9-5 5-5-5z',statSite:'M4 18h16M6 15V9m5 6V5m5 10v-4',autoAccept:'M3 12l5 5L21 5',
   dashboardBackground:'M2 4h20v16H2z M2 9h20 M8 4v5',
   compactRanked:'M12 2l8 3v6c0 4-5 9-8 11-3-2-8-7-8-11V5z',
   quietLobby:'M3 6h18v12H3z M4 20 20 4',
@@ -29,7 +32,6 @@ const icons = {
   portrait:'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5 M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M7 18q5-7 10 0',
   accept:'M4 10V5h5m6 0h5v5m0 4v5h-5m-6 0H4v-5m4-2 3 3 5-6',
   candy:'m8 7 3-2 6 3 1 5-4 5-6-2-2-5zm-1 2L2 7l1 6 4-1m10 2 5 2-1-6-3 1',
-  historyMmr:'M3 18h18M5 14l5-5 4 3 6-8',
   english:'M2 6h12m-6-3v3m-4 4c2 5 5 7 9 9M12 6c-1 6-4 10-9 13m11 1 4-11 4 11m-7-3h6',
   clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l4 2',
   search:'M15.5 15.5 21 21M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z',
@@ -127,7 +129,7 @@ export function bindFeatures(settings,persist,status,storage){
       settings.englishGroups=oldGroups;settings.english=oldMaster;render();
     }
   }
-  const drawPreview=bindPreviews(preview,settings,{storage,changeEnglish:englishChange,openHistory});
+  const drawPreview=bindPreviews(preview,settings,{storage,persist,changeEnglish:englishChange,openHistory,refreshFeatures:render});
   const featureRows=new Map();
   for(const [key,title,sub] of catalog){
     const row=element('div','feature-row');row.dataset.feature=key;
@@ -147,6 +149,7 @@ export function bindFeatures(settings,persist,status,storage){
       const oldValue=settings[key],oldGroups=settings.englishGroups,checked=input.checked;
       if(key==='english'&&checked&&!Object.values(settings.englishGroups).some(Boolean))
         settings.englishGroups=normaliseEnglish();
+      if(key==='ownRank'&&checked)active=key;
       settings[key]=checked;render();
       if(row.hidden)($('featureList').querySelector('.feature-row:not([hidden]) :is(input,button)')||$('enabledOnly')).focus();
       if(!await persist()&&settings[key]===checked){
@@ -155,6 +158,7 @@ export function bindFeatures(settings,persist,status,storage){
     };
     row.append(button,input);$('featureList').append(row);featureRows.set(key,{row,button,input});
   }
+  document.addEventListener('studio-rank-options-change',()=>render());
   const empty=element('div','feature-empty');
   const reset=element('button','','Сбросить фильтры');
   reset.onclick=()=>{$('search').value='';$('enabledOnly').checked=false;render();$('search').focus()};
@@ -162,6 +166,7 @@ export function bindFeatures(settings,persist,status,storage){
 
   function render(){
     const navChanged=document.body.classList.contains('dashboardBackground')!==!!settings.dashboardBackground;
+    document.body.style.setProperty("--studio-gray",desaturation(settings)/100);
     for(const key of lobbyEffects)document.body.classList.toggle(key,!!settings[key]);
     const query=$('search').value.trim().toLowerCase();
     const rows=catalog.filter(([key,title,sub])=>(title+' '+sub).toLowerCase().includes(query)&&(!$('enabledOnly').checked||included(key)));
@@ -174,13 +179,14 @@ export function bindFeatures(settings,persist,status,storage){
     page.querySelector('.detail').hidden=!detail;idle.hidden=!!detail||!rows.length;
     $('previewTitle').textContent=detail?.[1]||'';
     $('detailText').textContent=detail?.[3]||'';
+    $('rankApply').hidden=active!=='ownRank';
     drawPreview(active);$('candyOptions').hidden=active!=='candy';if(active==='candy')renderHistory();
     const sceneName=$('scene')?.value||'normal';
     const extra=widgetEntries(settings,sceneName).map(entry=>[entry.key,entry.title]);
     const useLobby=settings.includeLobby!==false;
     const hud=normaliseHud(settings.hud);
     const autoScene=useLobby&&(settings.sceneRulesLive===true||settings.sceneRulesAtBuild===true);
-    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>included(k)&&(useLobby||!lobbyEffects.has(k))),...(hud!=='stock'?[['hud','Рамка HUD · '+hudThemes[hud].title]]:[]),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
+    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>included(k)&&(useLobby||!lobbyEffects.has(k))),...(hud!=='stock'?[['hud','Рамка HUD · '+hudThemes[hud].title]]:[]),...(normaliseHudScale(settings.hudScale)!==100?[['hud','Масштаб HUD · '+settings.hudScale+'%']]:[]),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
     if(soundCount)rowsInPack.push(['sounds','Звуки · '+soundCount]);
     const needsLobby=[...extra,...catalog.filter(([k])=>lobbyEffects.has(k)&&included(k))].map(([,title])=>title);
     dependency.hidden=useLobby||!needsLobby.length;

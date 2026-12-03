@@ -37,7 +37,7 @@ function validateConfig(config){
   return config;
 }
 
-async function drawGrid(canvas,config){
+async function drawGrid(canvas,config,current=()=>true){
   const groups=config.categories;
   let left=0,top=0,right=1193,bottom=593;
   const ids=new Set();
@@ -53,12 +53,19 @@ async function drawGrid(canvas,config){
   context.translate((canvas.width-(right-left)*scale)/2-left*scale,(canvas.height-(bottom-top)*scale)/2-top*scale);
   context.scale(scale,scale);
   context.textBaseline='top';
+  const showTitles=scale*16>=2.5;
+  let slice=performance.now();
   for(const group of groups){
+    if(performance.now()-slice>9){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(!current())return;
+      slice=performance.now();
+    }
     const x=group.x_position,y=group.y_position,w=group.width,h=group.height,heroes=group.hero_ids;
     context.fillStyle='#dde2ec';context.font='16px "Segoe UI",sans-serif';
     const lines=group.category_name?group.category_name.split(/\r\n?|\n/):[];
     // Empty lines and runs of spaces place individual glyphs in workshop art.
-    for(let i=0;i<lines.length;i++)context.fillText(lines[i],x,y+18*i);
+    for(let i=0;showTitles&&i<lines.length;i++)context.fillText(lines[i],x,y+18*i);
     if(!heroes.length)continue;
     const labelHeight=lines.length?18*lines.length+3:0,space=Math.max(1,h-labelHeight);
     // Dota arranges portraits in rows within each group's saved rectangle.
@@ -113,7 +120,7 @@ export function bindHeroGrids(){
       const data=await readDetail(frame.dataset.id);
       if(!frame.isConnected)return;
       const canvas=node('canvas');canvas.width=480;canvas.height=240;
-      await drawGrid(canvas,validateConfig(data.config));
+      await drawGrid(canvas,validateConfig(data.config),()=>frame.isConnected);
       if(!frame.isConnected)return;
       const url=canvas.toDataURL('image/webp',.84);
       miniatures.set(data.id,url);
@@ -142,9 +149,10 @@ export function bindHeroGrids(){
     canvas.width=1500;canvas.height=775;canvas.setAttribute('role','img');
     canvas.setAttribute('aria-label','Расположение групп и портретов. '+active.config_name);
     area.replaceChildren(canvas);install.disabled=!host||installing;download.disabled=false;
-    const heroCount=new Set(active.categories.flatMap(g=>g.hero_ids)).size;
+    const unique=new Set();for(const group of active.categories)for(const id of group.hero_ids)unique.add(id);
+    const heroCount=unique.size;
     detailStatus.textContent='Групп: '+integer.format(active.categories.length)+' · Героев: '+integer.format(heroCount);
-    drawGrid(canvas,active).catch(()=>{if(canvas.isConnected)detailStatus.textContent='Предпросмотр не загрузился. Можно сохранить исходный JSON.'});
+    drawGrid(canvas,active,()=>canvas.isConnected).catch(()=>{if(canvas.isConnected)detailStatus.textContent='Предпросмотр не загрузился. Можно сохранить исходный JSON.'});
   }
   function showConfigs(data){
     configs=data.map(validateConfig);

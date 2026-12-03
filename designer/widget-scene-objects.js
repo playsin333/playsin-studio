@@ -4,7 +4,7 @@ export function bindWidgetSceneObjects({inspect,rect,commit}){
   if(!mirror)return;
   let gesture=null;
   const moveable=new Set(['patch','carnival','quartero','profile','party']);
-  const labels={patch:'Обновление 7.42',carnival:'Dark Carnival',quartero:'Квортеро',profile:'Профиль и друзья',party:'Группа',
+  const labels={patch:'Trove of Terror',carnival:'Dark Carnival',quartero:'Квортеро',profile:'Профиль и друзья',party:'Группа',
     nav:'Фон верхней навигации',guild:'Эмблема гильдии',play:'Фон кнопки Играть',chat:'Чат группы',background:'Фон сцены'};
   const help=document.createElement('p');help.className='we-stage-tip';help.textContent='Тяните виджеты, афиши, профиль и группу. Нажмите на другой элемент, чтобы открыть его свойства в Лобби.';host.querySelector('.we-tools').after(help);
   const widgetPane=host.querySelector('.we-inspector'),pane=document.createElement('section');
@@ -35,7 +35,7 @@ export function bindWidgetSceneObjects({inspect,rect,commit}){
   document.addEventListener('studio-widget-selected',clearSelection);
   document.addEventListener('studio-scene-change',()=>{if(host.dataset.objectSelected&&!gesture)describe(host.dataset.objectSelected)});
   function settings(id){
-    const drawer=document.getElementById('lobbyWidgetsDialog');if(drawer?.open)drawer.close();
+    document.dispatchEvent(new Event('studio-close-widget-dock'));
     inspect(id);
   }
   function restoreFocus(id){

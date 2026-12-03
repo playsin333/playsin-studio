@@ -1,3 +1,5 @@
+import {desaturation} from './backdrop-contrast.js';
+import {featureOptions} from './profile-options.js';
 import {loopCanvas} from './loop-media.js';
 import {portraitCrop,readPortrait} from './portrait.js';
 import {englishGroups} from './english.js';
@@ -39,7 +41,7 @@ export function viewGameImage(asset,alt){
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.onclick=e=>{if(e.target===dialog)dialog.close()};dialog.showModal();
 }
-export function bindPreviews(area,settings,{storage,changeEnglish,openHistory}){
+export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHistory,refreshFeatures}){
   let mode='after',retryAllowed=true,acceptResult='',generation=0,ownedUrl=null;
   let active=null,openExamples=false;
   function clear(){
@@ -133,13 +135,9 @@ export function bindPreviews(area,settings,{storage,changeEnglish,openHistory}){
     const changed=active!==key;clear();active=key;area.dataset.module=key||'';
     if(changed)acceptResult='';
     if(document.hidden||document.body.dataset.page!=='features')return;
+    if(['ownRank','statSite','autoAccept'].includes(key))featureOptions(area,key,settings,persist);
     if(key==='accept')accept();
     if(key==='candy')candy();
-    if(key==='historyMmr'){
-      area.append(el('strong','','Пример строки: Победа  +24 MMR'),el('p','','Для записи нужны рейтинговый матч, исход и оба значения MMR. Строки без совпадения сохраняют штатный вид.'),action('Открыть журнал матчей',()=>{
-        openPage('widgets');document.getElementById('openMatchJournal').click();
-      }));
-    }
     if(key==='english')english();
     if(key==='dashboardBackground'){
       area.append(el('strong','','Общий фон для страниц главного меню'),el('p','','Выберите фон в лобби. После применения сборки он появится на вкладках главного меню и в профиле игрока. Для нескольких фонов откройте «Фоны в игре…» в редакторе лобби.'),action('Открыть лобби',()=>openPage('lobby')));
@@ -151,6 +149,30 @@ export function bindPreviews(area,settings,{storage,changeEnglish,openHistory}){
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
       figure.append(gameImage('sunset.webp','Пример фона сцены'));
+      if(key==='backgroundMono'){
+        const label=el('label','profile-option','Обесцвечивание фона '), slider=el('input'), amount=el('output');
+        slider.type='range';slider.id='backgroundDesaturation';slider.min=0;slider.max=100;slider.step=1;
+        slider.value=desaturation(settings);
+        function preview(){
+          amount.textContent=slider.value+' %';
+          figure.style.setProperty('--studio-gray',Number(slider.value)/100);
+        }
+        slider.oninput=preview;
+        slider.onchange=async()=>{
+          const previous=settings.backgroundDesaturation;
+          settings.backgroundDesaturation=Number(slider.value);
+          if(!await persist()){settings.backgroundDesaturation=previous;slider.value=desaturation(settings)}
+          document.body.style.setProperty('--studio-gray',desaturation(settings)/100);preview();
+        };
+        label.append(slider,amount);area.append(label);preview();
+        if(settings.backgroundDim)figure.style.setProperty('--example-brightness','.62');
+        area.append(action('Тёмный монохром',async()=>{
+          const before={backgroundDim:settings.backgroundDim,backgroundMono:settings.backgroundMono,backgroundDesaturation:settings.backgroundDesaturation};
+          Object.assign(settings,{backgroundDim:true,backgroundMono:true,backgroundDesaturation:100});
+          if(!await persist())Object.assign(settings,before);
+          refreshFeatures();
+        },'darkMonoPreset'));
+      }
       if(key==='quietLobby'){
         const stack=el('span','effect-posters');for(const img of ['ground-patch.webp','ground-carnival.webp','ground-quartero-card.webp'])stack.append(gameImage(img,''));figure.append(stack);
       }

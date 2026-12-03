@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -17,14 +17,19 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.6.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.7.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Repo = "https://github.com/playsin333/playsin-studio";
     const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.6.6");
+    static readonly Version Current = new Version("1.7.0");
+    const string WindowTitle="Playsin Studio 1.7.0";
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly string data;
@@ -32,6 +37,7 @@ internal sealed class Studio : Form {
     readonly ToolStripMenuItem updates = new ToolStripMenuItem("Проверить обновления");
     bool exiting;
     ItemInstallDownload itemDownloads;
+    MusicBackground music;
     int statusRequest, fontStatusRequest;
 
     [STAThread] static int Main(string[] args) {
@@ -43,20 +49,28 @@ internal sealed class Studio : Form {
         bool first;
         using(var signal = new EventWaitHandle(false, EventResetMode.AutoReset, report==null?channel+".Show":null))
         using(var instance = new Mutex(true, channel, out first)) {
-            if(!first) { if(report!=null)return 2; signal.Set(); return 0; }
-            using(var app = new Studio(report)) {
+            if(!first) {
+                if(report!=null)return 2;
+                IntPtr window=FindWindow(null,WindowTitle);
+                uint pid;
+                if(window!=IntPtr.Zero && GetWindowThreadProcessId(window,out pid)!=0)AllowSetForegroundWindow(pid);
+                signal.Set();return 0;
+            }
+            bool startInTray = report==null && args.Length==1 && args[0]=="--tray";
+            using(var app = new Studio(report, startInTray)) {
+                var windowHandle = app.Handle;
                 var wake = ThreadPool.RegisterWaitForSingleObject(signal, (s,t) => { if(app.IsHandleCreated) app.BeginInvoke((Action)app.OpenWindow); }, null, -1, false);
                 try {Application.Run(app);} finally {wake.Unregister(null);}
             }
         }
         return Environment.ExitCode;
     }
-    Studio(string report) {
+    Studio(string report, bool startInTray) {
         testReport=report;
         MenuPack.SkipSteamDiscoveryForTests=report!=null;
         data=report==null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DotaStudio") : Path.Combine(Path.GetDirectoryName(report),"test-profile");
         Directory.CreateDirectory(data);
-        Text="Playsin Studio"; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text=WindowTitle; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Color.FromArgb(22,23,25); StartPosition=FormStartPosition.CenterScreen; Size=new Size(1450,850); MinimumSize=new Size(900,580);
         if(report!=null){
             Text="Playsin Studio "+Current+" · проверка";
@@ -79,7 +93,8 @@ internal sealed class Studio : Form {
         renderer.Apply(menu);
         tray.Icon=Icon; tray.ContextMenuStrip=menu;tray.Text="Playsin Studio";tray.Visible=report==null;tray.DoubleClick+=(s,e)=>OpenWindow();
         view.DefaultBackgroundColor=StudioMenuRenderer.Surface;
-        view.Dock=DockStyle.Fill;Controls.Add(view);Shown+=async(s,e)=>await Boot();
+        if(startInTray){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
+        view.Dock=DockStyle.Fill;Controls.Add(view);Shown+=async(s,e)=>{if(startInTray)Hide();await Boot();};
         FormClosing+=(s,e)=>{if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();tray.ShowBalloonTip(1800,"Playsin Studio","Редактор доступен в области уведомлений.",ToolTipIcon.Info);}};
     }
     // Keep the automated rendering pass away from the user's foreground window.
@@ -165,6 +180,12 @@ internal sealed class Studio : Form {
             var folder=await Task.Run(()=>StudioInterface.Prepare(data));
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView2"));
             await view.EnsureCoreWebView2Async(env);
+            try {
+                music = new MusicBackground(data);
+                await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                    "if(location.origin==='https://studio.local' && window===top)window.playsinMusicAddress=" +
+                    new JavaScriptSerializer().Serialize(music.Address) + ";");
+            } catch (Exception e) { Debug.WriteLine(e.GetType().Name); }
             view.CoreWebView2.SetVirtualHostNameToFolderMapping("studio.local",folder,CoreWebView2HostResourceAccessKind.DenyCors);
             // Module imports require a JavaScript MIME type on every Windows installation.
             view.CoreWebView2.AddWebResourceRequestedFilter("https://studio.local/*.js",CoreWebView2WebResourceContext.All);
@@ -193,11 +214,21 @@ internal sealed class Studio : Form {
                 if(command.StartsWith("gridLoad:",StringComparison.Ordinal)){await GridStudioBackground.Load(view.CoreWebView2,command);return;}
                 if(command.StartsWith("gridRelease:",StringComparison.Ordinal)){GridStudioBackground.Release(command.Substring(12));return;}
                 if(command.StartsWith("fontInstall:",StringComparison.Ordinal)){await RunFontAction(command.Substring("fontInstall:".Length));return;}
+                if(command=="musicSources" || command.StartsWith("musicSource:",StringComparison.Ordinal) || command.StartsWith("musicSide:",StringComparison.Ordinal)){
+                    try {
+                        if(music==null)throw new IOException();
+                        if(command.StartsWith("musicSide:",StringComparison.Ordinal))music.SetSide(command.Substring(10),true);
+                        var state=await music.Sources(command.StartsWith("musicSource:",StringComparison.Ordinal)?command.Substring(12):null);
+                        view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(state));
+                    }catch(Exception){view.CoreWebView2.PostWebMessageAsJson("{\"type\":\"musicSourcesError\"}");}
+                    return;
+                }
                 switch(command){
                     case "fontRestore":await RunFontAction(null);break;
                     case "fontStatus":await SendFontStatus();break;
                     case "inspectInstalled":await PackInspection.ShowInstalled(this,data);break;
                     case "inspectPack":await PackInspection.Show(this,data,view.CoreWebView2);break;
+                    case "openSoundCloud":if(music!=null)music.OpenSoundCloud();break;
                     case "tray":Hide();break;
                     case "exit":ExitStudio();break;
                     case "statusInstall":await SendInstallStatus();break;
@@ -219,6 +250,30 @@ internal sealed class Studio : Form {
                 }
                 if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.slot==='unknown'")!="true")
                     throw new IOException("Проверка запуска без Dota: "+await view.ExecuteScriptAsync("JSON.stringify([document.getElementById('slotState').dataset.state,window.testStartupError])"));
+                await view.ExecuteScriptAsync(@"(()=>{
+                    const tile=document.getElementById('musicSourceTile'), select=document.getElementById('musicSource');
+                    if(tile.hidden){window.musicSourceTest='hidden';return;}
+                    let stage=0, pinned='';
+                    const bridge=window.chrome.webview;
+                    const check=e=>{
+                        if(e.data.type==='musicSourcesError'){window.musicSourceTest='source error';return;}
+                        if(e.data.type!=='musicSources')return;
+                        if(stage===0){
+                            pinned='@soundcloud';stage=1;select.value=pinned;
+                            select.dispatchEvent(new Event('change'));return;
+                        }
+                        if(stage===1){
+                            if(e.data.selected!==pinned||select.value!==pinned){window.musicSourceTest='pin failed';return;}
+                            stage=2;select.value='';select.dispatchEvent(new Event('change'));return;
+                        }
+                        window.musicSourceTest=select.value===''?'ok':'auto failed';
+                        bridge.removeEventListener('message',check);
+                    };
+                    bridge.addEventListener('message',check);
+                    document.getElementById('refreshMusicSources').click();
+                })()");
+                for(int i=0;i<80;i++){if(await view.ExecuteScriptAsync("window.musicSourceTest||null")!="null")break;await Task.Delay(100);}
+                if(await view.ExecuteScriptAsync("window.musicSourceTest")!="\"ok\"")throw new IOException("Проверка источника музыки");
                 var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-signature small,.version-tile p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
                 if(labels!="\""+Current+","+Current+"\"")throw new IOException("Версия в интерфейсе: "+labels);
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
@@ -281,7 +336,13 @@ internal sealed class Studio : Form {
                   q('[data-page=lobby]').click();
                   if(q('#editMode').getAttribute('aria-pressed')!=='true'||q('.card').disabled)throw Error('Lobby should open in the editor');
                   q('.card').click();
-                  if(q('#editMode').getAttribute('aria-pressed')!=='true'||q('.inspect').hidden||!q('#props').textContent.includes('7.42'))throw Error('Card was not interactive');
+                  if(q('#editMode').getAttribute('aria-pressed')!=='true'||q('.inspect').hidden||!q('#props').textContent.includes('Trove of Terror'))throw Error('Card was not interactive');
+                  const music=q('#board [data-layer=music]');music.click();
+                  const left=music.style.left;
+                  music.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));
+                  if(left===music.style.left)throw Error('Music widget did not move');
+                  [...q('#props').querySelectorAll('button')].find(b=>b.textContent.includes('из настроек')).click();
+                  if(left!==music.style.left)throw Error('Music widget reset failed');
                   q('#viewMode').click();
                   if(!q('#board .native-bar .skin-stock')?.naturalWidth || q('#board .mini').textContent!=='Мини-профиль')throw Error('Stock lobby');
                   const bar=q('#board .native-bar');
@@ -291,7 +352,7 @@ internal sealed class Studio : Form {
                   q('#weAddType').value='utcClock';q('#weAddType').dispatchEvent(new Event('change'));q('#weAdd').click();
                   if(!q('#weOverlay [data-widget-key=utcClock]')||!q('#weAdd').disabled)throw Error('Widget add failed');
                   q('#weUndo').click();if(q('#weOverlay [data-widget-key=utcClock]'))throw Error('Widget undo failed');
-                  q('#lobbyWidgetsDialog').close();q('[data-page=features]').click();
+                  q('#lobbyWidgetDock .lobby-widgets-head button').click();q('[data-page=features]').click();
                   q('#candyEnabled').checked=false;q('#candyEnabled').click();
                   q('[data-feature=candy] .feature-pick').click();q('#priorRolls').value=123;q('#priorRolls').dispatchEvent(new Event('input'));
                   if(!q('#preview').textContent.includes('123'))throw Error('Candy counter');
@@ -330,7 +391,7 @@ internal sealed class Studio : Form {
                          const q=s=>document.querySelector(s);
                          q('[data-page=lobby]').click();
                          q('#layers button').click();
-                         [...q('#props').querySelectorAll('button')].find(b=>b.textContent.includes('GridStudio')).click();
+                         [...q('#props').querySelectorAll('button')].find(b=>b.textContent.includes('Вставить ссылку')).click();
                          q('#gridUrl').value='270';
                          await q('#gridImport').onsubmit({preventDefault(){}});
                          if(q('#gridDialog').open)throw Error(q('#gridMessage').textContent);
@@ -360,7 +421,7 @@ internal sealed class Studio : Form {
                          if(!q('#compactRankedEnabled').checked)throw Error('Панель «Играть» не включена в сборке');
 
                          q('#lobbyEditWidgets').click();q('#weAddType').value='lastRanked';q('#weAddType').dispatchEvent(new Event('change'));q('#weAdd').click();
-                         q('#lobbyWidgetsDialog').close();await new Promise(ok=>setTimeout(ok,80));
+                         q('#lobbyWidgetDock .lobby-widgets-head button').click();await new Promise(ok=>setTimeout(ok,80));
                          const widget=q('#lobbyWidgets [data-widget-key=lastRanked]');widget.click();
                          const size=q('#props select');size.value='0.4';size.dispatchEvent(new Event('change'));
                          if(q('#weSize').value!=='0.4')throw Error('Widget scale');
@@ -405,7 +466,7 @@ internal sealed class Studio : Form {
         }catch(Exception ex){if(testReport!=null)File.WriteAllText(testReport,ex.ToString());else MessageBox.Show(this,ex.Message,"Не удалось открыть Playsin Studio");Environment.ExitCode=1;exiting=true;Close();}
     }
     void ExitStudio(){exiting=true;Close();}
-    void OpenWindow(){Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(testReport==null)Activate();}
+    void OpenWindow(){if(testReport==null)ShowInTaskbar=true;Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(testReport==null)Activate();}
     static void OpenUrl(string url){Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
     sealed class Release{public string tag_name{get;set;} public bool draft{get;set;}}
     async Task CheckUpdate(){
@@ -465,7 +526,7 @@ internal sealed class Studio : Form {
         if(!Visible)tray.ShowBalloonTip(4000,"Playsin Studio",message,ToolTipIcon.Info);
         await SendInstallStatus();await SendFontStatus();
     }
-    protected override void Dispose(bool disposing){if(disposing){if(itemDownloads!=null)itemDownloads.Dispose();tray.Visible=false;tray.Dispose();}base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){if(disposing){if(music!=null)music.Dispose();if(itemDownloads!=null)itemDownloads.Dispose();tray.Visible=false;tray.Dispose();}base.Dispose(disposing);}
 }
 
 internal sealed class StudioMenuRenderer : ToolStripRenderer {

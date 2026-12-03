@@ -5,7 +5,7 @@ const width=330,height=49,maxFrames=180,maxSamples=192,maxMs=12000;
 const texturePath='panorama/images/dota_studio/panel_play_motion_png.vtex';
 const invalid=()=>Error('GIF повреждён. Выберите другую анимацию.');
 // Only image data, palettes and frame controls belong in a portable project.
-async function readGif(file){
+export async function readGif(file){
   if(!(file instanceof Blob)||file.type!=='image/gif'||file.size>8*1024*1024)throw Error('Выберите GIF до 8 МиБ.');
   const b=new Uint8Array(await file.arrayBuffer()),u=new DataView(b.buffer);
   if(b.length<14||!/^GIF8[79]a$/.test(new TextDecoder().decode(b.subarray(0,6))))throw invalid();
@@ -42,13 +42,13 @@ async function readGif(file){
   const duration=times.reduce((a,b)=>a+b,0);if(duration>maxMs)throw Error('Длительность GIF для кнопки — до 12 секунд.');
   return {blob:new Blob(parts,{type:'image/gif'}),times,duration};
 }
-async function eachFrame(info,fn){
+export async function eachFrame(info,fn){
   if(typeof ImageDecoder==='undefined')throw Error('Для анимации нужен WebView2 с поддержкой GIF-декодера.');
   const decoder=new ImageDecoder({type:'image/gif',data:await info.blob.arrayBuffer(),preferAnimation:true});
   try{
     await decoder.tracks.ready;if(decoder.tracks.selectedTrack?.frameCount!==info.times.length)throw invalid();
     for(let i=0;i<info.times.length;i++){
-      const {image}=await decoder.decode({frameIndex:i});try{fn?.(image,i)}finally{image.close()}
+      const {image}=await decoder.decode({frameIndex:i});try{await fn?.(image,i)}finally{image.close()}
     }
   }finally{decoder.close()}
 }
