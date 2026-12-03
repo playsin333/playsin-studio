@@ -300,10 +300,10 @@ internal static class PackInspection {
         }
         return new[]{"Панель виджетов"};
     }
-    static List<string> Modules(Index index,string script){
+    static List<string> Modules(Index index,string script,string assets){
         var modules=new List<string>();
         if(index.files.ContainsKey(Layout))modules.Add("Лобби");
-        if(index.files.ContainsKey(SharedDashboard))modules.Add("Общий фон вкладок");
+        if(index.files.ContainsKey(SharedDashboard))modules.Add(IsEventMapFix(index,assets)?"Исправление карты события":"Общий фон вкладок");
         if(index.files.ContainsKey(LiveScript))modules.Add("Автосмена сцен в игре");
         if(index.files.ContainsKey(Layout)&&index.files.ContainsKey(LobbyPositions)&&!index.files.ContainsKey(PanelNav)&&!index.files.ContainsKey(PanelGuild))modules.Add("Положение панелей лобби");
         if(index.files.ContainsKey(PanelNav))modules.Add("Фон верхней навигации");
@@ -443,14 +443,22 @@ internal static class PackInspection {
     const string HeroLoadoutStyle="panorama/styles/hero_loadout_background_images.vcss_c";
     const string ProfileTabsStyle="panorama/styles/dashboard_page_profile_stats_shared.vcss_c";
     const string CarnivalStyle="panorama/styles/events/dark_carnival/dark_carnival_shared.vcss_c";
+    static bool IsEventMapFix(Index index,string assets){
+        if(!index.files.ContainsKey(SharedDashboard))return false;
+        var resource=index.files[SharedDashboard];
+        byte[] stock=File.ReadAllBytes(Path.Combine(assets,"..","modules","event-map-dashboard.vxml_c"));
+        return resource.length==stock.Length && resource.crc==(Update(0xffffffffu,stock,0,stock.Length)^0xffffffffu);
+    }
     static Item[] CheckComposition(Index index,string assets){
         var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay,HudScaleStyle};
         if(index.files.ContainsKey(SharedDashboard)){
-            Require(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&index.files.ContainsKey(LobbyPositions),"Для общего фона вкладок нужны лобби, ролик и стиль панели.");
             known.Add(SharedDashboard);
-            known.Add(HeroLoadoutStyle);
-            known.Add(ProfileTabsStyle);
-            known.Add(CarnivalStyle);
+            if(!IsEventMapFix(index,assets)){
+                Require(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&index.files.ContainsKey(LobbyPositions),"Для общего фона вкладок нужны лобби, ролик и стиль панели.");
+                known.Add(HeroLoadoutStyle);
+                known.Add(ProfileTabsStyle);
+                known.Add(CarnivalStyle);
+            }
         }
         const string autoAccept="panorama/scripts/playsin_auto_accept.vjs_c";
         if(index.files.ContainsKey(RankedPanel))known.UnionWith(new[]{"panorama/styles/lobby.vcss_c","panorama/styles/lobby_browser.vcss_c"});
@@ -572,7 +580,7 @@ internal static class PackInspection {
                 }
             }catch(Exception ex){if(!IsFileError(ex))throw;warnings.Add("Каталог дополнительных пакетов недоступен.");}
         }
-        var modules=Modules(index,package.script);
+        var modules=Modules(index,package.script,assets);
         if(package.frame!=null)modules.Add("Рамка HUD · "+package.frame);
         if(package.abilities.Length>0)modules.Add("Способности ("+package.abilities.Length+"): "+String.Join(", ",package.abilities.Select(i=>i.title)));
         var soundPaths=index.files.Keys.Where(AnnouncerSounds.IsSound).ToArray();
@@ -597,7 +605,9 @@ internal static class PackInspection {
         using(var file=File.OpenRead(path)){
             var index=new Index(new Input(file),file.Length,false);
             lines.Add("Размер: "+(file.Length/1024.0).ToString("N0")+" КиБ. Ресурсов: "+index.files.Count+". Разметка лобби: "+(index.files.ContainsKey(Layout)?"есть":"отсутствует")+". Видеофон лобби: "+(index.files.ContainsKey(Movie)?"есть":"отсутствует")+".");
-            lines.Add("Общий фон вкладок: "+(index.files.ContainsKey(SharedDashboard)?"есть":"выключен")+
+            bool eventFix=index.files.ContainsKey(SharedDashboard)&&IsEventMapFix(index,Path.Combine(StudioInterface.Folder,"assets"));
+            if(eventFix)lines.Add("Исправление карты события включено.");
+            lines.Add("Общий фон вкладок: "+(index.files.ContainsKey(SharedDashboard)&&!eventFix?"есть":"выключен")+
                 ". Фон за героем: "+(index.files.ContainsKey("panorama/styles/hero_loadout_background_images.vcss_c")?"есть":"штатный")+
                 ". Панель «Играть»: "+(index.files.ContainsKey(RankedPanel)?"есть":"выключен")+".");
             foreach(var other in Directory.GetFiles(Path.GetDirectoryName(path),"pak*_dir.vpk")){

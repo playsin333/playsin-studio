@@ -30,6 +30,7 @@ def prepare(vpk):
 
     key = 'panorama/layout/dashboard.vxml_c'
     source = items(vpk, lambda path: path == key)[key]
+    (designer / 'modules/event-map-dashboard.vxml_c').write_bytes(source)
     chunk = dict(blocks(source))[b'LaCo']
     tree = background_tree(chunk)
     core, = [n for n in walk(tree['m_AST']['m_pRoot']) if pid(n) == 'DashboardCore']

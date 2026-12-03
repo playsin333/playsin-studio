@@ -94,11 +94,15 @@ export async function makePack(cards,movie,features={},options={}){
   const live=features.includeLobby!==false&&options.live ? await liveLobbyFiles(options.live,features,bytes,clearNav) : null;
   const files=features.includeLobby===false?[]:live?live.files:await lobbyFiles(cards,movie,features,options.scene||'normal',clearNav,options.mediaWidgets);
   const contrast=live?live.contrast:features.includeLobby!==false&&(features.dashboardBackground||features.compactRanked)?await backdropContrast(movie):{};
+  const shared=features.includeLobby!==false&&features.dashboardBackground===true&&(live||movie);
+  if(shared||features.eventMapFix===true){
+    const layout=shared?'shared-dashboard':'event-map-dashboard';
+    files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/'+layout+'.vxml_c')]);
+  }
   if(features.includeLobby!==false){
     const skins=await panelResources(options.panelSkins,features.compactRanked);
     files.push(...skins.files);
     const style=await lobbyPositions(live?{}:options.studioLayers,skins.home);
-    const shared=features.dashboardBackground===true&&(live||movie);
     const nav=options.panelSkins?.nav;
     const logo=options.panelSkins?.navLogo?.media;
     const logoTexture=logo?'panorama/images/dota_studio/home_logo_png.vtex':homeLogoTexture;
@@ -107,7 +111,6 @@ export async function makePack(cards,movie,features={},options={}){
     let dashboardRules=live?.socialCss||'';
     if(simpleNav||logo)dashboardRules+=transparentHomeNav(shared?'DOTADashboard':'.OnHomePage',logoTexture,simpleNav);
     if(shared){
-      files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/shared-dashboard.vxml_c')]);
       files.push(['vcss_c','panorama/styles','hero_loadout_background_images',await bytes('modules/shared-hero-loadout.vcss_c')]);
       const tableStyle=await bytes('modules/shared-profile-tables.vcss_c');
       files.push(['vcss_c','panorama/styles','dashboard_page_profile_stats_shared',contrast.profile?appendCss(tableStyle,contrast.profile):tableStyle]);

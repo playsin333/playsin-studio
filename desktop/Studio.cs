@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -17,16 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.7.3.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.7.3")]
+[assembly: System.Reflection.AssemblyVersion("1.7.4.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.7.4")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
-    const string Repo = "https://github.com/playsin333/playsin-studio";
-    const string UpdateApi = "https://api.github.com/repos/playsin333/playsin-studio/releases?per_page=100";
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.7.3");
-    const string WindowTitle="Playsin Studio 1.7.3";
+    static readonly Version Current = new Version("1.7.4");
+    const string WindowTitle="Playsin Studio 1.7.4";
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
@@ -36,6 +34,9 @@ internal sealed class Studio : Form {
     readonly string testReport;
     readonly ToolStripMenuItem updates = new ToolStripMenuItem("Проверить обновления");
     bool exiting;
+    bool activatingUpdate;
+    readonly CancellationTokenSource updateLifetime=new CancellationTokenSource();
+    static string UserData {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DotaStudio");}}
     ItemInstallDownload itemDownloads;
     MusicBackground music;
     int statusRequest, fontStatusRequest;
@@ -45,6 +46,20 @@ internal sealed class Studio : Form {
         Application.SetCompatibleTextRenderingDefault(false);
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         string report = args.Length == 2 && args[0] == "--test-window" ? Path.GetFullPath(args[1]) : null;
+        bool activating=args.Length==2 && args[0]=="--after-update" && report==null;
+        if(activating){
+            int pid;
+            if(!int.TryParse(args[1],out pid)||pid<=0)return 2;
+            try{using(var previous=Process.GetProcessById(pid)){
+                if(!previous.WaitForExit(30000)){MessageBox.Show("Предыдущая Studio ещё открыта. Завершите её через трей и повторите обновление.","Playsin Studio");return 2;}
+            }}catch(ArgumentException){/* The old version already exited. */}
+        }else if(report==null){
+            string latest=StudioUpdates.Installed(UserData,Current);
+            if(latest!=null){
+                try{StudioUpdates.Launch(latest,args.Length==1&&args[0]=="--tray"?"--tray":"");return 0;}
+                catch(System.ComponentModel.Win32Exception){/* Open this working copy. */}
+            }
+        }
         string channel=report==null?@"Local\DotaStudio."+Current:@"Local\DotaStudio.Tests";
         bool first;
         using(var signal = new EventWaitHandle(false, EventResetMode.AutoReset, report==null?channel+".Show":null))
@@ -58,6 +73,7 @@ internal sealed class Studio : Form {
             }
             bool startInTray = report==null && args.Length==1 && args[0]=="--tray";
             using(var app = new Studio(report, startInTray)) {
+                app.activatingUpdate=activating;
                 var windowHandle = app.Handle;
                 var wake = ThreadPool.RegisterWaitForSingleObject(signal, (s,t) => { if(app.IsHandleCreated) app.BeginInvoke((Action)app.OpenWindow); }, null, -1, false);
                 try {Application.Run(app);} finally {wake.Unregister(null);}
@@ -68,7 +84,7 @@ internal sealed class Studio : Form {
     Studio(string report, bool startInTray) {
         testReport=report;
         MenuPack.SkipSteamDiscoveryForTests=report!=null;
-        data=report==null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DotaStudio") : Path.Combine(Path.GetDirectoryName(report),"test-profile");
+        data=report==null ? UserData : Path.Combine(Path.GetDirectoryName(report),"test-profile");
         Directory.CreateDirectory(data);
         Text=WindowTitle; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Color.FromArgb(22,23,25); StartPosition=FormStartPosition.CenterScreen; Size=new Size(1450,850); MinimumSize=new Size(900,580);
@@ -241,6 +257,16 @@ internal sealed class Studio : Form {
             if(testReport!=null)await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(@"window.addEventListener('error',e=>{window.testStartupError=e.error?.stack||e.message});
                 window.addEventListener('unhandledrejection',e=>{window.testStartupError=e.reason?.stack||String(e.reason)})");
             view.CoreWebView2.Navigate(Home);
+            if(activatingUpdate){
+                bool ready=false;
+                for(int i=0;i<200 && !ready;i++){
+                    await Task.Delay(150);
+                    ready=await view.ExecuteScriptAsync("document.body?.dataset.ready==='true'")=="true";
+                }
+                if(!ready)throw new IOException("Обновлённый интерфейс не открылся. Запустите предыдущую версию через свой ярлык.");
+                StudioUpdates.Activate(data,Application.ExecutablePath,Current);
+                activatingUpdate=false;
+            }
             if(testReport!=null){
                 for(int i=0;i<100;i++){await Task.Delay(150);if(await view.ExecuteScriptAsync("document.body.dataset.ready==='true'")=="true")break;}
                 if(await view.ExecuteScriptAsync("document.body.dataset.page==='home'")!="true")throw new IOException("Начальный экран не открылся: "+await view.ExecuteScriptAsync("window.testStartupError||'нет сообщения'"));
@@ -465,32 +491,33 @@ internal sealed class Studio : Form {
             }
         }catch(Exception ex){if(testReport!=null)File.WriteAllText(testReport,ex.ToString());else MessageBox.Show(this,ex.Message,"Не удалось открыть Playsin Studio");Environment.ExitCode=1;exiting=true;Close();}
     }
-    void ExitStudio(){exiting=true;Close();}
+    void ExitStudio(){exiting=true;updateLifetime.Cancel();Close();}
     void OpenWindow(){if(testReport==null)ShowInTaskbar=true;Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(testReport==null)Activate();}
     static void OpenUrl(string url){Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
-    sealed class Release{public string tag_name{get;set;} public bool draft{get;set;}}
     async Task CheckUpdate(){
-        if(!updates.Enabled)return; updates.Enabled=false;
+        if(!updates.Enabled)return;
+        updates.Enabled=false;
         try{
-            using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(12)}){
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("DotaStudio/"+Current);
-                using(var resp=await client.GetAsync(UpdateApi)){
-                    if(resp.StatusCode==HttpStatusCode.NotFound){MessageBox.Show("Публичный релиз недоступен. Локальная версия "+Current+".","Обновления Playsin Studio");return;}
-                    resp.EnsureSuccessStatusCode();
-                    var releases=new JavaScriptSerializer().Deserialize<Release[]>(await resp.Content.ReadAsStringAsync());
-                    Version available=null;
-                    string tag=null;
-                    foreach(var release in releases){
-                        Version version;
-                        if(release.draft||!Version.TryParse((release.tag_name??"").TrimStart('v','V').Split('-')[0],out version))continue;
-                        if(available==null||version>available){available=version;tag=release.tag_name;}
-                    }
-                    if(available==null){MessageBox.Show("Пока нет доступных выпусков. Локальная версия "+Current+".","Playsin Studio");return;}
-                    if(available>Current){if(MessageBox.Show("Доступна версия "+available+". Открыть официальный релиз?","Playsin Studio",MessageBoxButtons.YesNo)==DialogResult.Yes) OpenUrl(Repo+"/releases/tag/"+Uri.EscapeDataString(tag));}
-                    else MessageBox.Show("Установлена актуальная версия "+Current+".","Playsin Studio");
-                }
+            using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(30)})
+            using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(updateLifetime.Token)){
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("PlaysinStudio/"+Current);
+                var release=await StudioUpdates.Latest(client);
+                if(exiting)return;
+                if(release.Version<=Current){MessageBox.Show("У вас версия "+Current+". Более свежего официального релиза пока нет.","Playsin Studio");return;}
+                var asset=release.WindowsPackage();
+                string prompt="Скачать Studio "+release.Version+" ("+Math.Ceiling(asset.size/1048576d)+" МБ) и открыть её с вашим проектом?";
+                if(MessageBox.Show(prompt,"Обновить Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                updates.Text="Загрузка обновления…";
+                var progress=new Progress<int>(p=>{if(!exiting)updates.Text="Обновление Studio · "+p+"%";});
+                deadline.CancelAfter(TimeSpan.FromMinutes(8));
+                string exe=await StudioUpdates.Download(client,release,data,progress,deadline.Token);
+                if(exiting)return;
+                StudioUpdates.Launch(exe,"--after-update "+Process.GetCurrentProcess().Id);
+                ExitStudio();
             }
-        }catch(Exception e){MessageBox.Show("Проверка не удалась. "+e.Message,"Обновления Playsin Studio");}finally{updates.Enabled=true;}
+        }catch(Exception e){
+            if(!exiting)MessageBox.Show("Обновление не установлено. "+e.Message,"Обновления Playsin Studio");
+        }finally{if(!exiting){updates.Text="Проверить обновления";updates.Enabled=true;}}
     }
     async Task SendFontStatus(){
         int request=++fontStatusRequest;
