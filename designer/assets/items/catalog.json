@@ -2381,14 +2381,16 @@
  },
  {
   "key": "dagon",
-  "title": "Dagon",
+  "title": "Dagon 1",
   "path": "panorama/images/items/dagon_png.vtex_c",
   "icon": "assets/items/dagon.webp",
   "width": 88,
   "height": 64,
   "aliases": [
-   "dagon 1",
-   "дагон 1"
+   "dagon",
+   "Dagon",
+   "дагон 1",
+   "догон 1"
   ],
   "group": "Предметы",
   "uses": [
@@ -2401,79 +2403,91 @@
  },
  {
   "key": "dagon_2",
-  "title": "Dagon",
+  "title": "Dagon 2",
   "path": "panorama/images/items/dagon_2_png.vtex_c",
   "icon": "assets/items/dagon_2.webp",
   "width": 88,
   "height": 64,
   "aliases": [
    "dagon_2",
-   "dagon 2",
-   "дагон 2"
+   "Dagon",
+   "дагон 2",
+   "догон 2"
   ],
   "group": "Предметы",
   "uses": [
    "item_dagon_2"
   ],
   "scope": "",
-  "pool": "legacy"
+  "pool": "shop",
+  "shopCategory": "magics",
+  "cost": 4100
  },
  {
   "key": "dagon_3",
-  "title": "Dagon",
+  "title": "Dagon 3",
   "path": "panorama/images/items/dagon_3_png.vtex_c",
   "icon": "assets/items/dagon_3.webp",
   "width": 88,
   "height": 64,
   "aliases": [
    "dagon_3",
-   "dagon 3",
-   "дагон 3"
+   "Dagon",
+   "дагон 3",
+   "догон 3"
   ],
   "group": "Предметы",
   "uses": [
    "item_dagon_3"
   ],
   "scope": "",
-  "pool": "legacy"
+  "pool": "shop",
+  "shopCategory": "magics",
+  "cost": 5200
  },
  {
   "key": "dagon_4",
-  "title": "Dagon",
+  "title": "Dagon 4",
   "path": "panorama/images/items/dagon_4_png.vtex_c",
   "icon": "assets/items/dagon_4.webp",
   "width": 88,
   "height": 64,
   "aliases": [
    "dagon_4",
-   "dagon 4",
-   "дагон 4"
+   "Dagon",
+   "дагон 4",
+   "догон 4"
   ],
   "group": "Предметы",
   "uses": [
    "item_dagon_4"
   ],
   "scope": "",
-  "pool": "legacy"
+  "pool": "shop",
+  "shopCategory": "magics",
+  "cost": 6300
  },
  {
   "key": "dagon_5",
-  "title": "Dagon",
+  "title": "Dagon 5",
   "path": "panorama/images/items/dagon_5_png.vtex_c",
   "icon": "assets/items/dagon_5.webp",
   "width": 88,
   "height": 64,
   "aliases": [
    "dagon_5",
-   "dagon 5",
-   "дагон 5"
+   "Dagon",
+   "дагон 5",
+   "догон 5"
   ],
   "group": "Предметы",
   "uses": [
    "item_dagon_5"
   ],
   "scope": "",
-  "pool": "legacy"
+  "pool": "shop",
+  "shopCategory": "magics",
+  "cost": 7400
  },
  {
   "key": "dandelion_amulet",

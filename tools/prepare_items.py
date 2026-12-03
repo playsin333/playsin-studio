@@ -70,6 +70,11 @@ def current_pools(shops, neutrals):
             assert key == "item" and item.startswith("item_")
             shop.setdefault(item, group)
 
+    # Valve lists only the base Dagon in the shop, but each upgrade has its own icon.
+    if "item_dagon" in shop:
+        for level in range(2, 6):
+            shop.setdefault(f"item_dagon_{level}", shop["item_dagon"])
+
     root, pairs = valve_pairs(neutrals)
     assert root == "neutral_items"
     tiers = {}
@@ -120,6 +125,10 @@ def record(path, size, definitions, russian, english, recipes, shop, tiers):
     english_title = localized_title(english, titlekey)
     title = english_title or base.rsplit("/", 1)[-1].replace("_", " ").title()
     aliases = [base, localized_title(russian, titlekey)]
+    if re.fullmatch(r"dagon(?:_[2-5])?", key):
+        level = key.split("_")[-1] if "_" in key else "1"
+        title = f"Dagon {level}"
+        aliases.extend([f"дагон {level}", f"догон {level}"])
     for table in (russian, english):
         aliases.extend(table.get("dota_searchalias_ability_" + item, "").split(";"))
     scope = ""
