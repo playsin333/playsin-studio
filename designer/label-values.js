@@ -41,7 +41,7 @@ function descriptionText(text){
     return lines.join('<br>');
   }).join('');
 }
-export const confirmationStatus={before:"Подтверждение игры",after:"Габен хуесос"};
+export const confirmationStatus={before:"Подтверждение игры",after:"Габен, твой ход"};
 export function labelTables(features,translations){
   const tables=features.english?translations(features.englishGroups):[['ru','dota_russian',new Map()]];
   tables.push(['en','dota_english',new Map()]);
