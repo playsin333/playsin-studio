@@ -85,9 +85,10 @@ body[data-page=features] #featurePage{padding:clamp(18px,3.5vw,48px);background:
 [data-content=features] .composition{padding:13px 16px;display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px}
 #featurePage .composition h2{color:#edeae3;font-size:15px;font-weight:600;margin:0;text-transform:none;letter-spacing:normal}
 #composition{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
-#composition button.composition-item{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid #55504a;background:#302f2d;border-radius:4px;font-size:12px;color:#e5d7c9}
+#composition button.composition-item{display:inline-flex;align-items:center;gap:7px;min-height:31px;padding:4px 9px;border:1px solid #55504a;background:#302f2d;border-radius:4px;font-size:12px;color:#e5d7c9}
 #composition button.composition-item:hover{border-color:var(--accent,#dbad81)}
-.composition-item svg{width:13px;height:13px}
+#composition .composition-item svg{width:18px;height:18px;flex:none;stroke-width:1.9;color:#dbc3a7}
+.confirmation-example{width:fit-content;padding:10px 20px;background:#263137;border:1px solid #53656c;color:#eee;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
 @media(max-width:930px){[data-content=features] .feature-layout{grid-template-columns:minmax(198px,.78fr) minmax(255px,1.35fr);gap:12px}}
 @media(max-width:690px){[data-content=features] .feature-layout{grid-template-columns:1fr}.feature-row .feature-pick{min-height:42px}.feature-label small{display:none}}
 @media(max-width:450px){[data-content=features] .filter{gap:6px;flex-wrap:wrap}.language-row{grid-template-columns:auto 1fr}.language-value{grid-column:2}}

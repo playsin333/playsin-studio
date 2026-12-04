@@ -10,6 +10,7 @@ const catalog = [
   ['statSite','Сайт статистики','Профиль игрока и матч','Открывает профиль игрока или конкретный матч на Dotabuff, STRATZ или OpenDota. Данные и ранг показывает выбранный сайт. Своя медаль настраивается в «Свои ПТС и ранг».'],
   ['autoAccept','Автопринятие','Задержка подтверждения','Подтверждает готовность после заданной задержки, пока приглашение активно.'],
   ['accept','Принятие матча','Поиск и подтверждение','Компактное окно Dota Plus использует штатные действия игры. Повторный поиск появляется, когда он доступен.'],
+  ['confirmationMeme','Фикс бесконечного подтверждения','Шуточный статус поиска','Меняет русскую надпись во время подтверждения. Подбор матча продолжается как обычно.'],
   ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. После применения небольшой фоновый счётчик сохраняет крутки для вашего аккаунта Steam, даже когда Studio закрыта. При удалении сборки он отключается.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
   ['eventMapFix','Исправление карты события','Dark Carnival · второй акт','Восстанавливает разметку главного меню для карты Dark Carnival. Совместимо с вашим фоном. Для пакета только с исправлением отключите оформление лобби и остальные фишки.'],
@@ -20,7 +21,10 @@ const catalog = [
 ];
 const lobbyEffects=new Set(['quietLobby','backgroundDim','backgroundMono','dashboardBackground']);
 const icons = {
-  ownRank:'M4 5h16l-3 9-5 5-5-5z',statSite:'M4 18h16M6 15V9m5 6V5m5 10v-4',autoAccept:'M3 12l5 5L21 5',
+  ownRank:'M5 3h14v8a7 7 0 0 1-14 0z M9 9l2 2 4-4 M8 17l-1 5 5-3 5 3-1-5',statSite:'M4 18h16M6 15V9m5 6V5m5 10v-4',autoAccept:'M3 12l5 5L21 5',
+  confirmationMeme:'M3 12c0-5 5-6 9 0s9 5 9 0-5-6-9 0-9 5-9 0z',
+  labels:'M3 5h18 M12 5v15 M8 20h8',sounds:'M3 9h4l5-4v14l-5-4H3z M16 8c3 2 3 6 0 8 M19 5c5 4 5 10 0 14',
+  widget:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   eventMapFix:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3z M9 2v17 M15 5v17',
   transparentLobby:'M2 4h20v16H2z M2 9h20 M8 4v5',
   compactRanked:'M12 2l8 3v6c0 4-5 9-8 11-3-2-8-7-8-11V5z',
@@ -207,7 +211,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     dependency.textContent=dependency.hidden?'':'Требуется оформление лобби: '+needsLobby.join(', ')+'.';
     const chips=rowsInPack.map(([key,title])=>{
       const chip=element('button','composition-item');chip.type='button';chip.dataset.module=key;
-      chip.append(icon(icons[key]?key:'clock'),document.createTextNode(title));
+      chip.append(icon(icons[key]?key:'widget'),document.createTextNode(title));
       chip.title='Открыть: '+title;
       chip.onclick=()=>{
         if(key==='lobby'&&autoScene){openPage('lobby');$('sceneRules').click();return}

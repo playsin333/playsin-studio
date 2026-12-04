@@ -35,7 +35,7 @@ function safeSettings(input,includePrivate){
   const out=profileOptions(input);
   if(input.customLabels)out.customLabels=cleanLabels(input.customLabels);
   out.personalAbilityIcons=input.personalAbilityIcons===true;
-  for(const k of ['ownRank','statSite','autoAccept','accept','candy','clock','english','lessMotion','eventMapFix','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
+  for(const k of ['ownRank','statSite','autoAccept','accept','candy','clock','english','lessMotion','eventMapFix','confirmationMeme','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
   out.backgroundDesaturation=desaturation(input);
   out.sceneRules=normaliseSceneRules(input.sceneRules);
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;

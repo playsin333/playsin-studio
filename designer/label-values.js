@@ -41,6 +41,7 @@ function descriptionText(text){
     return lines.join('<br>');
   }).join('');
 }
+export const confirmationStatus={before:"Подтверждение игры",after:"Габен хуесос"};
 export function labelTables(features,translations){
   const tables=features.english?translations(features.englishGroups):[['ru','dota_russian',new Map()]];
   tables.push(['en','dota_english',new Map()]);
@@ -64,6 +65,7 @@ export function labelTables(features,translations){
       if(values[lang]['@value:'+id])after+='~ps'+statIndex.get(id)+'~';
       (row.table==='abilities'?abilities:main).set(id,{before,after});
     }
+    if(lang==='ru' && features.confirmationMeme)main.set('dota_play_searching_server',confirmationStatus);
     tables.push(['abilities-'+language,'abilities_'+language,abilities]);
   }
   return tables;

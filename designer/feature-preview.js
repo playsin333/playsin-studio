@@ -1,3 +1,4 @@
+import {confirmationStatus} from './label-values.js';
 import {desaturation} from './backdrop-contrast.js';
 import {featureOptions} from './profile-options.js';
 import {loopCanvas} from './loop-media.js';
@@ -136,6 +137,7 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
     if(changed)acceptResult='';
     if(document.hidden||document.body.dataset.page!=='features')return;
     if(['ownRank','statSite','autoAccept'].includes(key))featureOptions(area,key,settings,persist);
+    if(key==='confirmationMeme')area.append(el('div','confirmation-example',settings.confirmationMeme?confirmationStatus.after:confirmationStatus.before));
     if(key==='accept')accept();
     if(key==='candy')candy();
     if(key==='english')english();
