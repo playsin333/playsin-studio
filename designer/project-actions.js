@@ -31,6 +31,7 @@ export function bindProjectActions(build, notify) {
     const id = crypto.randomUUID();
     pending = id; draw(); feedback('Собираем текущий проект…');
     try {
+      if(button.beforeProjectApply && !await button.beforeProjectApply())throw Error('Проверьте текст надписи.');
       await build(id,feedback);
       if (pending === id) feedback('Проверяем сборку и устанавливаем её в Dota…');
     } catch (e) { pending = null; feedback(e.message); draw(); refresh(); }
@@ -52,7 +53,7 @@ export function bindProjectActions(build, notify) {
     } else return;
     draw();
   });
-  for (const selector of ['[data-page=home]','[data-page=features]','[data-page=settings]'])
+  for (const selector of ['[data-page=home]','[data-page=features]','[data-page=settings]','[data-page=labels]','[data-page=sounds]'])
     document.querySelector('.sections '+selector)?.addEventListener('click',refresh);
   draw();refresh();
 }

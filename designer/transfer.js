@@ -7,6 +7,7 @@ import {normaliseSceneRules,sceneWidgetSnapshot} from './scene-rules.js';
 import {validNames} from './candy.js';
 import {normaliseHud,normaliseHudScale} from './hud-pack.js';
 import {studioLayers} from './lobby-layers.js';
+import {cleanLabels} from './label-values.js';
 import {englishGroups,normaliseEnglish} from './english.js';
 import {itemCatalog} from './items-pack.js';
 import {soundEvents,validateSound} from './sound-pack.js';
@@ -32,6 +33,7 @@ function hex(bytes){return [...bytes].map(n=>n.toString(16).padStart(2,'0')).joi
 function safeSettings(input,includePrivate){
   valid(isObject(input));
   const out=profileOptions(input);
+  if(input.customLabels)out.customLabels=cleanLabels(input.customLabels);
   out.personalAbilityIcons=input.personalAbilityIcons===true;
   for(const k of ['ownRank','statSite','autoAccept','accept','candy','clock','english','lessMotion','eventMapFix','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
   out.backgroundDesaturation=desaturation(input);

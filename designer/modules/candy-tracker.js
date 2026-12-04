@@ -15,6 +15,36 @@
     dashboard.ancientCandyState = state;
     var session = dashboard.ancientCandyPending || {roll:null};
     dashboard.ancientCandyPending=session;
+    var address=/*COUNTER_ADDRESS*/null;
+    var capturedPrior=dashboard.ancientCandySeed;
+    if(capturedPrior===undefined)capturedPrior=dashboard.ancientCandySeed=seed.prior;
+    var inFlight=false, acknowledged=-1, nextTry=0;
+    function synchronize(){
+        if(!address || !state.start || inFlight || acknowledged===state.rolls || Date.now()<nextTry)return;
+        inFlight=true;
+        var rolls=state.rolls, nonce=Date.now();
+        function read(part,low){
+            var image=$.CreatePanel('Image',root,'');
+            image.hittest=false;image.style.ignoreParentFlow=true;image.style.opacity='0';
+            image.style.width='fit-children';image.style.height='fit-children';
+            var expires=Date.now()+2000;
+            image.SetImage(address+'candy/'+state.start+'/'+rolls+'/'+capturedPrior+'/'+part+'/'+nonce+'/state.png');
+            function measure(){
+                if(!image.IsValid())return;
+                var w=image.contentwidth/(image.actualuiscale_x||1),h=image.contentheight/(image.actualuiscale_y||1);
+                if(w>=3 && h>=3){
+                    image.DeleteAsync(0);
+                    var value=Math.round(w/4)-1+256*(Math.round(h/4)-1);
+                    if(part===0){read(1,value);return;}
+                    state.prior=value*65536+low;acknowledged=rolls;inFlight=false;render();
+                }else if(Date.now()>expires){
+                    image.DeleteAsync(0);inFlight=false;nextTry=Date.now()+2500;
+                }else $.Schedule(.05,measure);
+            }
+            $.Schedule(.05,measure);
+        }
+        read(0,0);
+    }
     var candidate = '';
     var label;
 
@@ -63,6 +93,7 @@
             }
             render();
         }
+        synchronize();
         candidate = key;
         if (pending || label.actuallayoutwidth > 0) $.Schedule(0.25, observe);
         else $.Schedule(1, observe);

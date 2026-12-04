@@ -19,12 +19,13 @@ function signal(frequency){
   }
   return new Blob([bytes],{type:'audio/wav'});
 }
-const first='announcer_1stblood_01',rampage='announcer_kill_rampage_01';
+const first='announcer_1stblood_01',rampage='vo/pudge/pud_spawn_01';
 const soundOverrides={
   [first]:{media:signal(440),name:'A4.wav',volume:25},
   [rampage]:{media:signal(880),name:'A5.wav',volume:65}
 };
-assert.equal(Object.keys(soundEvents).length,14);
+assert.equal(Object.keys(soundEvents).filter(k=>!k.startsWith('vo/')).length,30);
+assert.ok(Object.hasOwn(soundEvents,'vo/pudge/pud_spawn_01'));
 const cards=Array.from({length:3},()=>({x:10,y:10,w:20,visible:true}));
 const scenes=Object.fromEntries(['normal','win','loss'].map(s=>[s,{cards,preset:'stock'}]));
 const record=soundOverrides[first];

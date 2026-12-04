@@ -10,6 +10,8 @@ export const [abilityCatalog, heroCatalog] = await Promise.all([catalogue('catal
 export const abilityByKey = new Map(abilityCatalog.map(ability => [ability.key, ability]));
 
 export async function abilityResources(selection, personal=false) {
+  if(personal && selection.some(e=>abilityByKey.get(e.key)?.cosmetic))
+    throw Error('Для отдельных иконок предметов выберите «У всех героев с этой способностью» или верните их игровые иконки.');
   const resources = await catalogueIconResources(selection, abilityByKey);
   const moving = selection.filter(entry => entry.animate === true);
   if (!moving.length && !personal) return resources;

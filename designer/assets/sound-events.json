@@ -12,5 +12,21 @@
   "announcer_kill_monster_01": "Monster Kill",
   "announcer_kill_godlike_01": "Godlike",
   "announcer_kill_holy_01": "Beyond Godlike",
-  "announcer_ownage_01": "Ownage"
+  "announcer_ownage_01": "Ownage",
+  "ui/buttonclick": "Нажатие кнопки",
+  "ui/buttonrollover": "Наведение на кнопку",
+  "ui/buy": "Покупка",
+  "ui/quickbuy_available": "Доступна быстрая покупка",
+  "ui/levelup": "Повышение уровня",
+  "ui/deny_mana": "Недостаточно маны",
+  "ui/deny_cooldown": "Перезарядка",
+  "ui/ping": "Отметка на карте",
+  "ui/ping_warning": "Предупреждение",
+  "ui/ping_attack": "Сигнал атаки",
+  "ui/ping_defense": "Сигнал защиты",
+  "ui/ping_need_ward": "Нужен вард",
+  "ui/ready_check_popup": "Проверка готовности",
+  "ui/ui_findmatch_found_01": "Матч найден",
+  "ui/ui_findmatch_search_01": "Начало поиска",
+  "ui/ui_findmatch_quit_01": "Отмена поиска"
 }

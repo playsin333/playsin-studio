@@ -1,3 +1,4 @@
+import {heroTextEditor} from './hero-text.js';
 import {abilityByKey, heroCatalog} from './abilities-pack.js';
 import {cropPhoto,latin} from './items.js';
 import {validateAbilityGif} from './ability-media.js';
@@ -76,6 +77,7 @@ export async function bindHeroes(storage,settings,persist) {
   scope.value=settings.personalAbilityIcons===true?'own':'all';
   scope.onchange=async()=>{
     const previous=settings.personalAbilityIcons;
+    if(scope.value==='own' && Object.keys(icons).some(k=>abilityByKey.get(k)?.cosmetic)){scope.value='all';say('Сначала верните отдельные иконки предметов или поставьте нужную на обычную способность.');return}
     scope.disabled=true;
     try{
       settings.personalAbilityIcons=scope.value==='own';
@@ -83,13 +85,69 @@ export async function bindHeroes(storage,settings,persist) {
       details();
     }finally{scope.disabled=false;}
   };
+  const cosmeticResponse=await fetch(new URL('./assets/abilities/cosmetics.json',import.meta.url));
+  const cosmetics=await cosmeticResponse.json();
   let {icons,gifs,animations} = await readAbilityMedia(storage);
   let selectedHero = heroCatalog.find(hero => hero.key === 'invoker') || heroCatalog[0];
   let selectedKey = selectedHero.abilities[0], busy = false;
   const urls = new Map();
   const invoked = [null,null];
   let editingSlot = null, pendingKey = null, returnFocus = null;
-  const changed = hero => hero.abilities.filter(key => icons[key]).length;
+  const texts=heroTextEditor(settings,persist,()=>draw());
+  let variant='',variantOwner='',gearOwner='';
+  function attached(hero,key){return cosmetics.bindings[hero.key]?.[key]||[]}
+  const changedSpell=(hero,key)=>icons[key]||texts.changed(abilityByKey.get(key).uses)||attached(hero,key).some(v=>icons[v.key]);
+  const changed=hero=>hero.abilities.filter(key=>changedSpell(hero,key)).length+(cosmetics.unbound[hero.key]||[]).filter(v=>icons[v.key]).length;
+  function equipment(){
+    if(gearOwner===selectedHero.key)return;gearOwner=selectedHero.key;
+    const panel=$('heroEquipmentList');panel.replaceChildren();
+    const rows=cosmetics.equipment[gearOwner]||[],extras=cosmetics.unbound[gearOwner]||[];
+    $('heroEquipment').hidden=!rows.length&&!extras.length;
+    $('heroEquipmentTitle').textContent='Личности и предметы · '+rows.length;
+    function openVariant(key,itemKey){
+      selectedKey=key;variantOwner=gearOwner+'/'+key;variant=itemKey;editingSlot=null;setMode(false);editor();
+      $('skillVariant').scrollIntoView({block:'center'});
+    }
+    for(const row of rows){
+      const section=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small');
+      title.textContent=row.title;
+      const effects=[];
+      if(row.types.some(t=>t.includes('particle')))effects.push('частицы');
+      if(row.types.some(t=>t.includes('sound')))effects.push('звуки');
+      if(row.types.some(t=>t.includes('activity')||t.includes('animation')))effects.push('анимация');
+      meta.textContent=[row.kind,...effects].join(' · ');section.append(title,meta);
+      for(const key of row.abilities)for(const v of attached(selectedHero,key).filter(v=>v.item===row.id)){
+        const b=document.createElement('button');b.textContent=abilityByKey.get(key).title;b.onclick=()=>openVariant(key,v.key);section.append(b);
+      }
+      panel.append(section);
+    }
+    for(const v of extras){const b=document.createElement('button');b.textContent=v.title+' · '+v.ability;b.onclick=()=>openVariant(v.key,'');panel.append(b)}
+  }
+  function setMode(text){
+    $('skillIconPane').hidden=text;$('skillTextPane').hidden=!text;
+    $('skillIconTab').setAttribute('aria-pressed',String(!text));
+    $('skillTextTab').setAttribute('aria-pressed',String(text));
+  }
+  $('skillIconTab').onclick=()=>setMode(false);
+  $('skillTextTab').onclick=()=>setMode(true);
+  function variants(){
+    const owner=selectedHero.key+'/'+selectedKey;
+    if(variantOwner!==owner){variantOwner=owner;variant=''}
+    const select=$('skillVariant'),choices=attached(selectedHero,selectedKey);
+    select.replaceChildren(new Option('Обычная иконка',''),...choices.map(v=>new Option(v.title,v.key)));
+    select.value=variant;select.parentElement.hidden=!choices.length;
+    $('useSkinIcon').hidden=!variant;$('useSkinIcon').disabled=busy;select.disabled=busy;
+  }
+  $('skillVariant').onchange=e=>{variant=e.target.value;details()};
+  $('useSkinIcon').onclick=async()=>{
+    if(!variant||busy)return;
+    const key=selectedKey;
+    try{
+      const response=await fetch(abilityByKey.get(variant).icon);
+      if(!response.ok)throw Error('Не удалось прочитать иконку.');
+      await update(await response.blob(),key);
+    }catch(error){say(error.message)}
+  };
   const say = text => { $('abilityStatus').textContent = text; };
   function url(key) {
     if (!icons[key]) return abilityByKey.get(key).icon;
@@ -97,7 +155,11 @@ export async function bindHeroes(storage,settings,persist) {
     return urls.get(key);
   }
   function details() {
-    const row = abilityByKey.get(selectedKey);
+    variants();equipment();
+    const baseRow=abilityByKey.get(selectedKey);texts.show(baseRow);
+    $('skillTextTab').disabled=$('skillText').hidden;
+    if($('skillText').hidden)setMode(false);
+    const row=abilityByKey.get(variant||selectedKey);
     $('abilityImage').src = url(row.key);
     const hasGif = !!gifs[row.key];
     $('abilityGifNote').hidden = $('abilityAnimationControls').hidden = !hasGif;
@@ -106,18 +168,19 @@ export async function bindHeroes(storage,settings,persist) {
       : 'В студии GIF анимирован. В пакет игры входит первый кадр, обрезанный по центру.';
     const enabled = Object.keys(animations).length;
     $('abilityAnimate').checked = !!animations[row.key];
-    $('abilityAnimate').disabled = busy || !hasGif || (!animations[row.key] && enabled >= 8);
+    $('abilityAnimate').disabled = busy || !!row.cosmetic || !hasGif || (!animations[row.key] && enabled >= 8);
     $('abilityAnimationCount').textContent = enabled >= 8 && !animations[row.key]
       ? 'Заняты все 8 мест. Отключите анимацию у другой способности.'
       : 'Выбрано ' + enabled + ' из 8 · до 24 кадров, 64 × 64 px. Отображение зависит от HUD клиента.';
-    $('abilityName').textContent = row.title;
+    $('abilityName').textContent = texts.title(baseRow);
     const mainSlot = selectedHero.hudSlots?.indexOf(row.key) ?? -1;
     const slotLabel = selectedHero.key !== 'invoker' && mainSlot >= 0 ? ' · слот ' + (mainSlot + 1) : '';
     $('abilityInfo').textContent = (icons[row.key] ? 'Своя иконка' : 'Игровая иконка') + ' · ' + row.width + ' × ' + row.height + slotLabel;
     $('abilityShared').hidden = row.uses.length <= 1;
     $('abilityShared').textContent = row.uses.length > 1 ? 'Общая текстура для ' + row.uses.length + ' игровых команд.' : '';
     $('abilityShared').title = row.uses.join(', ');
-    $('changeAbility').disabled = busy;
+    $('pickSkillImage').disabled = $('changeAbility').disabled = busy || (!!row.cosmetic && settings.personalAbilityIcons);
+    if(row.cosmetic&&settings.personalAbilityIcons)$('abilityInfo').textContent+=' · отдельная замена доступна в режиме для всех героев';
     $('resetAbility').disabled = busy || !icons[row.key];
   }
   function chooseFile(key,selector) {
@@ -153,17 +216,17 @@ export async function bindHeroes(storage,settings,persist) {
       const b = choice(key || '',label,img,invokedSlot ? editingSlot === i - 3 : editingSlot === null && selectedKey === key);
       if (!isInvoker) {
         const name = document.createElement('span');
-        name.className = 'slot-name'; name.textContent = resource.title;
+        name.className = 'slot-name'; name.textContent = texts.title(resource);
         b.querySelector('span').before(name);
       }
       b.dataset.slot = String(i + 1);
-      b.title = label + ' · ' + (resource?.title || 'Пустая ячейка') + (key ? ' · заменить изображение' : ' · выбрать заклинание');
+      b.title = label + ' · ' + (resource?.title || 'Пустая ячейка') + (key ? ' · редактировать способность' : ' · выбрать заклинание');
       b.setAttribute('aria-label',b.title);
       b.disabled = busy;
       b.onclick = () => {
         if (!key) { openSlot(i - 3); return; }
         selectedKey = key; editingSlot = null;
-        say(''); editor(); chooseFile(key,'#heroSlots [data-slot="' + (i + 1) + '"]');
+        say(''); editor(); $('skillCard').scrollIntoView({block:'nearest'});
       };
       nodes.push(b);
     }
@@ -200,21 +263,17 @@ export async function bindHeroes(storage,settings,persist) {
     $('heroCatalogHeading').hidden = !catalog.length;
     const spells = catalog.map(key => {
       const row = abilityByKey.get(key);
-      const button = choice(key,row.title,url(key),key === selectedKey);
-      button.title = row.title + ' · заменить изображение';
+      const button = choice(key,texts.title(row),url(key),key === selectedKey);
+      button.title = row.title + ' · редактировать способность';
       button.classList.toggle('edited',!!icons[key]);
       button.disabled = busy;
       button.onclick = () => {
         selectedKey = key; editingSlot = null;
-        say(''); editor(); chooseFile(key,'#heroSpells [data-key="' + key + '"]');
+        say(''); editor(); $('skillCard').scrollIntoView({block:'nearest'});
       };
       return button;
     });
     $('heroSpells').replaceChildren(...spells);
-    const inspect = $('inspectAbility');
-    const placeholder = new Option('Посмотреть без замены…','');
-    inspect.replaceChildren(placeholder,...selectedHero.abilities.map(key=>new Option(abilityByKey.get(key).title,key)));
-    inspect.value = ''; inspect.disabled = busy;
     details();
   }
   function draw(matchSpell = false) {
@@ -223,7 +282,7 @@ export async function bindHeroes(storage,settings,persist) {
     const rows = heroCatalog.filter(hero => (!filtered || changed(hero)) && terms.every(t => searchIndex.get(hero.key).includes(t) || searchIndex.get(hero.key).includes(latin(t))));
     if (rows.length && !rows.includes(selectedHero)) {
       selectedHero = rows[0]; editingSlot = null;
-      selectedKey = selectedHero.abilities.find(key => filtered && icons[key]) || selectedHero.abilities[0];
+      selectedKey = selectedHero.abilities.find(key => filtered && changedSpell(selectedHero,key)) || selectedHero.abilities[0];
     }
     if (matchSpell && terms.length && rows.length) {
       const match = selectedHero.abilities.find(key => {
@@ -238,7 +297,7 @@ export async function bindHeroes(storage,settings,persist) {
       button.disabled = busy;
       button.onclick = () => {
         selectedHero = hero; editingSlot = null;
-        selectedKey = hero.abilities.find(key => filtered && icons[key]) || hero.abilities[0];
+        selectedKey = hero.abilities.find(key => filtered && changedSpell(hero,key)) || hero.abilities[0];
         say(''); draw();
       };
       return button;
@@ -299,11 +358,6 @@ export async function bindHeroes(storage,settings,persist) {
     } catch (e) { say(e.message); }
     finally { busy = false; draw(); }
   };
-  $('inspectAbility').onchange = e => {
-    if (!selectedHero.abilities.includes(e.target.value)) return;
-    selectedKey = e.target.value; editingSlot = null;
-    say(''); editor(); $('inspectAbility').focus({preventScroll:true});
-  };
   function restoreFocus() {
     if (returnFocus && document.body.dataset.page === 'heroes')
       document.querySelector(returnFocus)?.focus({preventScroll:true});
@@ -311,7 +365,8 @@ export async function bindHeroes(storage,settings,persist) {
   }
   $('heroSearch').oninput = () => draw(true);
   $('changedHeroes').onchange = () => draw();
-  $('changeAbility').onclick = () => chooseFile(selectedKey,'#changeAbility');
+  $('pickSkillImage').onclick=()=>chooseFile(variant||selectedKey,'#pickSkillImage');
+  $('changeAbility').onclick = () => chooseFile(variant||selectedKey,'#changeAbility');
   $('abilityPhoto').onchange = e => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -319,7 +374,7 @@ export async function bindHeroes(storage,settings,persist) {
     pendingKey = null;
   };
   $('abilityPhoto').oncancel = () => { pendingKey = null; restoreFocus(); };
-  $('resetAbility').onclick = () => update(null);
+  $('resetAbility').onclick = () => update(null,variant||selectedKey);
   $('abilityComposition').onclick = () => {
     document.querySelector('.sections [data-page=features]').click();
     $('composition').scrollIntoView({block:'nearest'});

@@ -87,7 +87,7 @@ export function selectedTranslations(input) {
 
 export function patchLanguage(source, selected) {
   const found = new Set();
-  const output = source.replace(/^([ \t]*"([^"\r\n]+)"[ \t]+)"([^"\r\n]*)"/gm, (line, prefix, token, value) => {
+  const output = source.replace(/^([ \t]*"([^"\r\n]+)"[ \t]+)"((?:\\.|[^"\\\r\n])*)"/gm, (line, prefix, token, value) => {
     const entry = selected.get(token);
     if (!entry) return line;
     if (value !== entry.before || found.has(token)) throw Error('Исходная подпись изменилась: ' + token);

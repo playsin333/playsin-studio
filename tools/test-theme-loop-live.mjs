@@ -46,11 +46,9 @@ for(const [movie,options] of [[await live.movie(scenes.normal),{}],[null,{live}]
     assert(shared.includes(Buffer.from(page+' #ShowcaseBackgroundContainer')),page);
   }
   assert(shared.includes(Buffer.from('DOTAHeroPageNewV2 #HeroLoadoutBackgroundImageContainer{visibility:collapse;}')));
-  assert(shared.includes(Buffer.from('DOTADarkCarnivalCandyShopPage .NavigationTabsBackground,')));
-  assert(shared.includes(Buffer.from('DOTADarkCarnivalStorePage .NavigationTabsBackground,')));
-  assert(shared.includes(Buffer.from('DOTADarkCarnivalStorePage .StoreItem > .FlagBackground')));
+  const eventStyle=await readFile(new URL('../designer/modules/shared-dark-carnival.vcss_c',import.meta.url));
+  assert(shared.includes(eventStyle),'Preserve the complete native seasonal UI stylesheet');
   assert(shared.includes(Buffer.from('DOTADashboard.OnDarkCarnivalStorePage.DarkCarnivalTabContent #TopBarSecondaryTabs')));
-  assert(shared.includes(Buffer.from('DOTADarkCarnivalFortuneTellerPage.FullDashboardPage{background-color:#0000;}')));
   assert(shared.includes(Buffer.from('s2r://panorama/images/control_icons/dota_logo_white_png.vtex')));
   assert(!packed.includes(Buffer.from('dark_carnival_shared')));
   assert(!packed.includes(Buffer.from('hero_loadout_background_images')));

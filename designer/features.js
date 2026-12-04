@@ -3,7 +3,6 @@ import {desaturation} from './backdrop-contrast.js';
 import {bindPreviews,openPage,openGameWidget,viewGameImage} from './feature-preview.js';
 import {candySessions,candyTotal,maxRolls,readCandyLog} from './candy.js';
 import {normaliseEnglish} from './english.js';
-import {hudThemes,normaliseHud,normaliseHudScale} from './hud-pack.js';
 import {bindDashboard} from './dashboard.js';
 import {bindGameWidgets,widgetEntries} from './widgets.js';
 const catalog = [
@@ -11,7 +10,7 @@ const catalog = [
   ['statSite','Сайт статистики','Профиль игрока и матч','Открывает профиль игрока или конкретный матч на Dotabuff, STRATZ или OpenDota. Данные и ранг показывает выбранный сайт. Своя медаль настраивается в «Свои ПТС и ранг».'],
   ['autoAccept','Автопринятие','Задержка подтверждения','Подтверждает готовность после заданной задержки, пока приглашение активно.'],
   ['accept','Принятие матча','Поиск и подтверждение','Компактное окно Dota Plus использует штатные действия игры. Повторный поиск появляется, когда он доступен.'],
-  ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. Для переноса истории между запусками импортируйте журнал игры.'],
+  ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. После применения небольшой фоновый счётчик сохраняет крутки для вашего аккаунта Steam, даже когда Studio закрыта. При удалении сборки он отключается.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
   ['eventMapFix','Исправление карты события','Dark Carnival · второй акт','Восстанавливает разметку главного меню для карты Dark Carnival. Совместимо с вашим фоном. Для пакета только с исправлением отключите оформление лобби и остальные фишки.'],
   ['transparentLobby','Прозрачное лобби','Фон на вкладках, панель «Играть» и друзья',''],
@@ -73,6 +72,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   settings.includeLobby??=true;
   settings.englishGroups=normaliseEnglish(settings.englishGroups);
   document.addEventListener('studio-hud-change',render);
+  document.addEventListener('studio-labels-change',render);
   settings.prior??=0;
   const composition=page.querySelector('.composition'),lobbyLabel=element('label','compose-lobby');
   const lobbyToggle=element('input');lobbyToggle.type='checkbox';lobbyToggle.id='composeLobby';lobbyToggle.checked=settings.includeLobby;
@@ -196,9 +196,10 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     const sceneName=$('scene')?.value||'normal';
     const extra=widgetEntries(settings,sceneName).map(entry=>[entry.key,entry.title]);
     const useLobby=settings.includeLobby!==false;
-    const hud=normaliseHud(settings.hud);
     const autoScene=useLobby&&(settings.sceneRulesLive===true||settings.sceneRulesAtBuild===true);
-    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>included(k)&&(useLobby||(k==='transparentLobby'?settings.compactRanked:!lobbyEffects.has(k)))),...(hud!=='stock'?[['hud','Рамка HUD · '+hudThemes[hud].title]]:[]),...(normaliseHudScale(settings.hudScale)!==100?[['hud','Масштаб HUD · '+settings.hudScale+'%']]:[]),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
+    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>included(k)&&(useLobby||(k==='transparentLobby'?settings.compactRanked:!lobbyEffects.has(k)))),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
+    const labelCount=Object.values(settings.customLabels||{}).reduce((n,rows)=>n+Object.keys(rows).length,0);
+    if(labelCount)rowsInPack.push(['labels','Надписи · '+labelCount]);
     if(soundCount)rowsInPack.push(['sounds','Звуки · '+soundCount]);
     const needsLobby=[...extra,...catalog.filter(([k])=>lobbyEffects.has(k)&&included(k))].map(([,title])=>title);
     if(transparency.activeKeys().some(key=>key!=='compactRanked'))needsLobby.push('Прозрачное лобби');
@@ -210,7 +211,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
       chip.title='Открыть: '+title;
       chip.onclick=()=>{
         if(key==='lobby'&&autoScene){openPage('lobby');$('sceneRules').click();return}
-        if(key==='lobby'||key==='portrait'||key==='items'||key==='heroes'||key==='hud'||key==='sounds'){openPage(key);return}
+        if(key==='lobby'||key==='portrait'||key==='items'||key==='heroes'||key==='labels'||key==='sounds'){openPage(key);return}
         if(extra.some(([widget])=>widget===key)){openGameWidget(key);return}
         $('search').value='';$('enabledOnly').checked=false;active=key;render();
         featureRows.get(key)?.button.focus({preventScroll:true});

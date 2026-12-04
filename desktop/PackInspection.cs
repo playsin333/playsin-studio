@@ -43,7 +43,11 @@ internal static class PackInspection {
         {"Прозрачная подложка профиля",new[]{"panorama/styles/showcase/mini_showcase.vcss_c"}},
         {"MMR в истории матчей",new[]{"panorama/scripts/playsin_history_mmr.vjs_c"}},
         {"Лавка конфет",new[]{"panorama/scripts/ancient_candy_tracker.vjs_c","panorama/layout/events/dark_carnival/page_dark_carnival_candy_shop.vxml_c"}},
-        {"Точечный английский",new[]{"resource/localization/dota_russian.txt","resource/localization/richpresence_russian.txt"}}
+        {"Описания на русском",new[]{"resource/localization/abilities_russian.txt"}},
+        {"Описания на английском",new[]{"resource/localization/abilities_english.txt"}},
+        {"Числа в подсказках",new[]{"panorama/layout/ability_details.vxml_c","panorama/scripts/playsin_tooltip_values.vjs_c"}},
+        {"Надписи на английском",new[]{"resource/localization/dota_english.txt"}},
+        {"Надписи и перевод",new[]{"resource/localization/dota_russian.txt","resource/localization/richpresence_russian.txt"}}
     };
     static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
     static readonly uint[] Table=Enumerable.Range(0,256).Select(i=>{
@@ -300,6 +304,12 @@ internal static class PackInspection {
         }
         return new[]{"Панель виджетов"};
     }
+    internal static bool HasCandy(string path){
+        using(var stream=File.OpenRead(path)){
+            var index=new Index(new Input(stream),stream.Length,false);
+            return CompleteGroup(index,Groups["Лавка конфет"]);
+        }
+    }
     static List<string> Modules(Index index,string script,string assets){
         var modules=new List<string>();
         if(index.files.ContainsKey(Layout))modules.Add("Лобби");
@@ -497,6 +507,11 @@ internal static class PackInspection {
         CheckAbilityAnimations.Validate(index.files.Keys,assets);
         Dictionary<string,Item> itemsCatalog=null,abilitiesCatalog=null;
         Dictionary<string,string> soundCatalog=null;
+        var voiceHeroes=new HashSet<string>(index.files.Keys.Where(p=>p.StartsWith("sounds/ps/",StringComparison.Ordinal)).Select(p=>p.Split('/')[2]));
+        foreach(var hero in voiceHeroes){
+            var ev="soundevents/voscripts/game_sounds_vo_"+hero+".vsndevts_c";
+            Require(index.files.ContainsKey(ev),"Отсутствует таблица реплик героя.");known.Add(ev);
+        }
         var items=new List<Item>();
         foreach(var path in index.files.Keys){
             if(AnnouncerSounds.IsSound(path)){

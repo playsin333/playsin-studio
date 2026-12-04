@@ -17,6 +17,7 @@ using Windows.Storage.Streams;
 
 // Reads the media session on dashboard requests. A stable track reuses its encoded card.
 internal sealed class MusicBackground : IDisposable {
+    readonly CandyCounter candy;
     readonly TcpListener listener;
     readonly string key;
     readonly SemaphoreSlim readers = new SemaphoreSlim(4);
@@ -38,15 +39,18 @@ internal sealed class MusicBackground : IDisposable {
     bool disposed;
     public readonly string Address;
 
-    public MusicBackground(string directory) {
+    readonly bool candyOnly;
+    public MusicBackground(string directory,bool candyOnly=false) {
+        this.candyOnly=candyOnly;
+        candy = new CandyCounter(directory);
         sourceFile = Path.Combine(directory, "music-source.txt");
         selectedSource = File.Exists(sourceFile) ? File.ReadAllText(sourceFile) : "";
         placementFile = Path.Combine(directory,"music-widget.txt");
         string savedSide = File.Exists(placementFile) ? File.ReadAllText(placementFile) : "right";
         SetSide(savedSide, false);
-        soundCloudIds = FindSoundCloud();
+        if(!candyOnly)soundCloudIds = FindSoundCloud();
         if(!File.Exists(sourceFile) && soundCloudIds.Length>0)selectedSource=SoundCloud;
-        string file = Path.Combine(directory, "music-background.txt");
+        string file = Path.Combine(directory, candyOnly?"candy-endpoint.txt":"music-background.txt");
         string[] saved = File.Exists(file) ? File.ReadAllLines(file) : new string[0];
         int port = 0;
         Guid token;
@@ -101,6 +105,7 @@ internal sealed class MusicBackground : IDisposable {
                 string prefix = "/" + key + "/";
                 if (target.Length != 3 || target[0] != "GET" || !target[1].StartsWith(prefix, StringComparison.Ordinal)) return;
                 string path = target[1].Substring(prefix.Length);
+                if(candyOnly && !path.StartsWith("candy/",StringComparison.Ordinal))return;
                 if (!await rendering.WaitAsync(1000)) return;
                 byte[] png;
                 try {
@@ -113,7 +118,9 @@ internal sealed class MusicBackground : IDisposable {
                         case "mode0.png": case "mode1.png": png = Marker(transport, artwork == null ? 0 : 1); break;
                         // Older installed projects can still request the original card.
                         case "0.png": case "1.png": await Refresh(); png = Draw(title, artist, artwork, Position(), duration); break;
-                        default: return;
+                        default:
+                            if(!path.StartsWith("candy/",StringComparison.Ordinal))return;
+                            png=Number(candy.ReadPart(path));break;
                     }
                 } finally { rendering.Release(); }
                 if (png == null) return;

@@ -7,6 +7,7 @@ import {loadMatchImages} from './match-card.js';
 import {liveLobbyFiles,appendCss} from './live-scenes.js';
 import {studioLayers} from './lobby-layers.js';
 import {panelResources,transparentHomeNav,homeLogoTexture} from './panel-skins.js';
+import {labelTables,tooltipNumbers} from './label-values.js';
 import {patchLanguage,selectedTranslations} from './english.js';
 import {abilityResources} from './abilities-pack.js';
 import {itemResources,pngTexture} from './items-pack.js';
@@ -161,7 +162,7 @@ export async function makePack(cards,movie,features={},options={}){
     }
   }
   files.push(...await soundResources(options.soundOverrides));
-  files.push(...await hudResources(features.hud,options.portraitMovie,bytes,options.hudOverlay,options.heroPortraitMovies,features.hudScale));
+  files.push(...await hudResources('stock',options.portraitMovie,bytes,null,options.heroPortraitMovies,100));
   const optionsProfile=profileOptions(features);
   async function addScript(name,source){
     const script=rewriteBlocks(await bytes('modules/dota_studio_clock.vjs_c'),(tag,old)=>tag==='DATA'?str(source):old);
@@ -193,13 +194,18 @@ export async function makePack(cards,movie,features={},options={}){
     await addScript('playsin_rank_editor',rankSource);
     files.push(['vxml_c','panorama/layout','dashboard_page_profile_hero_stats',await bytes('modules/own-rank.vxml_c')]);
   }
-  if(features.english){
-    for(const [src,name,tokens] of selectedTranslations(features.englishGroups)){
+  {
+    for(const [src,name,tokens] of labelTables(features,selectedTranslations)){
       if(!tokens.size)continue;
       const gz=await bytes('modules/'+src+'.txt.gz');
       const source=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
       files.push(['txt','resource/localization',name,str('\uFEFF'+patchLanguage(source,tokens))]);
     }
+  }
+  const numbers=tooltipNumbers(features.customLabels);
+  if(Object.keys(numbers).length){
+    files.push(['vxml_c','panorama/layout','ability_details',await bytes('modules/tooltip-values.vxml_c')]);
+    await addScript('playsin_tooltip_values',new TextDecoder().decode(await bytes('modules/tooltip-values.js')).replace('/*NUMBERS*/{}',()=>JSON.stringify(numbers)));
   }
   const manifest=await (await fetch('modules/manifest.json')).json();
   for(const key of ['accept','candy']){
@@ -213,13 +219,13 @@ export async function makePack(cards,movie,features={},options={}){
         const prior=sessions.reduce((sum,v)=>sum+v.rolls,features.prior||0);
         if(!Number.isSafeInteger(prior)||prior<0||prior>999999999)throw Error('Проверьте число замен.');
         const last=sessions.reduce((latest,row)=>(row.dates||[]).reduce((a,b)=>Math.max(a,b),latest),0);
-        const source=new TextDecoder().decode(await bytes('modules/candy-tracker.js')).replace('"prior":1234567890','"prior":'+prior).replace('"last":0','"last":'+last);
+        const source=new TextDecoder().decode(await bytes('modules/candy-tracker.js')).replace('/*COUNTER_ADDRESS*/null',()=>JSON.stringify(globalThis.playsinCandyAddress||null)).replace('"prior":1234567890','"prior":'+prior).replace('"last":0','"last":'+last);
         data=rewriteBlocks(data,(tag,old)=>tag==='DATA'?str(source):old);
       }
       files.push([path.slice(dot+1),path.slice(0,slash),path.slice(slash+1,dot),data]);
     }
   }
-  if(!files.length)throw Error('Выберите иконку предмета или способности, рамку HUD, портрет, фишку или оформление лобби.');
+  if(!files.length)throw Error('Выберите иконку предмета или способности, портрет, фишку или оформление лобби.');
   const tree=[],body=[],extensions=new Map();let offset=0;
   for(const [ext,dir,name,data] of files){
     if(!extensions.has(ext))extensions.set(ext,new Map());

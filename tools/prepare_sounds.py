@@ -10,8 +10,10 @@ source='sounds/ui/buttonclick.vsnd_c'
 events='soundevents/voscripts/game_sounds_vo_announcer_killing_spree.vsndevts_c'
 folder='sounds/vo/announcer_killing_spree/'
 catalog=json.loads((designer/'assets/sound-events.json').read_text('utf8'))
-keys=set(catalog)
-resources=items(Path(sys.argv[1]), lambda p:p in (source,events) or p in {folder+k+'.vsnd_c' for k in keys})
+keys={k for k in catalog if not k.startswith("ui/")}
+ui_paths={"sounds/"+k+".vsnd_c" for k in catalog if k.startswith("ui/")}
+resources=items(Path(sys.argv[1]), lambda p:p in ui_paths or p in (source,events) or p in {folder+k+'.vsnd_c' for k in keys})
+assert ui_paths.issubset(resources)
 data=dict(blocks(resources[events]))[b'DATA']
 strings=unpack_lz4(data[120:120+struct.unpack_from('<I',data,76)[0]])[:struct.unpack_from('<I',data,28)[0]].split(b'\0')
 for key in keys:

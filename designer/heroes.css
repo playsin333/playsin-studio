@@ -47,3 +47,18 @@
 #inspectAbility{width:auto;max-width:100%;padding:7px 9px;min-height:34px}
 
 #abilityAnimationControls{margin:3px 0 13px;font-size:13px}#abilityAnimationControls label{display:flex;gap:6px;align-items:center}#abilityAnimationCount{display:block;color:#adb5b0;margin:3px 0 0 24px}
+.hero-variant,.skill-text-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+#skillText,#heroEquipment{border-top:1px solid var(--line);margin:18px 0;padding-top:16px}
+#skillText label,#heroEquipmentList small{display:block;color:#a6a7af;margin:8px 0 4px}
+#skillName,#skillDescription{width:100%;padding:8px 10px;background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:5px;font:inherit}
+#skillDescription{resize:vertical}#heroEquipmentList{max-height:340px;overflow:auto}#heroEquipmentList>div{padding:10px 0;border-bottom:1px solid var(--line)}#heroEquipmentList button{margin:3px}
+
+#pickSkillImage{padding:0;border:0;background:transparent;line-height:0}#pickSkillImage:hover img,#pickSkillImage:focus-visible img{border-color:var(--accent)}
+#skillCard{margin-top:16px;border:1px solid var(--line,#383d40);border-radius:8px;padding:16px;background:var(--surface,#191b1d);scroll-margin:20px}
+#skillCard .ability-detail{margin:0;padding:0 0 12px;border:0;flex-wrap:wrap}
+#skillCard .ability-detail img{width:60px;height:60px;display:block}
+.skill-tabs{display:flex;gap:2px;margin-left:auto;padding:3px;background:#111315;border-radius:6px}
+.skill-tabs button{border:0;background:transparent;color:#aaa;padding:6px 12px}.skill-tabs button[aria-pressed=true]{background:#36393d;color:white}
+#skillIconPane[hidden],#skillTextPane[hidden],.hero-variant[hidden]{display:none}
+#skillText{border:0;margin:0;padding:0}.skill-text-heading{justify-content:flex-end;margin:0}#skillText .skill-text-heading label{margin:0}
+.skill-footer{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;display:flex;align-items:center;gap:12px}.hero-variant select{max-width:100%}

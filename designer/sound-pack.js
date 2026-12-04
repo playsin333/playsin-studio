@@ -1,7 +1,9 @@
+import {voiceGroups,voiceEvents,voiceKind} from './hero-voices.js';
 const catalogueUrl=new URL('./assets/sound-events.json',import.meta.url);
 const catalogueResponse=await fetch(catalogueUrl);
 if(!catalogueResponse.ok)throw Error('Недоступен каталог звуков.');
 export const soundEvents=await catalogueResponse.json();
+for(const [hero,stems] of Object.entries(voiceGroups))for(const stem of stems)soundEvents['vo/'+hero+'/'+stem]=voiceKind(stem)+' · '+stem;
 const rate=44100,bytesPerFrame=4,seconds=30;
 const directory='sounds/vo/announcer_killing_spree';
 export function validVolume(value){return Number.isInteger(value)&&value>=0&&value<=100}
@@ -57,7 +59,9 @@ export async function soundResources(overrides={}){
       const gain=record.volume/100;
       for(let pos=template.length;pos<bytes.length;pos+=2)data.setInt16(pos,Math.round(data.getInt16(pos,true)*gain),true);
     }
-    resources.push(['vsnd_c',directory,key,bytes]);
+    const ui=key.startsWith('ui/');
+    if(key.startsWith('vo/')){const [,hero,stem]=key.split('/');resources.push(['vsnd_c','sounds/ps/'+hero,stem,bytes]);continue}
+    resources.push(['vsnd_c',ui?'sounds/ui':directory,ui?key.slice(3):key,bytes]);
   }
-  return resources;
+  return resources.concat(await voiceEvents(entries.map(([key])=>key)));
 }

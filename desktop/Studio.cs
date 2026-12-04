@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.7.4.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.7.4")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.8.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.7.4");
-    const string WindowTitle="Playsin Studio 1.7.4";
+    static readonly Version Current = new Version("1.8.0");
+    const string WindowTitle="Playsin Studio 1.8.0";
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
@@ -42,6 +42,7 @@ internal sealed class Studio : Form {
     int statusRequest, fontStatusRequest;
 
     [STAThread] static int Main(string[] args) {
+        if(args.Length==1 && args[0]=="--candy-counter")return CandyBackground.Run(UserData);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -196,6 +197,9 @@ internal sealed class Studio : Form {
             var folder=await Task.Run(()=>StudioInterface.Prepare(data));
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView2"));
             await view.EnsureCoreWebView2Async(env);
+            await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                "if(location.origin==='https://studio.local' && window===top)window.playsinCandyAddress=" +
+                new JavaScriptSerializer().Serialize(CandyBackground.Address(data)) + ";");
             try {
                 music = new MusicBackground(data);
                 await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -211,6 +215,17 @@ internal sealed class Studio : Form {
                 var path=Path.GetFullPath(Path.Combine(folder,Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/')));
                 if(!path.StartsWith(folder+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||!File.Exists(path))return;
                 request.Response=env.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(path)),200,"OK","Content-Type: text/javascript; charset=utf-8\r\nCache-Control: no-cache");
+            };
+            view.CoreWebView2.AddWebResourceRequestedFilter("https://studio.local/voice-preview/*",CoreWebView2WebResourceContext.All);
+            view.CoreWebView2.WebResourceRequested+=async(sender,request)=>{
+                var uri=new Uri(request.Request.Uri);
+                if(uri.Host!="studio.local" || !uri.AbsolutePath.StartsWith("/voice-preview/",StringComparison.Ordinal))return;
+                var deferral=request.GetDeferral();
+                try{
+                    var audio=await Task.Run(()=>VoicePreview.Load(MenuPack.KnownGame(data),uri.AbsolutePath));
+                    request.Response=env.CreateWebResourceResponse(new MemoryStream(audio??new byte[0]),audio==null?404:200,audio==null?"Missing":"OK","Content-Type: audio/mpeg");
+                }catch(IOException){request.Response=env.CreateWebResourceResponse(null,404,"Unavailable","");}
+                finally{deferral.Complete();}
             };
             view.CoreWebView2.Settings.AreDevToolsEnabled=testReport!=null;
             itemDownloads=new ItemInstallDownload(view.CoreWebView2,data,action=>BeginInvoke(action),zip=>MenuPack.ApplyItems(this,data,zip),zip=>MenuPack.ApplyProject(this,data,zip));
@@ -270,6 +285,84 @@ internal sealed class Studio : Form {
             if(testReport!=null){
                 for(int i=0;i<100;i++){await Task.Delay(150);if(await view.ExecuteScriptAsync("document.body.dataset.ready==='true'")=="true")break;}
                 if(await view.ExecuteScriptAsync("document.body.dataset.page==='home'")!="true")throw new IOException("Начальный экран не открылся: "+await view.ExecuteScriptAsync("window.testStartupError||'нет сообщения'"));
+                await view.ExecuteScriptAsync(@"(async()=>{
+                    const el=id=>document.getElementById(id);
+                    document.querySelector('[data-page=heroes]').click();
+                    document.querySelector('#heroSpells [data-key=invoker_ghost_walk]').click();
+                    el('skillTextTab').click();if(el('skillTextPane').hidden||!el('skillIconPane').hidden)throw Error('Text tab');
+                    if(el('skillName').value!=='Ghost Walk'||!el('skillDescription').value)throw Error('Ghost Walk fields');
+                    el('skillIconTab').click();if(el('skillIconPane').hidden||!el('skillTextPane').hidden)throw Error('Icon tab');
+                    const variant=Array.from(el('skillVariant').options).find(o=>o.textContent==='Acolyte of the Lost Arts');
+                    if(!variant)throw Error('Missing persona');
+                    el('skillVariant').value=variant.value;el('skillVariant').onchange({target:el('skillVariant')});
+                    if(!el('abilityImage').src.includes('cosmetic-'))throw Error('Persona preview');
+                    el('skillName').value='Проверка названия';el('skillDescription').value='Проверка описания';
+                    if(!await el('skillApply').beforeProjectApply())throw Error('Saving text');
+                    const {makePack}=await import('./pack.js');
+                    const {cropPhoto}=await import('./items.js');
+                    const {abilityByKey}=await import('./abilities-pack.js');
+                    const row=abilityByKey.get(variant.value);
+                    const media=await cropPhoto(await (await fetch(abilityByKey.get('invoker_exort').icon)).blob(),row);
+                    async function assign(){
+                      const picker=el('abilityPhoto'),click=picker.click;
+                      picker.click=()=>{};el('pickSkillImage').click();picker.click=click;
+                      const transfer=new DataTransfer();transfer.items.add(new File([media],'icon.png',{type:'image/png'}));
+                      picker.files=transfer.files;picker.dispatchEvent(new Event('change'));
+                      for(let i=0;i<100&&!el('abilityImage').src.startsWith('blob:');i++)await new Promise(r=>setTimeout(r,25));
+                      if(!el('abilityImage').src.startsWith('blob:'))throw Error('Icon assignment failed');
+                    }
+                    await assign();
+                    const pick=el('skillVariant');pick.value='';pick.dispatchEvent(new Event('change'));
+                    if(el('abilityImage').src.startsWith('blob:'))throw Error('Base icon overwritten');
+                    await assign();pick.value=variant.value;pick.dispatchEvent(new Event('change'));
+                    if(!el('abilityImage').src.startsWith('blob:'))throw Error('Missing persona icon');
+                    const pack=await makePack([],null,{includeLobby:false},{abilities:[{key:row.key,media},{key:'invoker_ghost_walk',media}]});
+                    const reader=new FileReader();window.heroIconArchive=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(pack)});
+                    el('resetAbility').click();
+                    for(let i=0;i<100&&el('abilityImage').src.startsWith('blob:');i++)await new Promise(r=>setTimeout(r,25));
+                    pick.value='';pick.dispatchEvent(new Event('change'));
+                    if(!el('abilityImage').src.startsWith('blob:'))throw Error('Variant reset affected base');
+                    el('resetAbility').click();
+                    el('skillTextReset').click();window.heroEditorTest='ok';
+                })().catch(e=>window.heroEditorTest=String(e))");
+                for(int i=0;i<100 && await view.ExecuteScriptAsync("window.heroEditorTest||null")=="null";i++)await Task.Delay(100);
+                if(await view.ExecuteScriptAsync("window.heroEditorTest")!="\"ok\"")throw new IOException("Редактор героя: "+await view.ExecuteScriptAsync("window.heroEditorTest"));
+                string iconArchive=testReport+".hero-icons.zip";
+                File.WriteAllBytes(iconArchive,Convert.FromBase64String((await view.ExecuteScriptAsync("window.heroIconArchive")).Trim('"')));
+                PackInspection.WithValidatedEntry(iconArchive,Path.Combine(folder,"assets"),false,null);
+                await view.ExecuteScriptAsync("document.getElementById('skillCard').scrollIntoView({block:'center'})");
+                await Task.Delay(150);
+                using(var shot=File.Create(testReport+".skill-card.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await view.ExecuteScriptAsync("document.getElementById('skillTextTab').click()");
+                await Task.Delay(150);
+                using(var shot=File.Create(testReport+".skill-text.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                var catalogueCheck=await view.ExecuteScriptAsync(@"(()=>{
+                    const el=id=>document.getElementById(id);
+                    document.querySelector('[data-page=labels]').click();
+                    const draft=el('labelInput'),sample=el('labelSample'),caption=sample.firstElementChild;
+                    draft.value='Гоу';draft.oninput();
+                    const shortSize=parseFloat(getComputedStyle(caption).fontSize);
+                    draft.value='Ж'.repeat(20);draft.oninput();
+                    if(sample.dataset.format!=='play'||parseFloat(getComputedStyle(caption).fontSize)>=shortSize||caption.offsetWidth>sample.clientWidth)return 'button fit';
+                    draft.value='Ж'.repeat(120);draft.oninput();
+                    if(!sample.classList.contains('over-limit')||!sample.nextElementSibling.textContent)return 'overflow notice';
+                    document.querySelector('#labelGroups [data-group=items]').click();
+                    const search=el('labelSearch');search.value='догон описание';search.oninput();
+                    if(!el('labelList').querySelector('button')||!el('labelPlace').textContent.includes('Dagon'))return 'item';
+                    draft.value='Длинное описание '.repeat(22);draft.oninput();
+                    if(sample.dataset.format!=='paragraph'||sample.clientHeight<70||sample.scrollWidth>sample.clientWidth+1)return 'description wrap';
+                    document.querySelector('#labelGroups [data-group=skills]').click();search.value='meat hook урон';search.oninput();
+                    const damage=Array.from(el('labelList').children).find(b=>b.querySelector('strong')?.textContent==='УРОН:');
+                    if(!damage)return 'damage';damage.click();el('labelNumber').click();
+                    if(!el('labelPlace').textContent.includes('Значения'))return 'number';
+                    document.querySelector('[data-page=sounds]').click();el('voiceHero').value='pudge';el('voiceHero').onchange();
+                    el('voiceQuery').value='pud_spawn_01';el('voiceQuery').oninput();
+                    if(!el('soundCurrent').textContent.includes('pud_spawn_01')||el('soundPlay').disabled)return 'voice';
+                    el('voiceHero').value='';el('voiceQuery').value='';el('voiceHero').onchange();
+                    search.value='';document.querySelector('#labelGroups [data-group=menu]').click();
+                    document.querySelector('[data-page=home]').click();return 'ok';
+                })()");
+                if(catalogueCheck!="\"ok\"")throw new IOException("Проверка каталогов: "+catalogueCheck);
                 for(int i=0;i<60;i++){
                     if(await view.ExecuteScriptAsync("document.getElementById('slotState').dataset.slot==='unknown'")=="true")break;
                     await Task.Delay(100);
@@ -306,7 +399,7 @@ internal sealed class Studio : Form {
                 foreach(var zoom in new[]{1.25,1.5}){
                     Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;
                     await Task.Delay(220);
-                    foreach(string section in new[]{"home","features","settings","items","heroes","widgets","hud","lobby"}){
+                    foreach(string section in new[]{"home","features","settings","items","heroes","widgets","labels","lobby"}){
                         await view.ExecuteScriptAsync("document.querySelector('.sections [data-page="+section+"]').click()");
                         await Task.Delay(65);
                         if(await view.ExecuteScriptAsync("document.documentElement.scrollWidth <= document.documentElement.clientWidth+1")!="true")
@@ -328,7 +421,7 @@ internal sealed class Studio : Form {
                     using(var shot=File.Create(testReport+".hero-grids.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                     await view.ExecuteScriptAsync("document.getElementById('hgDialog').close()");
                 }
-                foreach(var page in new[]{"settings","fonts","widgets","portrait","items","heroes","hud","features"}){
+                foreach(var page in new[]{"settings","fonts","widgets","portrait","items","heroes","labels","features"}){
                     var shown=await view.ExecuteScriptAsync("(()=>{const b=document.querySelector('[data-page="+page+"]');if(!b)return false;b.click();return document.body.dataset.page==='"
                                                             +page+"';})()");
                     if(shown!="true")throw new IOException("Не открылась страница "+page);
@@ -698,6 +791,7 @@ internal static class MenuPack {
             if(hash==null)throw new IOException("В слоте pak02 нет установленной сборки студии.");
             MenuBackup.Retire(dest,marker,hash,checkGame);
             File.Delete(marker);
+            if(checkGame!=null)CandyBackground.Configure(false);
         }
     }
     static string Assets{get{return Path.Combine(StudioInterface.Folder,"assets");}}
@@ -745,6 +839,7 @@ internal static class MenuPack {
                 installed=true;
             }finally{if(File.Exists(tmp))File.Delete(tmp);}
         });
+        if(installed && checkGame!=null)CandyBackground.Configure(PackInspection.HasCandy(dest));
         return installed;
         }
     }

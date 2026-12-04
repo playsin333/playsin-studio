@@ -5,7 +5,7 @@ import {bindSounds} from './sounds.js';
 import {bindItems} from './items.js';
 import {setupFonts} from './fonts.js';
 import {bindPortrait} from './portrait.js';
-import {setupHud} from './hud.js';
+import {bindLabels} from './labels.js';
 
 // Silhouettes share a 24-unit view box and inherit the button's foreground.
 const symbols={
@@ -13,6 +13,7 @@ const symbols={
   themes:'M12 2 22 7.3 12 12.6 2 7.3z M3.8 10.6 12 15l8.2-4.4 1.8 1-10 5.4-10-5.4z M3.8 15.1l8.2 4.4 8.2-4.4 1.8 1-10 5.4-10-5.4z',
   features:'M10 2c1.2 5.1 3.2 7.1 8 8.5-4.8 1.4-6.8 3.4-8 8.5-1.2-5.1-3.2-7.1-8-8.5C6.8 9.1 8.8 7.1 10 2z M18.5 14l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z',
   lobby:'M4 3h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6.7l.7 2h3v1H7v-1h3l.7-2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M4.5 5.5v10h15v-10z',
+  labels:'M3 4h18v3h-7v14h-4V7H3z',
   hud:'M12 2 21 5v6c0 5.4-4.5 9.1-9 11-4.5-1.9-9-5.6-9-11V5z M7 11v2h3v2h4v-2h3v-2z',
   portrait:'M4 2h16a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M12 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M6 18h12c-.5-2.6-2.7-4.2-6-4.2S6.5 15.4 6 18z',
   heroes:'M16 3 22 2l-1 6-9 9-2-2 8-9-9 8-2-2z M5.8 11.6l6.6 6.6-1.8 1.8-2.3-2.3-3.6 3.6-2-2 3.6-3.6L4 13.4z',
@@ -33,6 +34,7 @@ function sectionIcon(page){
 export async function setupSections(storage,status,lobbyScene){
   const $=id=>document.getElementById(id);
   const settings=Object.assign({accept:false,candy:false,prior:0,font:'play'},await storage('readonly',s=>s.get('features')));
+  settings.hud='stock';settings.hudScale=100;
   async function persist(){
     try{await storage('readwrite',s=>s.put(settings,'features'));return true}
     catch{status('Ошибка локального сохранения');return false}
@@ -57,7 +59,7 @@ export async function setupSections(storage,status,lobbyScene){
     $('musicSourceTile').hidden=false;
     const refresh=()=>bridge.postMessage('musicSources');
     $('refreshMusicSources').onclick=refresh;
-    nav.querySelector('[data-page=settings]').addEventListener('click',refresh);
+    nav.querySelector('[data-page=widgets]').addEventListener('click',refresh);
     const side=$('musicSide');
     $('openSoundCloud').onclick=()=>bridge.postMessage('openSoundCloud');
     side.onchange=()=>bridge.postMessage('musicSide:'+side.value);
@@ -78,7 +80,7 @@ export async function setupSections(storage,status,lobbyScene){
   bindFeatures(settings,persist,status,storage,lobbyScene);
   document.querySelector('[data-page=home]').click();
   setupFonts(settings,persist);
-  setupHud(settings,persist,storage);
+  bindLabels(settings,persist);
   await bindPortrait(storage);
   await bindItems(storage);
   await bindSounds(storage);

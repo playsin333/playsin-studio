@@ -1,27 +1,46 @@
+import {voiceGroups} from './hero-voices.js';
+import {heroCatalog} from './abilities-pack.js';
 import {prepareSound,soundEvents} from './sound-pack.js';
 
 export async function bindSounds(storage){
   const q=id=>document.getElementById(id);
   const list=q('soundEventList'),volume=q('soundVolume'),file=q('soundFile'),play=q('soundPlay');
   let records=await storage('readonly',s=>s.get('soundOverrides'))||{},key=Object.keys(soundEvents)[0],busy=false,url=null;
-  const audio=new Audio();
+  const audio=new Audio(),hero=q('voiceHero'),query=q('voiceQuery'),more=q('voiceMore');
+  const standard=Object.keys(soundEvents).filter(k=>!k.startsWith('vo/'));
+  const heroNames=new Map(heroCatalog.map(h=>[h.key,h.title]));
+  for(const id of Object.keys(voiceGroups).sort((a,b)=>heroNames.get(a).localeCompare(heroNames.get(b))))hero.add(new Option(heroNames.get(id),id));
+  let limit=48;
+  function matches(){
+    const keys=hero.value?voiceGroups[hero.value].map(stem=>'vo/'+hero.value+'/'+stem):standard;
+    const words=query.value.trim().toLowerCase().split(/\s+/);
+    return keys.filter(k=>words.every(w=>(soundEvents[k]+' '+k).toLowerCase().includes(w)));
+  }
+  function filter(){limit=48;key=matches()[0]||'';note('');draw()}
+  query.oninput=hero.onchange=filter;more.onclick=()=>{limit+=48;draw()};
+
   function note(message){q('soundStatus').textContent=message}
   function stop(){audio.pause();audio.currentTime=0;play.textContent='Прослушать'}
   function draw(){
     stop();audio.removeAttribute('src');audio.load();
     if(url)URL.revokeObjectURL(url);url=null;
+    const keys=matches();more.hidden=keys.length<=limit;
+    q('soundChoose').closest('.sound-details').hidden=!key;
     const record=records[key];
     if(record){
       url=URL.createObjectURL(record.media);audio.src=url;
       q('soundFileName').textContent=record.name+' · '+((record.media.size-44)/176400).toLocaleString('ru-RU',{maximumFractionDigits:2})+' с';
-    }else q('soundFileName').textContent='Штатная реплика Dota 2';
-    q('soundCurrent').textContent=soundEvents[key];
+    }else {q('soundFileName').textContent='Штатный звук Dota 2';if(key.startsWith('vo/'))audio.src='/voice-preview/'+key.slice(3);}
+    q('soundCurrent').textContent=soundEvents[key]||'';
     audio.volume=(record?.volume??100)/100;
     volume.value=record?.volume??100;q('soundGain').textContent=volume.value+'%';
-    play.disabled=volume.disabled=q('soundReset').disabled=busy||!record;
+    volume.disabled=q('soundReset').disabled=busy||!record;
+    play.disabled=busy||(!record&&!key.startsWith('vo/'));
     file.disabled=busy;q('soundChoose').disabled=busy;
     list.replaceChildren();
-    for(const [id,title] of Object.entries(soundEvents)){
+    if(!keys.length)list.textContent='Совпадений нет';
+    for(const id of keys.slice(0,limit)){
+      const title=soundEvents[id];
       const button=document.createElement('button');button.type='button';button.dataset.event=id;button.disabled=busy;
       button.setAttribute('aria-pressed',String(id===key));button.textContent=title;
       if(records[id]){const tag=document.createElement('small');tag.textContent='Заменён';button.append(tag)}
@@ -43,9 +62,9 @@ export async function bindSounds(storage){
     records=next;
   }
   async function change(fn){
-    if(busy)return;busy=true;draw();
+    if(busy)return;busy=true;hero.disabled=query.disabled=true;draw();
     try{await fn()}catch(e){note(e.message||'Не удалось сохранить звук.')}
-    finally{busy=false;draw()}
+    finally{busy=false;hero.disabled=query.disabled=false;draw()}
   }
   q('soundChoose').onclick=()=>file.click();
   file.onchange=()=>{

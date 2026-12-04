@@ -34,3 +34,29 @@ body[data-page=lobby] .workspace{animation:section-in 160ms ease-out}
 .brand{width:28px;height:28px}.filter,.feature-row{display:flex;align-items:center;gap:14px}.filter label{white-space:nowrap}.filter .sample-input{margin:0}.feature-layout{display:grid;grid-template-columns:1fr 1.12fr;gap:20px;margin:20px 0}.feature-row{background:#222428;border:1px solid #393c40;border-radius:7px;margin-bottom:7px;padding-right:14px}.feature-row button{flex:1;border:0;text-align:left;background:none;padding:15px}.feature-row:has([aria-pressed=true]){border-color:#afb3b8}.feature-row small,.detail small{display:block;color:#aaaeb6;font-size:11px;margin-top:4px}.detail,.composition{background:#202226;border:1px solid #37393e;border-radius:8px;padding:20px}.detail h2,.composition h2{margin:4px 0 14px;font-size:18px}.detail #preview{padding:20px 12px;margin:12px 0;background:#303339;border-radius:5px;font-weight:600}.detail p{font-size:13px}.detail input[type=file]{width:100%}.detail .setting{display:block}.detail output{display:block;margin-top:12px}.import{display:block;padding-top:12px}.card span{position:absolute;bottom:0;left:0;right:0;padding:6%;background:#14171bd9;color:white;font-size:1.1cqw}.settings button{margin-right:8px}
 @media(max-width:1150px){.editing #compare{display:block}.editing .workspace footer{display:block;bottom:4px}.editing aside{overflow-x:auto}}
 @media(max-width:720px){.feature-layout{grid-template-columns:1fr}.filter{flex-wrap:wrap}}
+
+.label-tools{display:flex;gap:12px;max-width:760px;margin:20px 0}.label-tools input{flex:1}
+#labelList{display:grid;align-content:start;gap:5px}#labelList button{text-align:left;padding:9px 14px}
+#labelList small{display:block;color:#a6a7af;margin-top:3px}#labelList [aria-pressed=true]{border-color:#aaa}
+#labelSample{box-sizing:border-box;width:min(100%,330px);min-height:49px;display:grid;place-items:center;background:#101315;color:#fff;text-align:center;overflow-wrap:anywhere;letter-spacing:.07em;font-weight:700;margin:14px 0 24px;padding:8px 14px}
+#labelInput{display:block;width:min(100%,330px);box-sizing:border-box;margin:6px 0 14px}
+#musicSourceTile{max-width:600px;margin:16px 0 24px}#musicSourceTile p{color:#aaa;line-height:1.55}
+
+[data-content=labels] .settings-tile{padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+#labelSearch,#labelInput{padding:9px 12px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:inherit;font:inherit}
+#labelSearch:focus,#labelInput:focus{outline:1px solid var(--accent)}
+#labelList{max-height:min(62vh,600px);overflow-y:auto;scrollbar-width:thin}
+#labelSample{white-space:nowrap;display:block;line-height:33px;overflow:hidden;border:1px solid var(--line);border-radius:4px}
+#labelPlace{margin-top:0;color:var(--accent)}
+.label-groups{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}.label-groups [aria-pressed=true]{border-color:var(--accent);background:var(--wash)}#labelInput{width:100%;resize:vertical;min-height:84px}#labelSample.long-label{white-space:normal;line-height:1.55;letter-spacing:normal;text-align:left;font-size:15px}#labelList strong{overflow-wrap:anywhere}#labelNumber,#labelMore{margin:8px 0}
+
+#labelSample{margin-bottom:4px;box-sizing:border-box}
+#labelSample[data-format=play],#labelSample[data-format=compact]{display:flex;align-items:center;justify-content:center;min-height:49px;line-height:1.15;padding:4px 12px}
+#labelSample[data-format=play] span,#labelSample[data-format=compact] span{flex:none;white-space:nowrap;font-size:20px}
+#labelSample[data-format=play] span{font-size:28px;letter-spacing:3px;text-transform:uppercase}
+#labelSample[data-format=field],#labelSample[data-format=paragraph]{width:min(100%,440px);padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;text-align:left;letter-spacing:normal;font-size:15px}
+#labelSample.over-limit[data-format=play],#labelSample.over-limit[data-format=compact]{justify-content:flex-start}
+.label-size-note{display:block;color:var(--accent);line-height:1.4;margin-bottom:14px}
+#labelList button,#labelList strong,#labelList small{min-width:0;max-width:100%}#labelList button{width:100%;overflow:hidden}
+#labelList strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
+#labelList small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
