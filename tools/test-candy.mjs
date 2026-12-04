@@ -18,10 +18,10 @@ function open(shared={}){
  function step(ms=1600){const end=time+ms;while(queue.length){queue.sort((a,b)=>a[0]-b[0]);if(queue[0][0]>end)break;const [t,f]=queue.shift();time=t;f()}time=end}
  step();return {label,shared,step,click:()=>click(),reroll(){click();current=['C','D'];step()},close(){alive=false}};
 }
-let shop=open();assert.match(shop.label.text,/Круток: 0/);
-shop.click();shop.step(13000);assert.match(shop.label.text,/Круток: 0/);
-shop.reroll();assert.match(shop.label.text,/Круток: 1/);
-shop.close();shop=open(shop.shared);assert.match(shop.label.text,/Круток: 1/);
-shop.close();shop=open();assert.match(shop.label.text,/Круток: 1/);
-shop.reroll();assert.match(shop.label.text,/Круток: 2/);
+let shop=open();assert.match(shop.label.text,/РљСЂСѓС‚РѕРє: 0/);
+shop.click();shop.step(13000);assert.match(shop.label.text,/РљСЂСѓС‚РѕРє: 0/);
+shop.reroll();assert.match(shop.label.text,/РљСЂСѓС‚РѕРє: 1/);
+shop.close();shop=open(shop.shared);assert.match(shop.label.text,/РљСЂСѓС‚РѕРє: 1/);
+shop.close();shop=open();assert.match(shop.label.text,/РљСЂСѓС‚РѕРє: 1/);
+shop.reroll();assert.match(shop.label.text,/РљСЂСѓС‚РѕРє: 2/);
 console.log('PASS failed roll, successful roll, reopen, restart and second roll');
