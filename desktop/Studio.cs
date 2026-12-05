@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.8.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.8.2")]
+[assembly: System.Reflection.AssemblyVersion("1.8.3.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.8.3")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.8.2");
-    const string WindowTitle="Playsin Studio 1.8.2";
+    static readonly Version Current = new Version("1.8.3");
+    const string WindowTitle="Playsin Studio 1.8.3";
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
@@ -254,6 +254,17 @@ internal sealed class Studio : Form {
                     }catch(Exception){view.CoreWebView2.PostWebMessageAsJson("{\"type\":\"musicSourcesError\"}");}
                     return;
                 }
+                if(command=="carnival:status" || command=="carnival:install" || command=="carnival:remove"){
+                    string action=command.Substring(9), state=null, error=null;
+                    try{
+                        string game=action=="status"?MenuPack.KnownGame(data):MenuPack.FindGame(this,data);
+                        if(game==null)state="unknown";
+                        else state=await Task.Run(()=>CarnivalTranslation.Run(game,data,action));
+                    }catch(Exception ex){error=ex.Message;}
+                    if(!IsDisposed && view.CoreWebView2!=null)
+                        view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new{type="carnivalTranslation",state,error}));
+                    return;
+                }
                 switch(command){
                     case "fontRestore":await RunFontAction(null);break;
                     case "fontStatus":await SendFontStatus();break;
@@ -396,6 +407,15 @@ internal sealed class Studio : Form {
                 var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-signature small,.version-tile p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
                 if(labels!="\""+Current+","+Current+"\"")throw new IOException("Версия в интерфейсе: "+labels);
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await view.ExecuteScriptAsync("document.querySelector('[data-page=features]').click(); document.querySelector('.feature-row [data-carnival-translation]').click()");
+                for(int i=0;i<100;i++){
+                    if(await view.ExecuteScriptAsync("!document.querySelector('.carnival-translation button:last-of-type').disabled")=="true")break;
+                    await Task.Delay(100);
+                }
+                if(await view.ExecuteScriptAsync("!document.querySelector('.carnival-translation').hidden && !document.querySelector('.carnival-translation button:last-of-type').disabled && !!document.querySelector('.carnival-translation [role=status]').textContent")!="true")
+                    throw new IOException("Карточка перевода не получила состояние игры.");
+                using(var shot=File.Create(testReport+".translation.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await view.ExecuteScriptAsync("document.querySelector('[data-page=home]').click()");
                 foreach(var zoom in new[]{1.25,1.5}){
                     Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;
                     await Task.Delay(220);

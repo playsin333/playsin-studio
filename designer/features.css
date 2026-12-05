@@ -133,3 +133,6 @@ body[data-page=features] #featurePage{padding:clamp(18px,3.5vw,48px);background:
 .lobby-transparency p,.lobby-transparency output{font-size:12px}
 
 .lobby-transparency output:empty{display:none}
+
+.carnival-translation button { margin: 0 8px 8px 0; }
+.carnival-translation a { display: block; margin-top: 8px; color: inherit; }

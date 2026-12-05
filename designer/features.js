@@ -13,6 +13,7 @@ const catalog = [
   ['confirmationMeme','Фикс бесконечного подтверждения','Шуточный статус поиска','Масик, это мем. Пока Dota подтверждает игру, последнее слово за Габеном. Переключатель меняет только надпись.'],
   ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. После применения небольшой фоновый счётчик сохраняет крутки для вашего аккаунта Steam, даже когда Studio закрыта. При удалении сборки он отключается.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
+  ['carnivalTranslation','Русский перевод Балагана безумия','Тёмный карнавал · перевод BattlePass','Подсказки, предметы, раунды и субтитры на русском. Закройте Доту перед установкой. Для игры выберите русский интерфейс и русскую озвучку.'],
   ['eventMapFix','Исправление карты события','Dark Carnival · второй акт','Восстанавливает разметку главного меню для карты Dark Carnival. Совместимо с вашим фоном. Для пакета только с исправлением отключите оформление лобби и остальные фишки.'],
   ['transparentLobby','Прозрачное лобби','Фон на вкладках, панель «Играть» и друзья',''],
   ['backgroundDim','Приглушить фон','Яркость фона лобби','Снижает яркость фона до 62%. Профиль, кнопки и виджеты сохраняют яркость.'],
@@ -84,7 +85,33 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   $('composition').before(lobbyLabel);
   const dependency=element('p');dependency.id='dependencyNote';composition.append(dependency);
   const transparency=bindTransparency(preview,settings,persist,lobbyScene,render);
-  const included=key=>key==='transparentLobby'?transparency.activeKeys().length>0:key==='portrait'?portraitIncluded:!!settings[key];
+  const translation=element('section','carnival-translation');
+  const message=element('p');message.setAttribute('role','status');
+  const install=element('button','','Установить перевод'),remove=element('button','','Удалить перевод');
+  const check=element('button','','Проверить состояние'),source=element('a','','Перевод BattlePass');
+  source.href='https://battlepass.ru/dota2/temnyy-karnaval/russkiy-perevod';source.target='_blank';source.rel='noopener';
+  translation.append(message,install,remove,check,source);preview.after(translation);
+  let translationState='unknown',busy=false,translationOpened=false;
+  function showTranslation(error){
+    const owned=['installed','stale'].includes(translationState);
+    const descriptions={unknown:'Папку Dota можно выбрать при установке.',absent:'Перевод можно установить отдельно от оформления.',installed:'Перевод установлен.',stale:'Dota обновилась. Пересоберите перевод.',occupied:'Слот pak90 занят другим пакетом.'};
+    message.textContent=error||descriptions[translationState];
+    install.textContent=owned?'Обновить перевод':'Установить перевод';
+    install.disabled=busy||translationState==='occupied';remove.hidden=!owned;remove.disabled=check.disabled=busy;
+  }
+  function translationAction(action){
+    if(busy)return;
+    const host=window.chrome?.webview;
+    if(!host){showTranslation('Откройте редактор в Playsin Studio для Windows.');return}
+    busy=true;showTranslation(action==='install'?'Собираем перевод из файлов Dota…':'Проверяем файлы…');
+    host.postMessage('carnival:'+action);
+  }
+  install.onclick=()=>translationAction('install');remove.onclick=()=>translationAction('remove');check.onclick=()=>translationAction('status');
+  window.chrome?.webview?.addEventListener('message',({data})=>{
+    if(data?.type!=='carnivalTranslation')return;
+    busy=false;if(data.state)translationState=data.state;showTranslation(data.error);render();
+  });
+  const included=key=>key==='carnivalTranslation'?['installed','stale'].includes(translationState):key==='transparentLobby'?transparency.activeKeys().length>0:key==='portrait'?portraitIncluded:!!settings[key];
   lobbyToggle.onchange=async()=>{
     const before=settings.includeLobby;settings.includeLobby=lobbyToggle.checked;render();lobbyToggle.disabled=true;
     try{if(!await persist()){settings.includeLobby=before;lobbyToggle.checked=before;render()}}
@@ -141,7 +168,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   for(const [key,title,sub] of catalog){
     const row=element('div','feature-row');row.dataset.feature=key;
     const button=element('button','feature-pick');button.type='button';
-    const glyph=element('span','feature-icon');glyph.append(icon(key));
+    const glyph=element('span','feature-icon');glyph.append(icon(key==='carnivalTranslation'?'english':key));
     const name=element('span','feature-label');
     name.append(element('b','',title),element('small','',sub));button.append(glyph,name);
     button.setAttribute('aria-controls','preview');
@@ -151,6 +178,10 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
       button.setAttribute('aria-controls','lobbyTransparency');
       button.append(count);row.append(button);$('featureList').append(row);
       featureRows.set(key,{row,button,count});continue;
+    }
+    if(key==='carnivalTranslation'){
+      button.dataset.carnivalTranslation='';
+      row.append(button);$('featureList').append(row);featureRows.set(key,{row,button});continue;
     }
     if(key==='portrait'){
       const jump=element('button','feature-arrow','›');jump.type='button';jump.ariaLabel='Открыть редактор портрета';jump.title=jump.ariaLabel;jump.onclick=()=>document.querySelector('[data-page=portrait]').click();
@@ -195,13 +226,16 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     $('detailText').textContent=detail?.[3]||'';
     $('detailText').hidden=!detail?.[3];
     $('rankApply').hidden=active!=='ownRank';
-    transparency.sync(active==='transparentLobby');preview.hidden=active==='transparentLobby';
+    transparency.sync(active==='transparentLobby');preview.hidden=active==='transparentLobby'||active==='carnivalTranslation';
+    translation.hidden=active!=='carnivalTranslation';
+    if(!translation.hidden&&!translationOpened){translationOpened=true;translationAction('status')}
+    if(translation.hidden)translationOpened=false;
     drawPreview(active);$('candyOptions').hidden=active!=='candy';if(active==='candy')renderHistory();
     const sceneName=$('scene')?.value||'normal';
     const extra=widgetEntries(settings,sceneName).map(entry=>[entry.key,entry.title]);
     const useLobby=settings.includeLobby!==false;
     const autoScene=useLobby&&(settings.sceneRulesLive===true||settings.sceneRulesAtBuild===true);
-    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>included(k)&&(useLobby||(k==='transparentLobby'?settings.compactRanked:!lobbyEffects.has(k)))),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
+    const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>k!=='carnivalTranslation'&&included(k)&&(useLobby||(k==='transparentLobby'?settings.compactRanked:!lobbyEffects.has(k)))),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
     const labelCount=Object.values(settings.customLabels||{}).reduce((n,rows)=>n+Object.keys(rows).length,0);
     if(labelCount)rowsInPack.push(['labels','Надписи · '+labelCount]);
     if(soundCount)rowsInPack.push(['sounds','Звуки · '+soundCount]);
