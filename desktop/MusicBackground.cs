@@ -162,6 +162,7 @@ internal sealed class MusicBackground : IDisposable {
         var id=soundCloudIds.FirstOrDefault();
         if(id!=null)System.Diagnostics.Process.Start("explorer.exe","shell:AppsFolder\\"+id);
     }
+    public string Side { get { return placement==1?"right":placement==2?"left":"off"; } }
     public void SetSide(string side, bool save) {
         if (side!="right" && side!="left" && side!="off") return;
         if (save) File.WriteAllText(placementFile,side);

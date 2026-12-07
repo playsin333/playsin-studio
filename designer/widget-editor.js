@@ -1,3 +1,4 @@
+import {musicAvailable,musicEnabled,setMusicSide} from './music-widget.js';
 import {canvasHistory,recordCanvasEdit,discardCanvasEdit,undoCanvasEdit} from './canvas-history.js';
 import {setupMatchCardEditor} from './match-card-editor.js';
 import {loadMatchImages} from './match-card.js';
@@ -61,6 +62,12 @@ export function setupWidgetEditor(settings,persist,refresh){
   const sceneSelect=$('weScene'),holder=$('weToggleHolder'),catalog=$('weCatalog'),stage=host.querySelector('.we-stage');
   const overlay=$('weOverlay'),guideX=stage.querySelector('.vertical'),guideY=stage.querySelector('.horizontal');
   let selected='clock',snapping=true,drag=null,statusRevision=0;
+  const musicPane=document.getElementById('musicSourceTile');
+  musicPane.classList.add('we-inspector');
+  const normalPane=host.querySelector('.we-inspector');
+  normalPane.after(musicPane);
+  const removeMusic=element('button',null,'Убрать из лобби');
+  removeMusic.type='button';removeMusic.onclick=()=>setMusicSide('off');musicPane.append(removeMusic);
   const buttons=new Map(),checks=new Map();
   for(const [k,t] of Object.entries(scenes))opt(sceneSelect,k,t);
   for(const pct of [40,50,60,70,85,100,115,130,150,180])opt($('weSize'),String(pct/100),pct+' %');
@@ -93,8 +100,8 @@ export function setupWidgetEditor(settings,persist,refresh){
     saveChange(()=>setRect(values),message);
   }
   function select(key){
-    if(!Object.hasOwn(widgetSpecs,key))return;
-    document.dispatchEvent(new Event('studio-widget-selected'));selected=key;if($('weScope').value==='scene'&&!widgetConfig(settings)[key])$('weScope').value='all';
+    if(key!=='music'&&!Object.hasOwn(widgetSpecs,key))return;
+    document.dispatchEvent(new Event('studio-widget-selected'));selected=key;if($('weScope').value==='scene'&&!(key==='music'?musicEnabled():widgetConfig(settings)[key]))$('weScope').value='all';
     tell('');draw();
   }
   for(const [key,[title,group]] of Object.entries(widgetSpecs)){
@@ -112,9 +119,16 @@ export function setupWidgetEditor(settings,persist,refresh){
     },box.checked?'Виджет включён в сборку.':'Виджет выключен.');
     checks.set(key,box);
   }
+  if(musicAvailable){
+    opt($('weAddType'),'music','Сейчас играет');
+    const card=element('button','we-catalog-card');card.type='button';card.dataset.catalogKey='music';
+    card.append(element('b',null,'Сейчас играет'),element('small',null,'Музыка'));
+    card.onclick=()=>select('music');catalog.append(card);buttons.set('music',card);
+  }
   $('weAddType').onchange=e=>select(e.target.value);
   $('weAdd').onclick=()=>{
     select($('weAddType').value);
+    if(selected==='music'){setMusicSide('right');return}
     const scene=currentScene();
     saveChange(()=>{
       const enabled=widgetConfig(settings)[selected];
@@ -138,10 +152,11 @@ export function setupWidgetEditor(settings,persist,refresh){
     return entries;
   }
   function draw(){
-    const config=widgetConfig(settings),scene=currentScene(),r=arrangement(config,scene,selected);
+    const config=widgetConfig(settings),scene=currentScene();
     if(config.labels?.[scene])Object.assign(config,config.labels[scene]);
     sceneSelect.value=scene;
     const entries=drawLayer(),visible=new Set(entries.map(x=>x.key));
+    if(musicEnabled())visible.add('music');
     $('weAddType').value=selected;
     $('weAdd').disabled=visible.has(selected);
     $('weAdd').textContent=visible.has(selected)?'Уже на сцене':'Добавить на сцену';
@@ -149,9 +164,16 @@ export function setupWidgetEditor(settings,persist,refresh){
       b.hidden=$('weScope').value==='scene'&&!visible.has(key);
       b.setAttribute('aria-pressed',key===selected);
       b.dataset.enabled=visible.has(key);
+      if(key==='music')continue;
       checks.get(key).checked=!!config[key];checks.get(key).hidden=key!==selected;
     }
     $('weNoWidgets').hidden=!!visible.size||$('weScope').value!=='scene';
+    normalPane.hidden=!!host.dataset.objectSelected||selected==='music';
+    musicPane.hidden=!!host.dataset.objectSelected||selected!=='music';
+    removeMusic.disabled=!musicEnabled();
+    $('weUndo').disabled=!canvasHistory.length;
+    if(selected==='music')return;
+    const r=arrangement(config,scene,selected);
     host.querySelector('.we-toggle').htmlFor='widget-'+selected;
     $('weTitle').textContent=widgetSpecs[selected][0];$('weMatchComposition').hidden=selected!=='lastRanked';
     $('weNote').textContent=notes[selected]+(snapshots.has(selected)?' В игре показывается снимок на момент сборки.':'');
@@ -190,6 +212,7 @@ export function setupWidgetEditor(settings,persist,refresh){
       if(drawer.hidden)return;drawer.hidden=true;anchor.after(host);host.hidden=wasHidden;cancelDrag();
     }
     allShortcut.onclick=()=>{
+      if(!document.body.classList.contains('editing'))document.getElementById('editMode').click();
       if(drawer.hidden){wasHidden=host.hidden;host.hidden=false;drawer.append(host);drawer.hidden=false}
       draw();$('weAddType').focus();
     };
@@ -281,6 +304,7 @@ export function setupWidgetEditor(settings,persist,refresh){
   });
   document.addEventListener('studio-select-widget',e=>select(e.detail));
   document.addEventListener('studio-widgets-change',()=>{if(!drag)draw()});
+  document.addEventListener('studio-music-change',draw);
   function enter(){
     if(!host.offsetParent){cancelDrag();return}
     draw();document.dispatchEvent(new Event('studio-preview-refresh'));

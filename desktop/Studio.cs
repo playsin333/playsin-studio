@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.8.3.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.8.3")]
+[assembly: System.Reflection.AssemblyVersion("1.8.4.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.8.4")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.8.3");
-    const string WindowTitle="Playsin Studio 1.8.3";
+    static readonly Version Current = new Version("1.8.4");
+    const string WindowTitle="Playsin Studio 1.8.4";
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
@@ -203,8 +203,8 @@ internal sealed class Studio : Form {
             try {
                 music = new MusicBackground(data);
                 await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                    "if(location.origin==='https://studio.local' && window===top)window.playsinMusicAddress=" +
-                    new JavaScriptSerializer().Serialize(music.Address) + ";");
+                    "if(location.origin==='https://studio.local' && window===top){window.playsinMusicSide=" + new JavaScriptSerializer().Serialize(music.Side) + ";window.playsinMusicAddress=" +
+                    new JavaScriptSerializer().Serialize(music.Address) + ";}");
             } catch (Exception e) { Debug.WriteLine(e.GetType().Name); }
             view.CoreWebView2.SetVirtualHostNameToFolderMapping("studio.local",folder,CoreWebView2HostResourceAccessKind.DenyCors);
             // Module imports require a JavaScript MIME type on every Windows installation.
@@ -245,10 +245,14 @@ internal sealed class Studio : Form {
                 if(command.StartsWith("gridLoad:",StringComparison.Ordinal)){await GridStudioBackground.Load(view.CoreWebView2,command);return;}
                 if(command.StartsWith("gridRelease:",StringComparison.Ordinal)){GridStudioBackground.Release(command.Substring(12));return;}
                 if(command.StartsWith("fontInstall:",StringComparison.Ordinal)){await RunFontAction(command.Substring("fontInstall:".Length));return;}
-                if(command=="musicSources" || command.StartsWith("musicSource:",StringComparison.Ordinal) || command.StartsWith("musicSide:",StringComparison.Ordinal)){
+                if(command=="musicPlacement" || command=="musicSources" || command.StartsWith("musicSource:",StringComparison.Ordinal) || command.StartsWith("musicSide:",StringComparison.Ordinal)){
                     try {
                         if(music==null)throw new IOException();
-                        if(command.StartsWith("musicSide:",StringComparison.Ordinal))music.SetSide(command.Substring(10),true);
+                        if(command=="musicPlacement" || command.StartsWith("musicSide:",StringComparison.Ordinal)){
+                            if(command!="musicPlacement")music.SetSide(command.Substring(10),true);
+                            view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="musicPlacement",side=music.Side}));
+                            return;
+                        }
                         var state=await music.Sources(command.StartsWith("musicSource:",StringComparison.Ordinal)?command.Substring(12):null);
                         view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(state));
                     }catch(Exception){view.CoreWebView2.PostWebMessageAsJson("{\"type\":\"musicSourcesError\"}");}
@@ -382,6 +386,7 @@ internal sealed class Studio : Form {
                     throw new IOException("Проверка запуска без Dota: "+await view.ExecuteScriptAsync("JSON.stringify([document.getElementById('slotState').dataset.state,window.testStartupError])"));
                 await view.ExecuteScriptAsync(@"(()=>{
                     const tile=document.getElementById('musicSourceTile'), select=document.getElementById('musicSource');
+                    const type=document.getElementById('weAddType');type.value='music';type.dispatchEvent(new Event('change'));
                     if(tile.hidden){window.musicSourceTest='hidden';return;}
                     let stage=0, pinned='';
                     const bridge=window.chrome.webview;
@@ -472,11 +477,34 @@ internal sealed class Studio : Form {
                 await view.ExecuteScriptAsync(@"(async()=>{try{
                   const q=s=>document.querySelector(s);
                   if(document.body.dataset.page!=='features')throw Error('First screen');
+                  q('[data-page=sounds]').click();
+                  q('[data-event=announcer_kill_rampage_01]').click();q('#femaleVoice').click();
+                  for(let i=0;i<80&&q('#femaleVoice').disabled;i++)await new Promise(ok=>setTimeout(ok,50));
+                  if(!q('#soundFileName').textContent.includes('Женская озвучка · Rampage')||q('#soundPlay').disabled)throw Error('Rampage preset failed');
+                  q('#femaleVoicePack').click();
+                  for(let i=0;i<200&&q('#femaleVoicePack').disabled;i++)await new Promise(ok=>setTimeout(ok,50));
+                  const packButtons=[...document.querySelectorAll('#soundEventList [data-event^=announcer_]')];
+                  if(packButtons.length!==14||packButtons.some(b=>!b.querySelector('small')))throw Error('Incomplete announcer pack');
+                  for(const button of packButtons){
+                    q('[data-event='+button.dataset.event+']').click();q('#soundReset').click();
+                    while(q('#femaleVoicePack').disabled)await new Promise(ok=>setTimeout(ok,20));
+                  }
+
                   q('[data-page=lobby]').click();
                   if(q('#editMode').getAttribute('aria-pressed')!=='true'||q('.card').disabled)throw Error('Lobby should open in the editor');
                   q('.card').click();
                   if(q('#editMode').getAttribute('aria-pressed')!=='true'||q('.inspect').hidden||!q('#props').textContent.includes('Trove of Terror'))throw Error('Card was not interactive');
                   const music=q('#board [data-layer=music]');music.click();
+                  const changed=()=>new Promise(ok=>document.addEventListener('studio-music-change',ok,{once:true}));
+                  let ack=changed();[...q('#props').querySelectorAll('button')].find(b=>b.textContent==='Убрать из лобби').click();await ack;
+                  if(!music.hidden)throw Error('Disabled music remains on canvas');
+                  q('#lobbyEditWidgets').click();q('#weAddType').value='music';q('#weAddType').dispatchEvent(new Event('change'));
+                  if(q('#musicSourceTile').hidden || q('#weAdd').disabled)throw Error('Missing music settings');
+                  const dock=q('#lobbyWidgetDock').getBoundingClientRect(),board=q('#board').getBoundingClientRect();
+                  if(board.right>dock.left+1 && board.bottom>dock.top+1)throw Error('Dock overlaps canvas');
+                  ack=changed();q('#weAdd').click();await ack;
+                  if(music.hidden || !q('#weAdd').disabled)throw Error('Music add failed');
+                  q('#lobbyWidgetDock .lobby-widgets-head button').click();music.click();
                   const left=music.style.left;
                   music.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));
                   if(left===music.style.left)throw Error('Music widget did not move');
@@ -489,6 +517,8 @@ internal sealed class Studio : Form {
                   q('[data-page=features]').click();q('#acceptEnabled').checked=false;q('#acceptEnabled').click();
                   q('[data-page=lobby]').click();q('#lobbyEditWidgets').click();
                   q('#weAddType').value='utcClock';q('#weAddType').dispatchEvent(new Event('change'));q('#weAdd').click();
+                  const dockWidth=q('#lobbyWidgetDock').clientWidth, inspectorWidth=q('#weTitle').closest('.we-inspector').getBoundingClientRect().width;
+                  if(inspectorWidth<dockWidth*.75)throw Error('Widget inspector collapsed');
                   if(!q('#weOverlay [data-widget-key=utcClock]')||!q('#weAdd').disabled)throw Error('Widget add failed');
                   q('#weUndo').click();if(q('#weOverlay [data-widget-key=utcClock]'))throw Error('Widget undo failed');
                   q('#lobbyWidgetDock .lobby-widgets-head button').click();q('[data-page=features]').click();

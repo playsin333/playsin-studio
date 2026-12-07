@@ -1,3 +1,4 @@
+import {musicEnabled,musicSide,setMusicSide} from './music-widget.js';
 import {displayedRank,leaderboardNumber} from './profile-options.js';
 import {mediaInspector,prepareWidgetFile} from './media-widgets.js';
 import {importBackgroundLink} from './gridstudio.js';
@@ -141,7 +142,7 @@ const cardDestinations={patch:'Открывает карточку Trove of Terr
 function layers(){
   const pickerLayer=btn('Кнопка «Фон»',()=>inspectSceneObject('picker'));pickerLayer.setAttribute('aria-pressed',String(selection==='picker'));
   $('layerPicker').querySelector('summary').textContent='Слои · '+(widgetKey(selection)?widgetEntries(features,active).find(e=>e.key===widgetKey(selection))?.title||'Виджет':Object.fromEntries(catalog)[selection]||social[selection]?.[0]||panelSpec[selection]?.title||({music:'Сейчас играет',picker:'Кнопка фона',chat:'Чат группы',background:'Фон'})[selection]);
-  $('layers').replaceChildren(layer('background','Фон',wallpaper(model())),btn('Сейчас играет',()=>inspectSceneObject('music')),...(features.sceneRulesLive&&features.backgroundButtons?.length?[pickerLayer]:[]),...Object.entries(social).map(([id,[label,path]])=>layer(id,label,path)),...Object.entries(panelSpec).map(([id,s])=>layer(id,s.title,s.stock)),...catalog.map(([id,label],i)=>{
+  $('layers').replaceChildren(layer('background','Фон',wallpaper(model())),...(musicEnabled()?[btn('Сейчас играет',()=>inspectSceneObject('music'))]:[]),...(features.sceneRulesLive&&features.backgroundButtons?.length?[pickerLayer]:[]),...Object.entries(social).map(([id,[label,path]])=>layer(id,label,path)),...Object.entries(panelSpec).map(([id,s])=>layer(id,s.title,s.stock)),...catalog.map(([id,label],i)=>{
     const item=layer(id,label,cardArt(id));item.dataset.selectLayer=id;
     if(model().cards[i].visible!==false)return item;
     const group=document.createElement('span');group.className='hidden-layer-group';
@@ -184,6 +185,7 @@ function geometry(node,r){
 function rect(id,state=model()){
   if(id.startsWith('media:'))return state.mediaWidgets?.find(w=>w.id===id.slice(6));
   if(widgetKey(id))return canvasWidgetRect(features,active,id);
+  if(id==='music'&&!state.studioLayers?.music&&musicSide()==='left')return {...studioLayerRect(null,id),x:24};
   if(id==='picker'||id==='music'||social[id])return studioLayerRect(state.studioLayers,id);
   const row=state.cards[catalog.findIndex(([key])=>key===id)];
   return {x:row.x*19.2,y:row.y*10.8,w:row.w*19.2,h:row.w*19.2*156/220,visible:row.visible};
@@ -228,6 +230,7 @@ function initObject(node,id,label){
   node.onkeydown=e=>{
     const vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     if(!editing||reference)return;
+    if(e.key==='Delete'&&id==='music'){e.preventDefault();setMusicSide('off');return}
     if(e.key==='Delete'&&(widgetKey(id)||id.startsWith('media:'))){
       e.preventDefault();selection=id;
       if(widgetKey(id))document.dispatchEvent(new CustomEvent('studio-reset-widget',{detail:widgetKey(id)}));
@@ -253,7 +256,7 @@ function renderCards(state){
     }
     for(const [id,[label]] of Object.entries(social))initObject($('board').querySelector('[data-layer="'+id+'"]'),id,label);
   }
-  for(const node of $('board').querySelectorAll('.lobby-object')){decorate(node,node.dataset.layer,state);if(node.dataset.layer==='music')node.hidden=reference; if(node.dataset.layer==='picker')node.hidden=reference||!features.backgroundButtons?.length||!features.sceneRulesLive||(!editing&&features.pickerHidden===true)}
+  for(const node of $('board').querySelectorAll('.lobby-object')){decorate(node,node.dataset.layer,state);if(node.dataset.layer==='music')node.hidden=reference||!musicEnabled(); if(node.dataset.layer==='picker')node.hidden=reference||!features.backgroundButtons?.length||!features.sceneRulesLive||(!editing&&features.pickerHidden===true)}
 }
 function startDrag(e,id,node){
   if(!editing||reference||e.button!==0||drag)return;
@@ -319,9 +322,12 @@ function props(){
   if(selection==='music'){
     heading.textContent='Сейчас играет';
     const help=document.createElement('p');help.textContent='Перетащите карточку. Стрелки сдвигают её на 1 пиксель, Shift со стрелками — на 10. Соберите и примените проект.';
-    pane.append(help,btn('По центру',()=>moveObject('music',{...rect('music'),x:790,y:482})),btn('Вернуть положение из настроек',()=>{
+    pane.append(help,btn('Настройки музыки…',()=>{
+      $('lobbyEditWidgets').click();
+      document.dispatchEvent(new CustomEvent('studio-select-widget',{detail:'music'}));
+    }),btn('По центру',()=>moveObject('music',{...rect('music'),x:790,y:482})),btn('Вернуть положение из настроек',()=>{
       checkpoint();delete (model().studioLayers||{}).music;render();save();
-    }));return;
+    }),btn('Убрать из лобби',()=>setMusicSide('off')));return;
   }
   if(selection==='picker'){
     heading.textContent='Кнопка «Фон»';
@@ -349,7 +355,7 @@ function props(){
   if(selection==='background'){
     heading.textContent='Фон лобби';
     featureSwitch('dashboardBackground','Тот же фон на вкладках и за героем');
-    if(model().media){const info=document.createElement('p');info.textContent=model().media.name||'Свой фон';pane.append(info)}
+    if(model().media){pane.append(btn('Убрать файл фона',()=>{checkpoint();model().media=null;delete model().loop;render();save()}));const info=document.createElement('p');info.textContent=model().media.name||'Свой фон';pane.append(info)}
     pane.append(btn('Выбрать файл…',()=>$('file').click()),btn('Вставить ссылку…',()=>{
       $('gridMessage').textContent='';$('gridDialog').showModal();$('gridUrl').focus();
     }));
@@ -626,6 +632,10 @@ function updateWidgetOverlay(){
 }
 document.addEventListener('studio-widgets-change',()=>{updateWidgetOverlay();if(document.body.dataset.page==='lobby'&&!drag){props();cardAction()}});
 setInterval(()=>{if(document.body.dataset.page==='lobby')updateWidgetOverlay()},1000);
+document.addEventListener('studio-music-change',()=>{
+  if(selection==='music'&&!musicEnabled())selection='background';
+  render();
+});
 $('undo').disabled=true;render();document.body.dataset.ready='true';
 bindWorkspace({current:()=>({name:$('scene').selectedOptions[0].textContent,theme:model().media?.name||themeFor(model())[0]}),
   first:()=>!hasWorked,openScene:()=>{document.querySelector('.sections [data-page=lobby]').click();setMode(true);rememberScene()}});

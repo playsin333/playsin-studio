@@ -2,6 +2,23 @@ import {voiceGroups} from './hero-voices.js';
 import {heroCatalog} from './abilities-pack.js';
 import {prepareSound,soundEvents} from './sound-pack.js';
 
+const packEvents=new Set([
+  'announcer_1stblood_01',
+  'announcer_kill_dominate_01',
+  'announcer_kill_double_01',
+  'announcer_kill_godlike_01',
+  'announcer_kill_holy_01',
+  'announcer_kill_mega_01',
+  'announcer_kill_monster_01',
+  'announcer_kill_rampage_01',
+  'announcer_kill_spree_01',
+  'announcer_kill_triple_01',
+  'announcer_kill_ultra_01',
+  'announcer_kill_unstop_01',
+  'announcer_kill_wicked_01',
+  'announcer_ownage_01',
+]);
+
 export async function bindSounds(storage){
   const q=id=>document.getElementById(id);
   const list=q('soundEventList'),volume=q('soundVolume'),file=q('soundFile'),play=q('soundPlay');
@@ -26,6 +43,8 @@ export async function bindSounds(storage){
     if(url)URL.revokeObjectURL(url);url=null;
     const keys=matches();more.hidden=keys.length<=limit;
     q('soundChoose').closest('.sound-details').hidden=!key;
+    const preset=q('femaleVoice');preset.hidden=!packEvents.has(key);preset.disabled=busy;
+    q('femaleVoicePack').disabled=busy;
     const record=records[key];
     if(record){
       url=URL.createObjectURL(record.media);audio.src=url;
@@ -48,24 +67,40 @@ export async function bindSounds(storage){
     }
     document.dispatchEvent(new CustomEvent('studio-sounds-change',{detail:{count:Object.keys(records).length}}));
   }
-  async function save(id,record){
+  async function saveChanges(changes){
     let next;
     await storage('readwrite',s=>{
       const request=s.get('soundOverrides');
       request.onsuccess=()=>{
         next={...(request.result||{})};
-        if(record)next[id]=record;else delete next[id];
+        for(const [id,record] of changes){
+          if(record)next[id]=record;else delete next[id];
+        }
         s.put(next,'soundOverrides');
       };
       return request;
     });
     records=next;
   }
+  const save=(id,record)=>saveChanges([[id,record]]);
   async function change(fn){
     if(busy)return;busy=true;hero.disabled=query.disabled=true;draw();
     try{await fn()}catch(e){note(e.message||'Не удалось сохранить звук.')}
     finally{busy=false;hero.disabled=query.disabled=false;draw()}
   }
+  async function usePack(ids){
+    const changes=[];
+    for(const id of ids){
+      const response=await fetch(new URL('./assets/pak45/'+id+'.mp3',import.meta.url));
+      if(!response.ok)throw Error('Не удалось загрузить '+soundEvents[id]+'.');
+      const media=await prepareSound(await response.blob());
+      changes.push([id,{name:'Женская озвучка · '+soundEvents[id],media,volume:records[id]?.volume??100}]);
+    }
+    await saveChanges(changes);
+    note(ids.length===1?'Реплика добавлена в сборку.':'В сборку добавлены все 14 реплик.');
+  }
+  q('femaleVoice').onclick=()=>change(()=>usePack([key]));
+  q('femaleVoicePack').onclick=()=>change(()=>usePack([...packEvents]));
   q('soundChoose').onclick=()=>file.click();
   file.onchange=()=>{
     const selected=file.files[0];file.value='';if(!selected)return;

@@ -1,3 +1,4 @@
+import {musicSide,setMusicSide} from './music-widget.js';
 import {bindFeatures} from './features.js';
 import {bindHeroGrids} from './hero-grids.js';
 import {bindHeroes} from './heroes.js';
@@ -56,25 +57,27 @@ export async function setupSections(storage,status,lobbyScene){
   const bridge=window.chrome?.webview;
   if(bridge){
     const select=$('musicSource'), feedback=$('musicSourceStatus');
-    $('musicSourceTile').hidden=false;
+
     const refresh=()=>bridge.postMessage('musicSources');
     $('refreshMusicSources').onclick=refresh;
     nav.querySelector('[data-page=widgets]').addEventListener('click',refresh);
     const side=$('musicSide');
     $('openSoundCloud').onclick=()=>bridge.postMessage('openSoundCloud');
-    side.onchange=()=>bridge.postMessage('musicSide:'+side.value);
+    side.value=musicSide();side.onchange=()=>setMusicSide(side.value);
+    document.addEventListener('studio-music-change',()=>{side.value=musicSide()});
     select.onchange=()=>{select.disabled=true;bridge.postMessage('musicSource:'+select.value);};
     bridge.addEventListener('message',({data})=>{
       if(data.type==='musicSourcesError'){select.disabled=true;feedback.textContent='Источник Windows недоступен. Обновите список.';return;}
       if(data.type!=='musicSources')return;
       $('openSoundCloud').hidden=data.selected!=='@soundcloud'||!data.soundCloudInstalled;
-      side.value=data.side;
+      side.value=musicSide();
       select.replaceChildren(new Option('SoundCloud','@soundcloud'),new Option('Авто · текущий плеер Windows',''));
       for(const id of data.sources)select.add(new Option(id,id));
       if(data.selected && data.selected!=='@soundcloud' && !data.sources.includes(data.selected))select.add(new Option(data.selected+' · сейчас закрыт',data.selected));
       select.value=data.selected;select.disabled=false;
-      feedback.textContent=data.selected==='@soundcloud'?(data.soundCloudInstalled?'Включите трек в приложении SoundCloud.':'Установите SoundCloud как приложение из браузера и обновите список.'):data.sources.length?'':'Запустите музыку в плеере и обновите список.';
+      feedback.textContent=data.selected==='@soundcloud'?(data.soundCloudInstalled?'Источник — приложение SoundCloud.':'Установите SoundCloud как приложение из браузера и обновите список.'):data.sources.length?'':'Запустите музыку в плеере и обновите список.';
     });
+    refresh();
   }
   bindHeroGrids();
   bindFeatures(settings,persist,status,storage,lobbyScene);

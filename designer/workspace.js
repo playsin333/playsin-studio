@@ -48,8 +48,8 @@ export function bindWorkspace({current,first,openScene}){
         if(backdrop.tagName==='VIDEO'){backdrop.autoplay=false;backdrop.muted=true;backdrop.preload='auto'}
       }
       if(live)backdrop.dataset.sceneObject='background';backdrop.className='mirror-back';backdrop.alt='';fragment.append(backdrop);
-      for(const selector of ['.native-bar','.profile','.party-layer','.guild-surface','.chat','.play']){
-        const layer=$('board').querySelector(selector);if(!layer)continue;
+      for(const selector of ['.native-bar','.profile','.party-layer','.guild-surface','.chat','.play','.music-preview']){
+        const layer=$('board').querySelector(selector);if(!layer||layer.hidden)continue;
         const clone=layer.matches('button')?document.createElement('div'):layer.cloneNode(false);
         if(live)clone.dataset.sceneObject=layer.dataset.panelSkin||layer.dataset.layer||'chat';
         clone.className=layer.className.replace(/\bselected\b/g,'').trim();clone.style.cssText=layer.style.cssText;

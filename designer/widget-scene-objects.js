@@ -3,8 +3,8 @@ export function bindWidgetSceneObjects({inspect,rect,commit}){
   const host=document.getElementById('gameWidgets'),stage=host?.querySelector('.we-stage'),mirror=stage?.querySelector('[data-scene-mirror]');
   if(!mirror)return;
   let gesture=null;
-  const moveable=new Set(['patch','carnival','quartero','profile','party']);
-  const labels={patch:'Trove of Terror',carnival:'Dark Carnival',quartero:'Квортеро',profile:'Профиль и друзья',party:'Группа',
+  const moveable=new Set(['music','patch','carnival','quartero','profile','party']);
+  const labels={music:'Сейчас играет',patch:'Trove of Terror',carnival:'Dark Carnival',quartero:'Квортеро',profile:'Профиль и друзья',party:'Группа',
     nav:'Фон верхней навигации',guild:'Эмблема гильдии',play:'Фон кнопки Играть',chat:'Чат группы',background:'Фон сцены'};
   const help=document.createElement('p');help.className='we-stage-tip';help.textContent='Тяните виджеты, афиши, профиль и группу. Нажмите на другой элемент, чтобы открыть его свойства в Лобби.';host.querySelector('.we-tools').after(help);
   const widgetPane=host.querySelector('.we-inspector'),pane=document.createElement('section');
@@ -17,7 +17,7 @@ export function bindWidgetSceneObjects({inspect,rect,commit}){
     for(const [axis,extent] of [['X',1920-r.w],['Y',1080-(id==='profile'?318:r.h)]]){
       const input=pane.querySelector('#weObject'+axis);input.value=Math.round(r[axis.toLowerCase()]);input.max=Math.floor(extent);
     }
-    host.dataset.objectSelected=id;pane.hidden=false;widgetPane.hidden=true;
+    host.dataset.objectSelected=id;pane.hidden=false;widgetPane.hidden=true;document.getElementById('musicSourceTile').hidden=true;
     for(const n of host.querySelectorAll('[data-scene-object]'))n.classList.toggle('we-object-selected',n.dataset.sceneObject===id);
     for(const n of host.querySelectorAll('#weOverlay [data-widget-key]'))n.setAttribute('aria-pressed','false');
   }
