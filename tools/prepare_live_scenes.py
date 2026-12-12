@@ -41,10 +41,23 @@ def build(vpk):
 
 def build_script(designer):
     scripts = Path(__file__).parent
-    clock = (scripts / 'clock.js').read_text('utf-8').split('var config=/*CONFIG_SLOT*/null;')[0]
+    clock_source = (scripts / 'clock.js').read_text('utf-8-sig')
+    clock, _ = clock_source.split('var config=/*CONFIG_SLOT*/null;')
     match = (scripts / 'live_match.js').read_text('utf-8')
     js = (clock + '\n' + match + '\n' + (scripts / 'live_scenes.js').read_text('utf-8')).encode()
     donor = (designer / 'modules/dota_studio_clock.vjs_c').read_bytes()
+    (designer / 'modules/live-scenes.vjs_c').write_bytes(script_with_data(donor, js))
+
+
+def build_clock(designer):
+    template = designer / 'modules/dota_studio_clock.vjs_c'
+    source = Path(__file__).with_name('clock.js').read_text('utf-8-sig').encode()
+    marker = b'/*CONFIG_SLOT*/null'
+    assert source.count(marker) == 1
+    template.write_bytes(script_with_data(template.read_bytes(), source.replace(marker, marker + b' ' * 8192)))
+
+
+def script_with_data(donor, js):
     chunks = list(blocks(donor))
     binary = bytearray(donor[:16+12*len(chunks)])
     for i, (tag, payload) in enumerate(chunks):
@@ -55,10 +68,20 @@ def build_script(designer):
         struct.pack_into('<4sII',binary,at,tag,len(binary)-at-4,len(payload))
         binary.extend(payload)
     struct.pack_into('<I',binary,0,len(binary))
-    (designer / 'modules/live-scenes.vjs_c').write_bytes(binary)
+    assert dict(blocks(binary))[b'DATA'] == js
+    return binary
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('vpk', type=Path)
-    build(parser.parse_args().vpk)
+    parser.add_argument('vpk', type=Path, nargs='?')
+    parser.add_argument('--scripts-only', action='store_true', help='Refresh both packaged scripts using local templates only')
+    options = parser.parse_args()
+    if options.scripts_only:
+        target = Path(__file__).resolve().parents[1] / 'designer'
+        build_clock(target)
+        build_script(target)
+    elif options.vpk:
+        build(options.vpk)
+    else:
+        parser.error('Pass a VPK path or --scripts-only')

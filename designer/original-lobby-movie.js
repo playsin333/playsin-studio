@@ -37,5 +37,6 @@ export async function originalLobbyMovie(blob){
   const track=inside(tracks[0]),video=inside(find(track,0xe0));
   const w=integer(find(video,0xb0)),h=integer(find(video,0xba));
   return integer(find(track,0x83))===1&&['V_VP8','V_VP9'].includes(text(find(track,0x86)))&&
-    w>0&&h>0&&w<=1920&&h<=1080&&w*9===h*16;
+    // A native 16:9 export can be rounded to a whole pixel (1198 × 674).
+    w>0&&h>0&&w<=1920&&h<=1080&&w===Math.round(h*16/9);
 }

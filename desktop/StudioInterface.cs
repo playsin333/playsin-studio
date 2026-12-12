@@ -2,9 +2,27 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Threading;
 
 internal static class StudioInterface {
     internal static string Folder { get; private set; }
+    // A freshly extracted file may still be open in a Windows file scanner.
+    // Wait for that handle to close without repeating the entire extraction.
+    static void Publish(string staging,string folder) {
+        for(int attempt=0;;attempt++){
+            try {Directory.Move(staging,folder);return;}
+            catch(IOException ex){
+                if(File.Exists(Path.Combine(folder,".complete")))return;
+                int code=ex.HResult&0xffff;
+                if(attempt>=6 || (code!=5 && code!=32 && code!=33))throw;
+            }
+            catch(UnauthorizedAccessException){
+                if(File.Exists(Path.Combine(folder,".complete")))return;
+                if(attempt>=6)throw;
+            }
+            Thread.Sleep(50<<attempt);
+        }
+    }
     // Publish a complete directory before WebView can request any of its modules.
     internal static string Prepare(string data) {
         var assembly=Assembly.GetExecutingAssembly();
@@ -27,8 +45,7 @@ internal static class StudioInterface {
                 }
             }
             File.WriteAllText(Path.Combine(staging,".complete"),"OK");
-            try{Directory.Move(staging,folder);}
-            catch(IOException){if(!File.Exists(Path.Combine(folder,".complete")))throw;}
+            Publish(staging,folder);
             return Folder=folder;
         }finally{if(Directory.Exists(staging))Directory.Delete(staging,true);}
     }

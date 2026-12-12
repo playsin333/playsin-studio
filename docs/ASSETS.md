@@ -1,4 +1,6 @@
-# Материалы Playsin Studio 1.1.0
+# Материалы Playsin Studio
+
+Фон «Милана Стар (с видосов)» хранится в `designer/assets/milana.webm`. Это предоставленный для проекта файл `Paris-Dust-Loop.webm` без изменения видеодорожки. Для кнопки в редакторе используется кадр из того же ролика в `designer/assets/milana.webp`.
 
 Светлый знак Dota на прозрачной навигации принадлежит Valve. Игра загружает его из штатной текстуры `panorama/images/control_icons/dota_logo_white_png.vtex`. Для предпросмотра редактор использует `designer/assets/topbar-home.png`, извлечённый из той же текстуры скриптом `tools/prepare_panel_skins.py`.
 
@@ -59,6 +61,8 @@ python tools/prepare_portrait.py "../dota 2 beta/game/dota/pak01_dir.vpk"
 Шаблон `modules/lobby-positions.vcss_c` подготовлен из штатного стиля dashboard. Генератор `tools/prepare_lobby_positions.py` сверяет размеры и имена контейнеров с установленным клиентом. В обычном пакете этот ресурс появляется при изменении позиции профиля или нижней группы. Формы рамок Латунь, Ледник и Нефрит сделаны для студии на элементах Panorama.
 
 ## Способности героев и рамка HUD
+
+Для Bex & Bogg использованы [данные Valve](https://www.dota2.com/datafeed/herodata?language=russian&hero_id=150), изображения из каталога Dota 2 на Steam CDN и [описание игровых слотов](https://github.com/SteamTracking/GameTracking-Dota2/blob/master/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_bex.txt). Русская подсказка для остановки крика добавлена в Studio вручную.
 
 Каталог героев и их базовых умений сопоставлен с игровыми определениями, локализацией и текстурами установленного клиента. Миниатюры для редактора и карточки матча поставляются локально в assets/abilities. Список не включает косметические варианты каждой способности. Меняется текстура, указанная в базе. Набор HUD включает собственные декоративные элементы студии поверх штатных панелей и вариант с пользовательской прозрачной полосой.
 

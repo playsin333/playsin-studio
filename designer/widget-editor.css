@@ -37,6 +37,9 @@
 .we-catalog-card[aria-pressed=true] {border-color:#b39372;background:#35312d}
 .we-ins-head {margin-bottom:10px}.we-ins-head label {display:flex;align-items:center;gap:6px}
 #weNote {font-size:12px;margin:0 0 12px;line-height:1.45;min-height:2.9em}
+#weSource:not([hidden]) {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;background:#172423;border:1px solid #354945;border-radius:8px;font-size:12px;line-height:1.45;color:#bdd8cc}
+#weSource #weFeed {flex:1 1 160px}
+#weSource button {padding:5px 10px;font-size:12px}
 .we-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
 .we-inspector :is(input[type=number],input[type=text],select) {display:block;width:100%;min-width:0;margin-top:4px;padding:6px 7px;color:#ece8e0;border:1px solid #414a50;border-radius:5px;background:#191e22}
 .we-toggle input,.we-ins-actions input {accent-color:#cfaa80}

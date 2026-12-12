@@ -18,9 +18,12 @@ using Windows.Storage.Streams;
 // Reads the media session on dashboard requests. A stable track reuses its encoded card.
 internal sealed class MusicBackground : IDisposable {
     readonly CandyCounter candy;
+    internal readonly MatchWidgetCache Stats=new MatchWidgetCache();
     readonly TcpListener listener;
     readonly string key;
-    readonly SemaphoreSlim readers = new SemaphoreSlim(4);
+    // The dashboard can request a whole group of statistics and the three
+    // music timing markers at once, before the next layout pass.
+    readonly SemaphoreSlim readers = new SemaphoreSlim(16);
     readonly SemaphoreSlim rendering = new SemaphoreSlim(1);
     GlobalSystemMediaTransportControlsSessionManager manager;
     string artworkKey;
@@ -36,7 +39,7 @@ internal sealed class MusicBackground : IDisposable {
     int trackSerial, clockSerial, duration, transport;
     double anchorPosition, anchorRate;
     DateTime anchorTime;
-    bool disposed;
+    volatile bool disposed;
     public readonly string Address;
 
     readonly bool candyOnly;
@@ -44,12 +47,10 @@ internal sealed class MusicBackground : IDisposable {
         this.candyOnly=candyOnly;
         candy = new CandyCounter(directory);
         sourceFile = Path.Combine(directory, "music-source.txt");
-        selectedSource = File.Exists(sourceFile) ? File.ReadAllText(sourceFile) : "";
+        selectedSource = !candyOnly && File.Exists(sourceFile) ? File.ReadAllText(sourceFile).Trim() : "";
         placementFile = Path.Combine(directory,"music-widget.txt");
-        string savedSide = File.Exists(placementFile) ? File.ReadAllText(placementFile) : "right";
-        SetSide(savedSide, false);
-        if(!candyOnly)soundCloudIds = FindSoundCloud();
-        if(!File.Exists(sourceFile) && soundCloudIds.Length>0)selectedSource=SoundCloud;
+        string savedSide = !candyOnly && File.Exists(placementFile) ? File.ReadAllText(placementFile).Trim() : "right";
+        SetSide(savedSide=="off"||savedSide=="left"?savedSide:"right", false);
         string file = Path.Combine(directory, candyOnly?"candy-endpoint.txt":"music-background.txt");
         string[] saved = File.Exists(file) ? File.ReadAllLines(file) : new string[0];
         int port = 0;
@@ -62,11 +63,11 @@ internal sealed class MusicBackground : IDisposable {
         key = token.ToString("N");
         listener = new TcpListener(IPAddress.Loopback, port);
         listener.ExclusiveAddressUse = true;
-        listener.Start(4);
+        listener.Start(16);
         try {
             port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            if (saved.Length != 2 || saved[1] != key)
-                File.WriteAllLines(file, new[]{port.ToString(CultureInfo.InvariantCulture), key});
+            if (saved.Length != 2 || saved[1] != key || saved[0]!=port.ToString(CultureInfo.InvariantCulture))
+                MenuBackup.WriteAtomic(file, new[]{port.ToString(CultureInfo.InvariantCulture), key});
             Address = "http://127.0.0.1:" + port + "/" + key + "/";
             Task.Run((Func<Task>)Listen);
         } catch { listener.Stop(); throw; }
@@ -106,10 +107,21 @@ internal sealed class MusicBackground : IDisposable {
                 if (target.Length != 3 || target[0] != "GET" || !target[1].StartsWith(prefix, StringComparison.Ordinal)) return;
                 string path = target[1].Substring(prefix.Length);
                 if(candyOnly && !path.StartsWith("candy/",StringComparison.Ordinal))return;
-                if (!await rendering.WaitAsync(1000)) return;
+                // Panorama may reuse a previous texture even on a fresh panel.
+                // Accept the per-read timestamp used to refresh image URLs.
+                int version=path.IndexOf("?v=",StringComparison.Ordinal);
+                if(version>=0) {
+                    long stamp;
+                    if(!long.TryParse(path.Substring(version+3),NumberStyles.None,CultureInfo.InvariantCulture,out stamp))return;
+                    path=path.Substring(0,version);
+                }
                 byte[] png;
-                try {
-                    switch (path) {
+                if(path.StartsWith("stats/",StringComparison.Ordinal))png=Stats.Get(path);
+                else if(path.StartsWith("candy/",StringComparison.Ordinal))png=Number(candy.ReadPart(path));
+                else {
+                    if (!await rendering.WaitAsync(1000)) return;
+                    try {
+                        switch (path) {
                         case "state0.png": case "state1.png": await Refresh(); png = signal; break;
                         case "widget0.png": case "widget1.png": png = compactCard; break;
                         case "card0.png": case "card1.png": png = card; break;
@@ -118,11 +130,10 @@ internal sealed class MusicBackground : IDisposable {
                         case "mode0.png": case "mode1.png": png = Marker(transport, artwork == null ? 0 : 1); break;
                         // Older installed projects can still request the original card.
                         case "0.png": case "1.png": await Refresh(); png = Draw(title, artist, artwork, Position(), duration); break;
-                        default:
-                            if(!path.StartsWith("candy/",StringComparison.Ordinal))return;
-                            png=Number(candy.ReadPart(path));break;
-                    }
-                } finally { rendering.Release(); }
+                        default:return;
+                        }
+                    } finally { rendering.Release(); }
+                }
                 if (png == null) return;
                 byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: " + png.Length + "\r\n\r\n");
                 await socket.WriteAsync(response, 0, response.Length);
@@ -132,14 +143,19 @@ internal sealed class MusicBackground : IDisposable {
         finally { readers.Release(); }
     }
 
-    static Task<T> Read<T>(IAsyncOperation<T> operation) {
+    static async Task<T> Read<T>(IAsyncOperation<T> operation) {
         var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         operation.Completed = (op, status) => {
             try { result.TrySetResult(op.GetResults()); }
             catch (Exception e) { result.TrySetException(e); }
             finally { op.Close(); }
         };
-        return result.Task;
+        // An unresponsive player must not hold the music gate indefinitely.
+        if(await Task.WhenAny(result.Task,Task.Delay(3000)).ConfigureAwait(false)!=result.Task) {
+            operation.Cancel();
+            throw new TimeoutException();
+        }
+        return await result.Task.ConfigureAwait(false);
     }
 
     string title, artist;
@@ -178,6 +194,23 @@ internal sealed class MusicBackground : IDisposable {
         }
         return new { type = "musicSources", sources = ids.Except(soundCloudIds).ToArray(), selected = soundCloudIds.Contains(selectedSource) ? SoundCloud : selectedSource, soundCloudInstalled = soundCloudIds.Length>0, side = placement==1?"right":placement==2?"left":"off" };
     }
+    public async Task<object> Status() {
+        if(!await rendering.WaitAsync(1000))return new {type="musicStatus",state="busy"};
+        try {
+            if(disposed || candyOnly)return new {type="musicStatus",state="offline"};
+            await Refresh();
+            if(title==null)return new {type="musicStatus",state=manager==null?"error":"idle"};
+            return new {type="musicStatus",state=transport>0?"playing":"paused",title,artist};
+        } finally { rendering.Release(); }
+    }
+
+    static bool IsPlaying(GlobalSystemMediaTransportControlsSession session) {
+        if(session==null)return false;
+        try {
+            var info=session.GetPlaybackInfo();
+            return info!=null && info.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        } catch(Exception){return false;} // A player can exit while the list is being read.
+    }
 
     // Panorama can load loopback images. Their intrinsic size carries two integers.
     // Four-pixel spacing survives UI scaling and display-pixel rounding.
@@ -198,11 +231,16 @@ internal sealed class MusicBackground : IDisposable {
             if (manager == null) manager = await Read(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
             string selected = selectedSource;
             var session = manager.GetCurrentSession();
-            if (selected == SoundCloud) {
-                var known = soundCloudIds;
-                if (session==null || !known.Contains(session.SourceAppUserModelId))session=manager.GetSessions().FirstOrDefault(s=>known.Contains(s.SourceAppUserModelId));
-            } else if (selected.Length != 0 && (session == null || session.SourceAppUserModelId != selected))
-                session = manager.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId == selected);
+            var known = soundCloudIds;
+            Func<GlobalSystemMediaTransportControlsSession,bool> matches = s => selected.Length==0 ||
+                (selected==SoundCloud ? known.Contains(s.SourceAppUserModelId) : s.SourceAppUserModelId==selected);
+            if(session!=null && !matches(session))session=null;
+            // Windows can keep a paused browser tab as "current" while another
+            // player is audible. Never fall back outside an explicitly pinned app.
+            if(!IsPlaying(session)) {
+                var candidates=manager.GetSessions().Where(matches).ToArray();
+                session=candidates.FirstOrDefault(IsPlaying) ?? session ?? candidates.FirstOrDefault();
+            }
             if (session != null) {
                 var playback = session.GetPlaybackInfo();
                 bool playing = playback != null && playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;

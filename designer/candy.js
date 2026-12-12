@@ -11,6 +11,43 @@ export function candyTotal(prior, sessions) {
   return Object.values(sessions || {}).reduce((n, row)=>n+row.rolls, prior || 0);
 }
 
+// The worker already includes the seed and imported sessions. The current
+// Steam count is a second view of those rolls, not a second balance to add.
+let counter={state:'offline',total:0};
+export function candyDisplayTotal(settings,exporting=false) {
+  const imported=candyTotal(settings.prior,settings.sessions);
+  return exporting?imported:Math.max(imported,counter.total);
+}
+export function candyStatusText(settings) {
+  if(!settings.candy)return 'Счётчик в игре выключен. Включите «Лавку конфет» и примените проект.';
+  if(counter.state==='offline')return 'Для синхронизации войдите в Steam и примените проект.';
+  if(counter.state==='error')return 'Не удалось прочитать историю замен. Показаны данные проекта.';
+  return 'Счётчик текущего аккаунта Steam · '+counter.total.toLocaleString('ru-RU')+'. Совпадающие замены учитываются один раз.';
+}
+export function watchCandy(settings) {
+  const bridge=globalThis.chrome?.webview;
+  if(!bridge)return;
+  let nextCheck=0;
+  function refresh(){
+    if(Date.now()>=nextCheck && !document.hidden && (settings.candy||settings.widgets?.candies||document.getElementById('preview')?.dataset.module==='candy')){
+      nextCheck=Date.now()+1500;
+      bridge.postMessage('candyStatus');
+    }
+  }
+  bridge.addEventListener('message',({data})=>{
+    if(data?.type!=='candyStatus')return;
+    const total=data.state==='ready'&&Number.isInteger(data.total)&&data.total>=0&&data.total<=maxRolls?data.total:0;
+    if(total===counter.total&&data.state===counter.state)return;
+    counter={state:data.state,total};
+    document.dispatchEvent(new Event('studio-candy-change'));
+    document.dispatchEvent(new Event('studio-widgets-change'));
+  });
+  document.addEventListener('visibilitychange',refresh);
+  document.addEventListener('studio-preview-refresh',refresh);
+  refresh();
+  setInterval(refresh,5000);
+}
+
 function snapshot(line) {
   const marker = 'AncientCandyV1 ';
   const position = line.indexOf(marker);

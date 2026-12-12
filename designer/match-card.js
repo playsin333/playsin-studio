@@ -6,7 +6,7 @@ const box=(x,y,w,h)=>({x,y,w,h});
 const sizes={strip:[488,200],orbit:[438,340],column:[480,250]};
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const bounded=(v,old,min,max)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,min,max):old;
-export function presetCard(name='strip',source='ranked'){
+export function presetCard(name='strip',source='all'){
   if(!Object.hasOwn(sizes,name))name='strip';
   const [width,height]=sizes[name];
   let parts,items;
@@ -70,7 +70,7 @@ export function latestCardMatch(rows,source,now=Date.now()/1000){
   return tied?null:latest;
 }
 const clean=(v,max)=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,max):'';
-export function matchParts(card,row,width=card.width,height=card.height){
+export function matchParts(card,row,width=card.width,height=card.height,editing=false){
   const hero=clean(row?.hero,70),delta=row?.ranked===true&&Number.isSafeInteger(row.mmrAfter)&&Number.isSafeInteger(row.mmrBefore)?row.mmrAfter-row.mmrBefore:null;
   const content={portrait:{asset:images.heroes.get(token(hero))},hero:{text:row?hero:'Нет записи матча'},score:{text:clean(row?.score,40)},
     result:{text:row?.result==='win'?'Победа':row?.result==='loss'?'Поражение':''},mmr:{text:delta===null?'':(delta>0?'+':'')+delta+' MMR'}};
@@ -78,7 +78,8 @@ export function matchParts(card,row,width=card.width,height=card.height){
     const text=clean(row?.items?.[i],80),asset=images.items.get(token(text));
     content['item'+(i+1)]=asset?{asset}:{text};
   }
-  if(!row)return [{key:'hero',x:Math.round(width*.06),y:Math.round(height*.32),w:Math.round(width*.88),h:Math.round(height*.36),font:Math.max(12,Math.round(height*.14)),text:card.source==='all'?'Пока нет матчей':'Пока нет рейтинговых матчей',icon:'',resource:''}];
+  if(!row&&!editing)return [{key:'hero',x:Math.round(width*.06),y:Math.round(height*.32),w:Math.round(width*.88),h:Math.round(height*.36),font:Math.max(12,Math.round(height*.14)),text:card.source==='all'?'Пока нет матчей':'Пока нет рейтинговых матчей',icon:'',resource:''}];
+  if(!row)content.hero.text='';
   return Object.entries(card.parts).map(([key,p])=>{
     const x=Math.round(p.x*width),y=Math.round(p.y*height);
     const w=Math.max(1,Math.round((p.x+p.w)*width)-x),h=Math.max(1,Math.round((p.y+p.h)*height)-y);

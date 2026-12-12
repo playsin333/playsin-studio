@@ -18,21 +18,22 @@
             if(home && (!anchor || !anchor.IsValid()))
                 anchor=dashboard.FindChildTraverse('QuarteroCell') || dashboard.FindChildTraverse('DotaStudioCandyShop');
             var group=home && anchor && anchor.GetParent(), next=[];
-            if(group){
+            if(group && group.IsValid()){
                 var scale=dashboard.actualuiscale_x || 1;
                 var parentX=group.GetPositionWithinWindow();
-                var origin=parentX.x===undefined?parentX[0]:parentX.x;
+                var origin=parentX&&(parentX.x===undefined?parentX[0]:parentX.x);
+                if(!isFinite(origin)||origin==null)origin=0;
                 var edge=dashboard.actuallayoutwidth-420*scale;
                 var side=play.BHasClass('WeekendTourneySetupVisible')?'WeekendTourneySetup':
                     play.BHasClass('LobbySelectorVisible')?'FindLobby':play.BHasClass('LobbyVisible')?'LobbyContent':'';
                 var panel=side&&play.FindChildTraverse(side);
-                if(panel&&panel.actuallayoutwidth){
-                    var point=panel.GetPositionWithinWindow(),leftEdge=point.x===undefined?point[0]:point.x;
+                if(panel&&panel.IsValid()&&panel.actuallayoutwidth){
+                    var point=panel.GetPositionWithinWindow(),leftEdge=point&&(point.x===undefined?point[0]:point.x);
                     if(leftEdge>0)edge=Math.min(edge,leftEdge-12*scale);
                 }
                 for(var i=0;i<group.GetChildCount();i++){
                     var card=group.GetChild(i);
-                    if(!card.visible || !card.actuallayoutwidth ||
+                    if(!card || !card.IsValid() || !card.visible || !card.actuallayoutwidth || !isFinite(card.actualxoffset) ||
                        !(card.BHasClass('FrontpageCell') || card.id==='QuarteroCell' ||
                          card.id==='DotaStudioCandyShop' || card.paneltype==='DOTAFrontpageCellDarkCarnival'))continue;
                     if(card.id==='DotaStudioCandyShop'||card.paneltype==='DOTAFrontpageCellDarkCarnival')continue;
@@ -77,7 +78,7 @@
             if(queueActive!==queueWasActive){
                 queueWasActive=queueActive;
                 var movie=dashboard.FindChildTraverse('PlaysinDashboardMovie')||dashboard.FindChildTraverse('DotaStudioLobbyMovie');
-                if(movie&&typeof movie.Play==='function')movie.Play();
+                if(movie&&movie.IsValid()&&typeof movie.Play==='function')movie.Play();
             }
             var ranked=open&&play.BHasClass('SectionVisible_Ranked')&&play.BHasClass('EligibleForRanked');
             if(!ranked&&play.BHasClass('PlaysinRankedCompact'))setCompact(false);
@@ -87,7 +88,7 @@
         }
         function watchNativeState(){
             if(!dashboard||!dashboard.IsValid())return;
-            if(!play.IsValid()){
+            if(!play.IsValid()||!button.IsValid()||!label.IsValid()){
                 updatePosters(false);
                 dashboard.RemoveClass('PlaysinPlayClosing');
                 return;
@@ -96,6 +97,7 @@
             $.Schedule(0.20,watchNativeState);
         }
         function toggleSummary(){
+            if(!play.IsValid()||!button.IsValid()||!label.IsValid())return;
             setCompact(!play.BHasClass('PlaysinRankedCompact'));
             syncDashboard();
         }

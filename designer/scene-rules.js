@@ -3,12 +3,17 @@ import {buildPanelSurface,createSkinPainter,placeGuild} from './panel-editor.js'
 import {arrangement,paintWidgets,widgetConfig,widgetEntries,widgetSpecs} from './widgets.js';
 import {studioLayerRect} from './lobby-layers.js';
 import {heroCatalog} from './abilities-pack.js';
+import {visibleMatches} from './match-feed.js';
 
 const slots={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
 const resultNames={win:'Победа',loss:'Поражение',any:'Любой исход'};
 const heroName=value=>typeof value==='string'?value.trim().replace(/\s+/g,' ').slice(0,70):'';
 const heroText=value=>heroName(value).normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/^npc_dota_hero_/,'').replace(/[_-]/g,' ');
 const heroIds=new Map(heroCatalog.flatMap(h=>[[heroText(h.title),h.key],[heroText(h.key),h.key]]));
+for(const h of heroCatalog)for(const alias of h.aliases||[]){
+  const key=heroText(alias);
+  if(key&&!heroIds.has(key))heroIds.set(key,h.key);
+}
 const heroKey=value=>heroIds.get(heroText(value))??heroText(value);
 export {heroKey as ruleHeroKey};
 const validTarget=key=>Object.hasOwn(slots,key)||/^scene:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(key);
@@ -69,7 +74,7 @@ export function sceneRuleResult(rules,match,available,minute=localTime(new Date(
 }
 export async function resolveJournalScene(storage,features,project){
   const now=new Date(),minute=localTime(now);
-  const rules=normaliseSceneRules(features.sceneRules),match=lastJournalMatch(features.matches,Math.floor(now/1000));
+  const rules=normaliseSceneRules(features.sceneRules),match=lastJournalMatch(visibleMatches(features.matches),Math.floor(now/1000));
   const library=await storage('readonly',s=>s.get('sceneLibraryIndex'))||[];
   const available=new Set([...Object.keys(slots),...library.map(r=>r.key)]);
   for(;;){
@@ -188,7 +193,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     $('ruleJournal').setAttribute('aria-pressed',mode==='journal');$('ruleDemo').setAttribute('aria-pressed',mode==='demo');
     $('ruleDemoFields').hidden=mode!=='demo';
     const now=new Date(),minute=mode==='journal'?localTime(now):demoTime.value;
-    const match=mode==='journal'?lastJournalMatch(features.matches,Math.floor(now/1000)):{hero:heroName($('demoHero').value),outcome:$('demoOutcome').value||null};
+    const match=mode==='journal'?lastJournalMatch(visibleMatches(features.matches),Math.floor(now/1000)):{hero:heroName($('demoHero').value),outcome:$('demoOutcome').value||null};
     if(mode==='journal'){
       const journal=match?['Последний матч',new Date(match.time*1000).toLocaleString('ru-RU'),match.hero||'Герой не определён',resultNames[match.outcome]||'Исход не определён',match.tied?'Несколько записей с одним временем':''].filter(Boolean).join(' · '):'В журнале отсутствуют завершённые матчи.';
       $('ruleSource').textContent=journal+' Часы компьютера · '+minute+'.'+(features.sceneRulesLive?' Это пример по журналу. В клиенте источник матча — сама Dota.':'');

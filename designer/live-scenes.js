@@ -1,4 +1,5 @@
 import {backdropContrast,saturation} from './backdrop-contrast.js';
+import {candyDisplayTotal} from './candy.js';
 import {packMediaWidgets} from './media-widgets.js';
 import {backgroundKeys,pickerSettings} from './background-choices.js';
 import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
@@ -71,7 +72,7 @@ export async function liveLobbyFiles(live,features,read,clearNav){
   for(const [i,{state,slot,title}] of live.scenes.entries()){
     const settings=withSceneWidgets(features,slot,state.widgetSnapshot);
     if(settings.widgets?.lastRanked)await loadMatchImages();
-    const entries=widgetEntries(settings,slot),scope='.DotaStudioScene'+i;
+    const entries=widgetEntries(settings,slot,false,true),scope='.DotaStudioScene'+i;
     const css=cardRules(state.cards,scope,settings.quietLobby);
     homeCss.push(css);
     if(live.buttons?.length){
@@ -109,7 +110,9 @@ export async function liveLobbyFiles(live,features,read,clearNav){
   files.push(['vcss_c','panorama/styles','dashboard_page_home',css]);
   const musicAddress=globalThis.playsinMusicAddress;
   if(musicAddress)socialCss.push('.PlaysinMusicHome #TopBarMainContent{background-color:#0a0c0e;}.PlaysinMusicHome #NavigationControls Button:enabled,.PlaysinMusicHome #DOTASettingsButton,.PlaysinMusicHome #DOTASettingsRebornButton{wash-color:#aab3bc;}.PlaysinMusicHome #NavigationControls Button:enabled:hover,.PlaysinMusicHome #DOTASettingsButton:hover,.PlaysinMusicHome #DOTASettingsRebornButton:hover{wash-color:white;}.PlaysinMusicHome #NavigationControls Button:disabled{wash-color:#535b65;}');
-  const config=JSON.stringify({backdropContrast:!!(contrast.profile||contrast.play),dashboardBackground:features.dashboardBackground===true,rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live),musicAddress:musicAddress||undefined}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const candy=features.candy && scenes.some(scene=>scene.widgets.items.some(item=>item.key==='candies')) ?
+    {address:globalThis.playsinCandyAddress,seed:candyDisplayTotal(features,true)}:undefined;
+  const config=JSON.stringify({backdropContrast:!!(contrast.profile||contrast.play),dashboardBackground:features.dashboardBackground===true,rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live),musicAddress:musicAddress||undefined,candy}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   if(config.length>4*1024*1024)throw Error('Описание сцен превышает 4 МиБ. Сократите количество правил или виджетов.');
   const script=rewriteBlocks(await read('modules/live-scenes.vjs_c'),(tag,data)=>{
     if(tag!=='DATA')return data;

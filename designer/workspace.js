@@ -1,13 +1,15 @@
 const $=id=>document.getElementById(id);
 const open=page=>document.querySelector('.sections [data-page="'+page+'"]').click();
+import {bindFinder} from './tool-finder.js';
 const tools=[
-  ['features','Выбрать фишки','Принятие, лавка и язык'],
-  ['widgets','Расставить виджеты','Часы, матчи и быстрые переходы'],
-  ['labels','Изменить надпись','Поиск игры, кнопки и меню'],
-  ['portrait','Изменить портрет','Своя GIF в игровом HUD'],
-  ['heroes','Оформить способности','Герои и их игровые иконки'],
-  ['items','Поменять иконки','Свои фото в инвентаре'],
-  ['fonts','Примерить шрифт','Каталог с кириллицей']
+  ['heroes','Герои и иконки','Герои, умения и стили'],
+  ['items','Предметы','Магазин и инвентарь'],
+  ['portrait','Портрет героя','Кадр и анимация HUD'],
+  ['sounds','Звуки','Реплики и диктор'],
+  ['widgets','Виджеты','Музыка и матчи'],
+  ['features','Фишки','Поиск игры и профиль'],
+  ['labels','Надписи','Меню и описания'],
+  ['fonts','Шрифты','Примерка и экспорт']
 ];
 
 export function bindWorkspace({current,first,openScene}){
@@ -19,6 +21,34 @@ export function bindWorkspace({current,first,openScene}){
     const arrow=document.createElement('span');arrow.className='tool-arrow';arrow.textContent='›';arrow.ariaHidden='true';
     button.type='button';button.onclick=()=>open(page);button.append(glyph,label,arrow);$('homeActions').append(button);
   }
+  bindFinder(open);
+  for(const button of document.querySelectorAll('[data-action]')){
+    const target=$(button.dataset.action);
+    if(!target)continue;
+    button.onclick=() => target.click();
+    const update=()=>{button.disabled=target.disabled};
+    new MutationObserver(update).observe(target,{attributes:true,attributeFilter:['disabled']});update();
+  }
+  function updateSummary(){
+    const chips=[...$('composition').querySelectorAll('[data-module]')];
+    const summary=chips.slice(0,4).map(chip=>{
+      const row=document.createElement('button');row.type='button';
+      row.append(...[...chip.childNodes].map(n=>n.cloneNode(true)));
+      row.onclick=()=>{open('features');$('composition').querySelector('[data-module="'+chip.dataset.module+'"]')?.click()};
+      return row;
+    });
+    const details=document.createElement('button');details.type='button';details.className='summary-details';
+    details.textContent=chips.length>4?'Ещё '+(chips.length-4)+' · Весь состав →':chips.length?'Изменить состав →':'Добавить в сборку →';
+    details.onclick=()=>{open('features');$('composition').scrollIntoView({block:'center'})};
+    $('homeStats').replaceChildren(...summary,details);
+  }
+  new MutationObserver(updateSummary).observe($('composition'),{childList:true});updateSummary();
+  const installation=$('homeInstallation').closest('.home-install');
+  function installStatus(){
+    installation.dataset.slot=$('slotState').dataset.slot||'unknown';
+    if(!window.chrome?.webview)$('homeInstallState').textContent='Предпросмотр в браузере. Экспорт ZIP доступен.';
+  }
+  new MutationObserver(installStatus).observe($('slotState'),{attributes:true});installStatus();
   $('homeContinue').onclick=openScene;
   $('homeInstallation').onclick=()=>open('settings');
   $('lobbyBuild').onclick=()=>{open('features');$('export').focus();$('export').scrollIntoView({block:'center'})};
@@ -29,8 +59,10 @@ export function bindWorkspace({current,first,openScene}){
     const isFirst=first();
     if(!isFirst){
       $('homeFirstImage').hidden=true;$('homeMirror').hidden=false;
-      $('homeSceneKind').textContent=name+' · '+theme;
-      $('homeSceneTitle').textContent='Продолжить работу';
+      const label=name+' · '+theme.replace(/\.(webm|mp4|png|jpe?g|gif|webp)$/i,'');
+      $('homeSceneKind').textContent=label;
+      $('homeSceneKind').title=label;
+      $('homeSceneTitle').textContent='Редактировать лобби';
     }
     for(const target of document.querySelectorAll('[data-scene-mirror]')){
       if(!target.getClientRects().length||target.dataset.editingObject)continue;

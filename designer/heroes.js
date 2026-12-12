@@ -1,5 +1,5 @@
 import {heroTextEditor} from './hero-text.js';
-import {abilityByKey, heroCatalog} from './abilities-pack.js';
+import {abilityByKey, heroCatalog, heroIconByKey} from './abilities-pack.js';
 import {cropPhoto,latin} from './items.js';
 import {validateAbilityGif} from './ability-media.js';
 export {validateAbilityGif};
@@ -90,6 +90,51 @@ export async function bindHeroes(storage,settings,persist) {
   let {icons,gifs,animations} = await readAbilityMedia(storage);
   let selectedHero = heroCatalog.find(hero => hero.key === 'invoker') || heroCatalog[0];
   let selectedKey = selectedHero.abilities[0], busy = false;
+  const heroUrls=new Map();
+  let thumbnails=await storage('readonly',s=>s.get('heroIcons'))||{}, lastIcon=null;
+  function thumbnail(hero){
+    if(!thumbnails[hero.key])return hero.icon;
+    if(!heroUrls.has(hero.key))heroUrls.set(hero.key,URL.createObjectURL(thumbnails[hero.key]));
+    return heroUrls.get(hero.key);
+  }
+  function showThumbnail(){
+    const hero=selectedHero;
+    $('heroIconTitle').textContent=hero.title+' · Иконка героя';
+    $('stockHeroIcon').src=hero.icon;
+    $('chosenHeroIcon').src=thumbnail(hero);
+    $('resetHeroIcon').disabled=busy||!thumbnails[hero.key];
+    $('undoHeroIcon').disabled=busy||lastIcon?.key!==hero.key;
+    $('chooseHeroIcon').disabled=$('closeHeroIcon').disabled=busy;
+  }
+  async function changeThumbnail(media,undo=false){
+    if(busy)return;
+    const key=selectedHero.key,previous=thumbnails[key];
+    busy=true;showThumbnail();
+    try{
+      const image=undo?lastIcon.image:media?await cropPhoto(media,heroIconByKey.get(key)):null;
+      const next={...thumbnails};
+      if(image)next[key]=image;else delete next[key];
+      await storage('readwrite',s=>s.put(next,'heroIcons'));
+      thumbnails=next;lastIcon=undo?null:{key,image:previous};
+      if(heroUrls.has(key)){URL.revokeObjectURL(heroUrls.get(key));heroUrls.delete(key)}
+      $('heroIconStatus').textContent=image?'Иконка добавлена в проект.':'Восстановлен оригинал.';
+      signal();
+    }catch(error){$('heroIconStatus').textContent=error.message}
+    finally{busy=false;showThumbnail();if($('heroIconDialog').open&&!thumbnails[key])$('changedHeroes').checked=false;draw()}
+  }
+  $('heroIconEdit').onclick=()=>{
+    if(busy)return;
+    showThumbnail();$('heroIconStatus').textContent='';$('heroIconDialog').showModal();
+  };
+  $('closeHeroIcon').onclick=()=>$('heroIconDialog').close();
+  $('heroIconDialog').oncancel=e=>{if(busy)e.preventDefault()};
+  $('chooseHeroIcon').onclick=()=>$('heroIconPicker').click();
+  $('heroIconPicker').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)changeThumbnail(file)};
+  $('resetHeroIcon').onclick=()=>changeThumbnail(null);
+  $('undoHeroIcon').onclick=()=>changeThumbnail(null,true);
+  $('heroIconDialog').ondragover=e=>e.preventDefault();
+  $('heroIconDialog').ondrop=e=>{e.preventDefault();if(e.dataTransfer.files[0])changeThumbnail(e.dataTransfer.files[0])};
+  window.addEventListener('pagehide',()=>{for(const u of heroUrls.values())URL.revokeObjectURL(u);heroUrls.clear()});
   const urls = new Map();
   const invoked = [null,null];
   let editingSlot = null, pendingKey = null, returnFocus = null;
@@ -253,9 +298,10 @@ export async function bindHeroes(storage,settings,persist) {
     editor();
   };
   function editor() {
-    $('heroPortrait').src = selectedHero.icon;
+    $('heroPortrait').src = thumbnail(selectedHero);
+    $('heroIconEdit').classList.toggle('edited',!!thumbnails[selectedHero.key]);
     $('heroName').textContent = selectedHero.title;
-    $('heroAbilityCount').textContent = 'Иконок ' + selectedHero.abilities.length + ' · изменено ' + changed(selectedHero);
+    $('heroAbilityCount').textContent = 'Способностей · ' + selectedHero.abilities.length + '   /   изменений · ' + (changed(selectedHero)+(thumbnails[selectedHero.key]?1:0));
     const isInvoker = selectedHero.key === 'invoker';
     const main = slots(isInvoker);
     const catalog = isInvoker ? selectedHero.abilities.slice(4) : selectedHero.abilities.filter(key => !main.has(key));
@@ -279,7 +325,7 @@ export async function bindHeroes(storage,settings,persist) {
   function draw(matchSpell = false) {
     const terms = searchText($('heroSearch').value.trim()).split(/\s+/).filter(Boolean);
     const filtered = $('changedHeroes').checked;
-    const rows = heroCatalog.filter(hero => (!filtered || changed(hero)) && terms.every(t => searchIndex.get(hero.key).includes(t) || searchIndex.get(hero.key).includes(latin(t))));
+    const rows = heroCatalog.filter(hero => (!filtered || changed(hero) || thumbnails[hero.key]) && terms.every(t => searchIndex.get(hero.key).includes(t) || searchIndex.get(hero.key).includes(latin(t))));
     if (rows.length && !rows.includes(selectedHero)) {
       selectedHero = rows[0]; editingSlot = null;
       selectedKey = selectedHero.abilities.find(key => filtered && changedSpell(selectedHero,key)) || selectedHero.abilities[0];
@@ -293,7 +339,7 @@ export async function bindHeroes(storage,settings,persist) {
       if (match) selectedKey = match;
     }
     const nodes = rows.map(hero => {
-      const button = choice(hero.key,hero.title,hero.icon,hero === selectedHero);
+      const button = choice(hero.key,hero.title,thumbnail(hero),hero === selectedHero);
       button.disabled = busy;
       button.onclick = () => {
         selectedHero = hero; editingSlot = null;
@@ -308,7 +354,7 @@ export async function bindHeroes(storage,settings,persist) {
     $('abilityEditor').hidden = rows.length === 0;
     if (rows.length) editor();
   }
-  const signal = () => document.dispatchEvent(new CustomEvent('studio-abilities-change',{detail:{count:Object.keys(icons).length,animated:Object.keys(animations).length}}));
+  const signal = () => document.dispatchEvent(new CustomEvent('studio-abilities-change',{detail:{count:Object.keys(icons).length,heroIcons:Object.keys(thumbnails).length,animated:Object.keys(animations).length}}));
   async function update(file,key = selectedKey) {
     if (busy) return;
     busy = true;

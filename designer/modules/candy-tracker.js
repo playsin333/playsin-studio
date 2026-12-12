@@ -25,18 +25,21 @@
         var rolls=state.rolls, nonce=Date.now();
         function read(part,low){
             var image=$.CreatePanel('Image',root,'');
-            image.hittest=false;image.style.ignoreParentFlow=true;image.style.opacity='0';
+            image.hittest=false;image.style.ignoreParentFlow=true;image.style.opacity='0.01';
             image.style.width='fit-children';image.style.height='fit-children';
             var expires=Date.now()+2000;
             image.SetImage(address+'candy/'+state.start+'/'+rolls+'/'+capturedPrior+'/'+part+'/'+nonce+'/state.png');
             function measure(){
-                if(!image.IsValid())return;
+                if(!image.IsValid()){inFlight=false;nextTry=Date.now()+2500;return;}
                 var w=image.contentwidth/(image.actualuiscale_x||1),h=image.contentheight/(image.actualuiscale_y||1);
-                if(w>=3 && h>=3){
+                if(w>=3 && h>=3 && w<=1025 && h<=1025){
                     image.DeleteAsync(0);
                     var value=Math.round(w/4)-1+256*(Math.round(h/4)-1);
                     if(part===0){read(1,value);return;}
-                    state.prior=value*65536+low;acknowledged=rolls;inFlight=false;render();
+                    var total=value*65536+low;
+                    inFlight=false;
+                    if(total>999999999){nextTry=Date.now()+2500;return;}
+                    state.prior=total;acknowledged=rolls;render();
                 }else if(Date.now()>expires){
                     image.DeleteAsync(0);inFlight=false;nextTry=Date.now()+2500;
                 }else $.Schedule(.05,measure);
@@ -46,7 +49,7 @@
         read(0,0);
     }
     var candidate = '';
-    var label;
+    var label, boundButton, lastCards=null, published=-1;
 
     function day(ms) {
         var d = new Date(ms);
@@ -57,27 +60,42 @@
     }
     function render() {
         var days = Math.max(0, day(Date.now()) - day(state.last || state.start || Date.now()));
-        label.text = 'Круток: ' + ((state.prior || 0) + state.rolls) +
-            '   ·   Дней без арканы: ' + days;
+        var total=Math.min(999999999,(state.prior||0)+state.rolls);
+        if(total!==published && dashboard.SetAttributeInt){
+            dashboard.SetAttributeInt('playsin_candy_count',total);published=total;
+        }
+        if(label && label.IsValid())label.text = 'Круток: ' + total + '   ·   Дней без арканы: ' + days;
+    }
+    function rewardName(panel,depth){
+        if(!panel || depth>3)return '';
+        var value=normalize(panel.text);
+        if(value && value.indexOf('reward_name')<0)return value;
+        if(!panel.GetChildCount)return '';
+        for(var i=0;i<panel.GetChildCount();i++){
+            value=rewardName(panel.GetChild(i),depth+1);
+            if(value)return value;
+        }
+        return '';
     }
     function cards() {
         var rows = root.FindChildrenWithClassTraverse('CandyRewardName');
         var names = [];
         for (var i = 0; i < rows.length; i++) {
-            if (!rows[i].GetChildCount()) return null;
-            var text = normalize(rows[i].GetChild(0).text);
-            if (!text || text.indexOf('reward_name') >= 0) return null;
+            var text=rewardName(rows[i],0);
+            if(!text)return null;
             names.push(text);
         }
         return names.length ? names : null;
     }
     function observe() {
-        if (!root.IsValid() || !label.IsValid()) return;
+        if (!root.IsValid()) return;
+        if (!label.IsValid() || (boundButton.IsValid && !boundButton.IsValid())) { $.Schedule(0.25,init); return; }
         var names = cards();
         var key = names && JSON.stringify(names);
         var pending=session.roll;
         if (pending && Date.now() > pending.until) pending=session.roll=null;
         if (key && key === candidate && (!pending || names.length === pending.size)) {
+            lastCards=names;
             var rolled = pending && pending.before !== key;
             var hits = names.filter(function (name) { return typeof arcana[name] === 'string'; });
             var newHit = hits.some(function (name) { return state.offers.indexOf(name) < 0; });
@@ -104,11 +122,16 @@
         label = root.FindChildTraverse('AncientCandyCounter');
         if (!button || !label) { $.Schedule(0.25, init); return; }
         // Observe activation alongside the native handler, which retains ownership of the roll.
-        $.RegisterEventHandler('Activated', button, function () {
-            var names = cards();
-            if (names && (!session.roll || Date.now()>session.roll.until)) session.roll = {before: JSON.stringify(names), size: names.length, until: Date.now() + 12000};
-            return false;
-        });
+        if(boundButton!==button){
+            boundButton=button;
+            $.RegisterEventHandler('Activated', button, function () {
+                // Native activation may already have cleared the labels for loading.
+                var names = cards() || lastCards;
+                if (names && (!session.roll || Date.now()>session.roll.until)) session.roll = {before: JSON.stringify(names), size: names.length, until: Date.now() + 12000};
+                return false;
+            });
+        }
+        render();
         observe();
     }
     $.Schedule(0, init);

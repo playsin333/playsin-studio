@@ -1,9 +1,10 @@
 import {bindTransparency,transparencySearch} from './transparent-lobby.js';
 import {desaturation} from './backdrop-contrast.js';
 import {bindPreviews,openPage,openGameWidget,viewGameImage} from './feature-preview.js';
-import {candySessions,candyTotal,maxRolls,readCandyLog} from './candy.js';
+import {candySessions,candyTotal,maxRolls,readCandyLog,watchCandy} from './candy.js';
 import {normaliseEnglish} from './english.js';
 import {bindDashboard} from './dashboard.js';
+import {heroCatalog} from './abilities-pack.js';
 import {bindGameWidgets,widgetEntries} from './widgets.js';
 const catalog = [
   ['ownRank','Свои ПТС и ранг','Личный профиль · история','Сохраните постоянные значения здесь. В своей истории Dota нажмите на число или подпись MMR, чтобы поменять ПТС до выхода из игры.'],
@@ -62,9 +63,9 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   page.querySelector('.detail > small')?.remove();
   $('search').before(icon('search'));
   const preview=$('preview');
-  let active=null,portraitIncluded=false,itemCount=0,abilityCount=0,animatedCount=0,soundCount=0;
+  let active=null,portraitIncluded=false,itemCount=0,heroIconCount=0,abilityCount=0,animatedCount=0,soundCount=0;
   document.addEventListener('studio-sounds-change',e=>{soundCount=e.detail.count;render()});
-  document.addEventListener('studio-abilities-change',e=>{abilityCount=e.detail.count;animatedCount=e.detail.animated||0;render()});
+  document.addEventListener('studio-abilities-change',e=>{heroIconCount=e.detail.heroIcons||0;abilityCount=e.detail.count;animatedCount=e.detail.animated||0;render()});
   document.addEventListener('studio-items-change',e=>{itemCount=e.detail.count;render()});
   const idle=element('div','feature-idle feature-workbench');
   const photograph=element('img');photograph.src='assets/ground-menu.webp';photograph.alt='';
@@ -164,6 +165,8 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     }
   }
   const drawPreview=bindPreviews(preview,settings,{storage,persist,changeEnglish:englishChange,openHistory,refreshFeatures:render});
+  document.addEventListener('studio-candy-change',()=>{if(active==='candy')drawPreview(active)});
+  watchCandy(settings);
   const featureRows=new Map();
   for(const [key,title,sub] of catalog){
     const row=element('div','feature-row');row.dataset.feature=key;
@@ -193,7 +196,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
       const oldValue=settings[key],oldGroups=settings.englishGroups,checked=input.checked;
       if(key==='english'&&checked&&!Object.values(settings.englishGroups).some(Boolean))
         settings.englishGroups=normaliseEnglish();
-      if(key==='ownRank'&&checked)active=key;
+      if(['ownRank','accept','autoAccept'].includes(key)&&checked)active=key;
       settings[key]=checked;render();
       if(row.hidden)($('featureList').querySelector('.feature-row:not([hidden]) :is(input,button)')||$('enabledOnly')).focus();
       if(!await persist()&&settings[key]===checked){
@@ -237,6 +240,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     const autoScene=useLobby&&(settings.sceneRulesLive===true||settings.sceneRulesAtBuild===true);
     const rowsInPack=[...(useLobby?[['lobby',settings.sceneRulesLive?'Лобби · автосмена в Dota':autoScene?'Лобби · правило при сборке':'Лобби']]:[]),...catalog.filter(([k])=>k!=='carnivalTranslation'&&included(k)&&(useLobby||(k==='transparentLobby'?settings.compactRanked:!lobbyEffects.has(k)))),...(abilityCount?[['heroes','Способности · '+abilityCount+(animatedCount?' · анимаций '+animatedCount:'')]]:[]),...(itemCount?[['items','Предметы · '+itemCount]]:[]),...(useLobby&&!autoScene?extra:[])];
     const labelCount=Object.values(settings.customLabels||{}).reduce((n,rows)=>n+Object.keys(rows).length,0);
+    if(heroIconCount)rowsInPack.push(['heroes','Иконки героев · '+heroIconCount]);
     if(labelCount)rowsInPack.push(['labels','Надписи · '+labelCount]);
     if(soundCount)rowsInPack.push(['sounds','Звуки · '+soundCount]);
     const needsLobby=[...extra,...catalog.filter(([k])=>lobbyEffects.has(k)&&included(k))].map(([,title])=>title);
@@ -296,5 +300,5 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   });
   $('scene')?.addEventListener('change',render);
   bindGameWidgets(settings,persist,()=>{render();document.dispatchEvent(new Event('studio-widgets-change'))});
-  bindDashboard(settings,persist,status);render();
+  bindDashboard(settings,persist,status,heroCatalog);render();
 }

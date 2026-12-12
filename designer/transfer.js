@@ -129,7 +129,7 @@ export async function encodeProject(data,withHistory){
     }
     return list;
   }
-  const items=await encodeIcons(data.items),abilities=await encodeIcons(data.abilities);
+  const heroIcons=await encodeIcons(data.heroIcons),items=await encodeIcons(data.items),abilities=await encodeIcons(data.abilities);
   const abilityGifs=[];
   for(const [key,blob] of Object.entries(data.abilityGifs||{})){
     if(blob instanceof Blob&&data.abilities?.[key])abilityGifs.push({key,attachment:await attachment(blob,key+'.gif')});
@@ -141,7 +141,7 @@ export async function encodeProject(data,withHistory){
     valid(Object.hasOwn(soundEvents,key));await validateSound(record);
     sounds.push({key,name:record.name,volume:record.volume,attachment:await attachment(record.media,key+'.wav')});
   }
-  const manifest=utf8.encode(JSON.stringify({items,abilities,abilityGifs,abilityAnimations,sounds,hudOverlay,withHistory,features:safeSettings(data.features,withHistory),scenes,library,media,portrait,heroPortraits}));
+  const manifest=utf8.encode(JSON.stringify({items,heroIcons,abilities,abilityGifs,abilityAnimations,sounds,hudOverlay,withHistory,features:safeSettings(data.features,withHistory),scenes,library,media,portrait,heroPortraits}));
   valid(manifest.byteLength<=maxMeta,'Описание проекта превышает 32 МБ.');
   const size=new Uint8Array(4);new DataView(size.buffer).setUint32(0,manifest.byteLength,true);
   return new Blob([utf8.encode(sounds.length?'DSTUDIO8':magic),size,await hash(manifest),manifest,...parts],{type:'application/octet-stream'});
@@ -253,6 +253,7 @@ export async function decodeProject(file){
     }
     return icons;
   }
+  const heroIcons=await readIcons(meta.heroIcons,meta.heroIcons?.length?(await import('./abilities-pack.js')).heroIconCatalog:[]);
   const items=await readIcons(meta.items,itemCatalog);
   const abilityCatalog=meta.abilities?.length?(await import('./abilities-pack.js')).abilityCatalog:[];
   const abilities=await readIcons(meta.abilities,abilityCatalog);
@@ -287,13 +288,13 @@ export async function decodeProject(file){
       await validateSound(record);soundOverrides[sound.key]=record;
     }
   }
-  return {scenes,library,portrait,heroPortraits,items,abilities,abilityGifs,abilityAnimations,soundOverrides,hudOverlay,features:safeSettings(meta.features,meta.withHistory),withHistory:meta.withHistory,mediaCount:blobs.length};
+  return {scenes,library,portrait,heroPortraits,items,heroIcons,abilities,abilityGifs,abilityAnimations,soundOverrides,hudOverlay,features:safeSettings(meta.features,meta.withHistory),withHistory:meta.withHistory,mediaCount:blobs.length};
 }
 
 export function bindProjectTransfer({storage,project,features}){
   const $=id=>document.getElementById(id),feedback=$('transferStatus');
   let pending=null,busy=false;
-  const owned=k=>k==='scenes'||k==='features'||k==='portrait'||k==='heroPortraits'||k==='itemIcons'||k==='abilityIcons'||k==='abilityGifs'||k==='abilityAnimations'||k==='soundOverrides'||k==='hudOverlay'||k==='sceneLibraryIndex'||(typeof k==='string'&&k.startsWith('scene:'));
+  const owned=k=>k==='scenes'||k==='features'||k==='portrait'||k==='heroPortraits'||k==='heroIcons'||k==='itemIcons'||k==='abilityIcons'||k==='abilityGifs'||k==='abilityAnimations'||k==='soundOverrides'||k==='hudOverlay'||k==='sceneLibraryIndex'||(typeof k==='string'&&k.startsWith('scene:'));
   // Read application-owned keys in a single IndexedDB transaction before any replacement.
   async function snapshot(mode,after,includeKey=owned){
     const map=new Map();
@@ -348,7 +349,7 @@ export function bindProjectTransfer({storage,project,features}){
   }
   async function readProject(){
     const map=await snapshot('readonly'),library=(map.get('sceneLibraryIndex')||[]).map(row=>({key:row.key,name:row.name,time:row.time,origin:row.scene,state:map.get(row.key)}));
-    return {features:map.get('features')||features,scenes:map.get('scenes')||project,portrait:map.get('portrait'),heroPortraits:map.get('heroPortraits'),items:map.get('itemIcons'),abilities:map.get('abilityIcons'),abilityGifs:map.get('abilityGifs'),abilityAnimations:map.get('abilityAnimations'),soundOverrides:map.get('soundOverrides'),hudOverlay:map.get('hudOverlay'),library};
+    return {features:map.get('features')||features,scenes:map.get('scenes')||project,portrait:map.get('portrait'),heroPortraits:map.get('heroPortraits'),items:map.get('itemIcons'),heroIcons:map.get('heroIcons'),abilities:map.get('abilityIcons'),abilityGifs:map.get('abilityGifs'),abilityAnimations:map.get('abilityAnimations'),soundOverrides:map.get('soundOverrides'),hudOverlay:map.get('hudOverlay'),library};
   }
   const previewParts=bindThemes({storage,project,features,decode:decodeProject,encode:encodeProject,readProject});
   $('chooseProjectParts').onclick=()=>{
@@ -367,7 +368,7 @@ export function bindProjectTransfer({storage,project,features}){
     const file=e.target.files[0];e.target.value='';if(!file)return;
     e.target.dataset.name=file.name;
     feedback.textContent='Проверка копии…';pending=null;pending=await decodeProject(file);
-    $('importSummary').textContent='«'+file.name+'» · 3 сцены · снимков: '+pending.library.length+' · медиафайлов: '+pending.mediaCount+'. '+('Назначений портретов: '+Object.keys(pending.heroPortraits).length+'. ')+(pending.portrait?'Есть общий портрет. ':'')+('Иконок предметов: '+Object.keys(pending.items).length+' · способностей: '+Object.keys(pending.abilities).length+'. ')+(pending.withHistory?'Журнал и история лавки будут взяты из копии.':'Текущие журнал матчей и история лавки сохранятся.');
+    $('importSummary').textContent='«'+file.name+'» · 3 сцены · снимков: '+pending.library.length+' · медиафайлов: '+pending.mediaCount+'. '+('Назначений портретов: '+Object.keys(pending.heroPortraits).length+'. ')+(pending.portrait?'Есть общий портрет. ':'')+('Иконок героев: '+Object.keys(pending.heroIcons).length+' · предметов: '+Object.keys(pending.items).length+' · способностей: '+Object.keys(pending.abilities).length+'. ')+(pending.withHistory?'Журнал и история лавки будут взяты из копии.':'Текущие журнал матчей и история лавки сохранятся.');
     feedback.textContent='Копия проверена.';$('importProjectDialog').showModal();
   });
   $('cancelProject').onclick=()=>$('importProjectDialog').close();
@@ -387,6 +388,7 @@ export function bindProjectTransfer({storage,project,features}){
       if(Object.keys(next.heroPortraits).length)s.put(next.heroPortraits,'heroPortraits');
       if(Object.keys(next.abilityAnimations).length)s.put(next.abilityAnimations,'abilityAnimations');
       if(Object.keys(next.abilityGifs).length)s.put(next.abilityGifs,'abilityGifs');
+      if(Object.keys(next.heroIcons).length)s.put(next.heroIcons,'heroIcons');
       if(Object.keys(next.abilities).length)s.put(next.abilities,'abilityIcons');
       if(Object.keys(next.items).length)s.put(next.items,'itemIcons');
       if(Object.keys(next.soundOverrides).length)s.put(next.soundOverrides,'soundOverrides');

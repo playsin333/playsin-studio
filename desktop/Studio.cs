@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("1.8.4.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.8.4")]
+[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.0.1")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("1.8.4");
-    const string WindowTitle="Playsin Studio 1.8.4";
+    static readonly Version Current = new Version("2.0.1");
+    const string WindowTitle="Playsin Studio 2.0.1";
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
@@ -61,7 +61,18 @@ internal sealed class Studio : Form {
                 catch(System.ComponentModel.Win32Exception){/* Open this working copy. */}
             }
         }
-        string channel=report==null?@"Local\DotaStudio."+Current:@"Local\DotaStudio.Tests";
+        // Older versions used a different mutex for every version, but share one IndexedDB.
+        if(report==null){
+            for(int patch=0;patch<=4;patch++){
+                Mutex previous;
+                if(!Mutex.TryOpenExisting(@"Local\DotaStudio.1.8."+patch,out previous))continue;
+                previous.Dispose();
+                MessageBox.Show("Открыта Playsin Studio 1.8."+patch+". Выберите «Выход» в её меню в трее, затем откройте Studio 2.0. Так обе версии не будут одновременно изменять проект.",
+                    WindowTitle,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                return 2;
+            }
+        }
+        string channel=report==null?@"Local\DotaStudio.Editor":@"Local\DotaStudio.Tests";
         bool first;
         using(var signal = new EventWaitHandle(false, EventResetMode.AutoReset, report==null?channel+".Show":null))
         using(var instance = new Mutex(true, channel, out first)) {
@@ -195,7 +206,8 @@ internal sealed class Studio : Form {
     async Task Boot() {
         try {
             var folder=await Task.Run(()=>StudioInterface.Prepare(data));
-            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView2"));
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView2"),
+                new CoreWebView2EnvironmentOptions { ExclusiveUserDataFolderAccess=true });
             await view.EnsureCoreWebView2Async(env);
             await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
                 "if(location.origin==='https://studio.local' && window===top)window.playsinCandyAddress=" +
@@ -240,11 +252,24 @@ internal sealed class Studio : Form {
             view.CoreWebView2.WebMessageReceived+=async(s,e)=>{
                 if(e.Source!=Home)return;
                 var command=e.TryGetWebMessageAsString();
-                if(command.StartsWith("heroGridInstall:",StringComparison.Ordinal)){HeroGridInstall.Install(this,view.CoreWebView2,data,command.Substring("heroGridInstall:".Length));return;}
-                if(command.StartsWith("gridCatalog:",StringComparison.Ordinal)){await GridStudioCatalog.Load(view.CoreWebView2,command);return;}
                 if(command.StartsWith("gridLoad:",StringComparison.Ordinal)){await GridStudioBackground.Load(view.CoreWebView2,command);return;}
                 if(command.StartsWith("gridRelease:",StringComparison.Ordinal)){GridStudioBackground.Release(command.Substring(12));return;}
                 if(command.StartsWith("fontInstall:",StringComparison.Ordinal)){await RunFontAction(command.Substring("fontInstall:".Length));return;}
+                if(command.StartsWith("matchCard:",StringComparison.Ordinal)){
+                    if(music!=null)music.Stats.Receive(command.Substring(10));
+                    return;
+                }
+                if(command=="matchHistory" || command=="candyStatus" || command=="musicStatus"){
+                    try{
+                        string payload;
+                        if(command=="matchHistory")payload=await Task.Run(()=>MatchHistory.Read(testReport!=null));
+                        else if(command=="candyStatus")payload=new JavaScriptSerializer().Serialize(CandyCounter.Status(data));
+                        else if(music!=null)payload=new JavaScriptSerializer().Serialize(await music.Status());
+                        else return;
+                        if(!IsDisposed && view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsJson(payload);
+                    }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+                    return;
+                }
                 if(command=="musicPlacement" || command=="musicSources" || command.StartsWith("musicSource:",StringComparison.Ordinal) || command.StartsWith("musicSide:",StringComparison.Ordinal)){
                     try {
                         if(music==null)throw new IOException();
@@ -331,7 +356,8 @@ internal sealed class Studio : Form {
                     if(el('abilityImage').src.startsWith('blob:'))throw Error('Base icon overwritten');
                     await assign();pick.value=variant.value;pick.dispatchEvent(new Event('change'));
                     if(!el('abilityImage').src.startsWith('blob:'))throw Error('Missing persona icon');
-                    const pack=await makePack([],null,{includeLobby:false},{abilities:[{key:row.key,media},{key:'invoker_ghost_walk',media}]});
+                    const heroImage=await cropPhoto(await (await fetch('assets/abilities/hero-invoker.webp')).blob(),{width:256,height:144});
+                    const pack=await makePack([],null,{includeLobby:false},{abilities:[{key:row.key,media},{key:'invoker_ghost_walk',media},{key:'bex_shriek',media}],heroIcons:[{key:'invoker',media:heroImage},{key:'bex',media:heroImage}]});
                     const reader=new FileReader();window.heroIconArchive=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(pack)});
                     el('resetAbility').click();
                     for(let i=0;i<100&&el('abilityImage').src.startsWith('blob:');i++)await new Promise(r=>setTimeout(r,25));
@@ -409,7 +435,7 @@ internal sealed class Studio : Form {
                 })()");
                 for(int i=0;i<80;i++){if(await view.ExecuteScriptAsync("window.musicSourceTest||null")!="null")break;await Task.Delay(100);}
                 if(await view.ExecuteScriptAsync("window.musicSourceTest")!="\"ok\"")throw new IOException("Проверка источника музыки");
-                var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-signature small,.version-tile p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
+                var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-brand small,.version-tile p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
                 if(labels!="\""+Current+","+Current+"\"")throw new IOException("Версия в интерфейсе: "+labels);
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 await view.ExecuteScriptAsync("document.querySelector('[data-page=features]').click(); document.querySelector('.feature-row [data-carnival-translation]').click()");
@@ -420,33 +446,120 @@ internal sealed class Studio : Form {
                 if(await view.ExecuteScriptAsync("!document.querySelector('.carnival-translation').hidden && !document.querySelector('.carnival-translation button:last-of-type').disabled && !!document.querySelector('.carnival-translation [role=status]').textContent")!="true")
                     throw new IOException("Карточка перевода не получила состояние игры.");
                 using(var shot=File.Create(testReport+".translation.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                var storeShortcut=await view.ExecuteScriptAsync(@"(()=>{
+                    const el=id=>document.getElementById(id);
+                    document.querySelector('.sections [data-page=widgets]').click();el('openGameWidgets').click();
+                    document.dispatchEvent(new CustomEvent('studio-select-widget',{detail:'candies'}));
+                    if(el('weCandy').hidden||el('candyEnabled').checked)return false;
+                    el('weCandy').click();
+                    if(!el('candyEnabled').checked)return false;
+                    el('weCandy').click();
+                    if(el('candyOptions').hidden)return false;
+                    el('candyEnabled').click();
+                    return !el('candyEnabled').checked;
+                })()");
+                if(storeShortcut!="true")throw new IOException("Переход от виджета к счётчику лавки");
+                await view.ExecuteScriptAsync(@"(()=>{
+                    const el=id=>document.getElementById(id);
+                    el('findTool').click();el('toolQuery').value='принятие матча';el('toolQuery').dispatchEvent(new Event('input'));
+                    el('toolResults').querySelector('button').click();
+                })()");
+                await Task.Delay(230);
+                using(var shot=File.Create(testReport+".accept.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                var prompts=await view.ExecuteScriptAsync(@"(()=>{
+                    const el=id=>document.getElementById(id), title=()=>document.querySelector('.accept-title').textContent;
+                    el('testAcceptDelay').click();el('sampleRetry').click();
+                    if(title()!=='Поиск возобновлён')return false;
+                    el('sampleReplay').click();el('sampleRetryAllowed').click();el('sampleDecline').click();
+                    if(title()!=='Матч отклонён')return false;
+                    el('sampleReplay').click();el('sampleAccept').click();
+                    if(title()!=='Матч принят')return false;
+                    document.querySelector('[data-page=themes]').click();
+                    const tiles=document.querySelectorAll('.starter-themes [data-preset]');
+                    if(tiles.length!==3)return false;
+                    tiles[1].click();return true;
+                })()");
+                if(prompts!="true")throw new IOException("Проверка принятия матча и готовых наборов");
+                for(int i=0;i<60;i++){
+                    if(await view.ExecuteScriptAsync("document.getElementById('themeDialog').open")=="true")break;
+                    await Task.Delay(60);
+                }
+                if(await view.ExecuteScriptAsync("document.querySelectorAll('#themeParts [data-part]').length===6")!="true")
+                    throw new IOException("Не открылась тема «Полярная ночь»");
+                await view.ExecuteScriptAsync("document.getElementById('closeTheme').click()");
+                await Task.Delay(220);
+                using(var shot=File.Create(testReport+".themes.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 await view.ExecuteScriptAsync("document.querySelector('[data-page=home]').click()");
+                var bexCheck=await view.ExecuteScriptAsync(@"(()=>{
+                    const el=id=>document.getElementById(id);
+                    if(document.querySelector('[data-page=heroGrids]'))return 'grids';
+                    el('findTool').click();el('toolQuery').value='бэкс';el('toolQuery').dispatchEvent(new Event('input'));
+                    el('toolResults').querySelector('button').click();
+                    if(el('heroName').textContent!=='Bex & Bogg'||el('skillName').disabled||el('skillDescription').disabled)return 'abilities';
+                    return el('heroList').querySelectorAll('button').length;
+                })()");
+                if(bexCheck!="1")throw new IOException("Поиск Bex & Bogg: "+bexCheck);
+                await Task.Delay(250);
+                using(var shot=File.Create(testReport+".bex.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                var portraitCheck=await view.ExecuteScriptAsync(@"(()=>{
+                    const el=id=>document.getElementById(id);
+                    if(!el('heroList').querySelector('img').naturalWidth||!el('abilityImage').naturalWidth)return false;
+                    el('heroSearch').value='';el('heroSearch').dispatchEvent(new Event('input'));
+                    document.querySelector('.sections [data-page=portrait]').click();
+                    el('portraitSearch').value='Бекс';el('portraitSearch').dispatchEvent(new Event('input'));
+                    const hero=document.querySelector('#portraitAssignments [data-hero=bex]:not([hidden])');
+                    if(!hero)return false;
+                    hero.click();return el('portraitSubject').textContent==='Bex & Bogg';
+                })()");
+                if(portraitCheck!="true")throw new IOException("Портрет или иконки Bex & Bogg");
+                await Task.Delay(250);
+                using(var shot=File.Create(testReport+".bex-portrait.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await view.ExecuteScriptAsync(@"(()=>{
+                    const el=id=>document.getElementById(id);
+                    el('portraitSearch').value='';el('portraitSearch').dispatchEvent(new Event('input'));el('portraitCommon').click();
+                    el('homeContinue').click();el('back').click();el('milanaBackground').click();
+                })()");
+                for(int i=0;i<80;i++){
+                    if(await view.ExecuteScriptAsync("document.querySelector('#milanaBackground[aria-pressed=true]')!==null && document.querySelector('#back video')?.readyState>=2")=="true")break;
+                    await Task.Delay(95);
+                }
+                if(await view.ExecuteScriptAsync("!!document.querySelector('#milanaBackground[aria-pressed=true]')&&document.querySelector('#back video')?.videoWidth===1198")!="true")
+                    throw new IOException("Загрузка встроенного видео Милана Стар "+await view.ExecuteScriptAsync("JSON.stringify([document.body.dataset.page,document.getElementById('status').textContent,document.getElementById('milanaBackground')?.ariaPressed,document.querySelector('#back video')?.videoWidth])"));
+                using(var shot=File.Create(testReport+".milana.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await view.ExecuteScriptAsync("document.querySelector('.sections [data-page=home]').click()");
+                await Task.Delay(450);
+                string sceneFit=@"(()=>{
+                    const bounds=s=>document.querySelector(s).getBoundingClientRect();
+                    const frame=bounds('#homeMirror'),caption=bounds('.home-scene-caption');
+                    return frame.width>0 && frame.bottom<=caption.top+1 && Math.abs(frame.width/frame.height-16/9)<0.02 &&
+                        ['.music-preview','.play'].every(s=>{
+                            const box=bounds('#homeMirror '+s);
+                            return box.width>0 && box.right<=frame.right+1 && box.bottom<=frame.bottom+1;
+                        });
+                })()";
+                if(await view.ExecuteScriptAsync(sceneFit)!="true")throw new IOException("Перекрытие превью лобби и подписи");
+                using(var shot=File.Create(testReport+".milana-home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 foreach(var zoom in new[]{1.25,1.5}){
                     Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;
                     await Task.Delay(220);
-                    foreach(string section in new[]{"home","features","settings","items","heroes","widgets","labels","lobby"}){
+                    foreach(string section in new[]{"home","themes","features","settings","items","heroes","portrait","sounds","widgets","labels","lobby"}){
                         await view.ExecuteScriptAsync("document.querySelector('.sections [data-page="+section+"]').click()");
                         await Task.Delay(65);
                         if(await view.ExecuteScriptAsync("document.documentElement.scrollWidth <= document.documentElement.clientWidth+1")!="true")
                             throw new IOException("Горизонтальная прокрутка: "+section+", "+zoom);
                     }
                     await view.ExecuteScriptAsync("document.querySelector('.sections [data-page=home]').click()");
+                    await Task.Delay(140);
+                    if(await view.ExecuteScriptAsync(sceneFit)!="true")throw new IOException("Превью лобби при масштабе "+zoom);
                     string suffix=zoom==1.25?"compact":"compact150";
                     using(var shot=File.Create(testReport+"."+suffix+".png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 }
                 Size=new Size(1420,850);view.ZoomFactor=1;
-                if(Environment.GetEnvironmentVariable("PLAYSIN_TEST_GRID_CATALOG")=="1"){
-                    await view.ExecuteScriptAsync("document.querySelector('[data-page=heroGrids]').click()");
-                    for(int i=0;i<120;i++){if(await view.ExecuteScriptAsync("document.querySelectorAll('#hgResults .hg-card').length>0")=="true")break;await Task.Delay(300);}
-                    if(await view.ExecuteScriptAsync("document.querySelectorAll('#hgResults .hg-card').length>0")!="true")throw new IOException("Каталог: "+await view.ExecuteScriptAsync("document.getElementById('hgStatus').textContent"));
-                    await view.ExecuteScriptAsync("document.querySelector('#hgResults .hg-card').click()");
-                    for(int i=0;i<120;i++){if(await view.ExecuteScriptAsync("!!document.querySelector('#hgPreview canvas')")=="true")break;await Task.Delay(300);}
-                    if(await view.ExecuteScriptAsync("!!document.querySelector('#hgPreview canvas')")!="true")throw new IOException("Сетка: "+await view.ExecuteScriptAsync("document.getElementById('hgDetailStatus').textContent"));
-                    await Task.Delay(700);
-                    using(var shot=File.Create(testReport+".hero-grids.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
-                    await view.ExecuteScriptAsync("document.getElementById('hgDialog').close()");
-                }
-                foreach(var page in new[]{"settings","fonts","widgets","portrait","items","heroes","labels","features"}){
+                await view.ExecuteScriptAsync("document.getElementById('homeContinue').click(); document.getElementById('undo').click()");
+                await Task.Delay(250);
+                if(await view.ExecuteScriptAsync("!document.querySelector('#milanaBackground[aria-pressed=true]')")!="true")
+                    throw new IOException("Отмена встроенного видео");
+                foreach(var page in new[]{"settings","fonts","widgets","portrait","items","heroes","labels","sounds","features"}){
                     var shown=await view.ExecuteScriptAsync("(()=>{const b=document.querySelector('[data-page="+page+"]');if(!b)return false;b.click();return document.body.dataset.page==='"
                                                             +page+"';})()");
                     if(shown!="true")throw new IOException("Не открылась страница "+page);
@@ -626,7 +739,7 @@ internal sealed class Studio : Form {
                 };
                 FormClosed+=(s,e)=>{
                     exitTimer.Dispose();
-                    if(Environment.ExitCode==0)File.WriteAllText(testReport,"font install, switch, backup, restore, conflict, manual match, MMR, filter, idempotent import, persisted settings and journal after reload, navigation, settings, fonts, widgets, install status, install, reinstall, rollback, occupied slot, scene, properties, undo, export, tray, restore window, exit: OK");
+                    if(Environment.ExitCode==0)File.WriteAllText(testReport,"font install, switch, backup, restore, conflict, manual match, MMR, filter, idempotent import, persisted settings and journal after reload, navigation, settings, fonts, widgets, search, accept, theme preview, hero icons, sounds, install status, install, reinstall, rollback, occupied slot, scene, properties, undo, export, tray, restore window, exit: OK");
                 };
                 exitTimer.Start();
                 await view.ExecuteScriptAsync("window.chrome.webview.postMessage('exit')");

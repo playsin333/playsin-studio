@@ -13,7 +13,7 @@ const heroIcons=new Map(heroCatalog.map(h=>[h.key,h.icon]));
 const itemNames=new Map(itemCatalog.map(i=>[i.key,i.title]));
 const itemIcons=new Map(itemCatalog.map(i=>[i.key,i.icon]));
 const slots=Object.keys(sceneTitles);
-const partGroups={background:'Фон лобби',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',hud:'Рамка HUD',portraits:'Портреты',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
+const partGroups={background:'Фон лобби',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',hud:'Рамка HUD',portraits:'Портреты',heroIcons:'Иконки героев',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
 const presetNames={stock:'Графит',torii:'Тории',aurora:'Полярная ночь',sunset:'Медный закат'};
 const panelNames={nav:'Верхняя панель',guild:'Гильдия',play:'Играть'};
 const field=(path,value)=>({path,value});
@@ -60,6 +60,7 @@ export function themeParts(data){
   }
   if(data.portrait)add('portraits','common','Общий портрет',[field(['portrait'],data.portrait)],{media:data.portrait.media,loop:data.portrait.loop});
   for(const [key,p] of Object.entries(data.heroPortraits||{}))add('portraits',key,heroNames.get(key)||key,[field(['heroPortraits',key],p)],{media:p.media,loop:p.loop});
+  for(const [key,icon] of Object.entries(data.heroIcons||{}))add('heroIcons',key,heroNames.get(key)||key,[field(['heroIcons',key],icon)],{media:icon});
   for(const [key,icon] of Object.entries(data.abilities||{})){
     const a=abilityByKey.get(key);
     add('abilities',key,a.hero+' · '+a.title,[field(['abilityIcons',key],icon),field(['abilityGifs',key],data.abilityGifs?.[key]),field(['abilityAnimations',key],data.abilityAnimations?.[key])],{media:icon});
@@ -85,6 +86,7 @@ export function selectedChanges(parts,ids,data,values,scope){
 
 export function originalSample(part,values){
   const [group,key]=part.id.split('/');
+  if(group==='heroIcons')return {media:values.heroIcons?.[key]||heroIcons.get(key)};
   if(group==='abilities')return {media:values.abilityIcons?.[key]||abilityByKey.get(key)?.icon};
   if(group==='items')return {media:values.itemIcons?.[key]||itemIcons.get(key)};
   if(group==='portraits'){
@@ -116,7 +118,7 @@ export function portableTheme(data,groups=themeParts(data),ids=new Set(groups.fl
 
 const readPath=(values,path)=>path.reduce((v,k)=>v?.[k],values);
 const keysOf=fields=>[...new Set(fields.map(f=>f.path[0]))];
-export const themeKeys=['scenes','features','portrait','heroPortraits','abilityIcons','abilityGifs','abilityAnimations','itemIcons','hudOverlay','soundOverrides'];
+export const themeKeys=['scenes','features','portrait','heroPortraits','heroIcons','abilityIcons','abilityGifs','abilityAnimations','itemIcons','hudOverlay','soundOverrides'];
 
 // Queue all reads in one transaction and schedule its writes before IndexedDB yields.
 export async function themeTransaction(storage,mode,keys,mutate){

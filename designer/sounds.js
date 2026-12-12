@@ -27,25 +27,63 @@ export async function bindSounds(storage){
   const standard=Object.keys(soundEvents).filter(k=>!k.startsWith('vo/'));
   const heroNames=new Map(heroCatalog.map(h=>[h.key,h.title]));
   for(const id of Object.keys(voiceGroups).sort((a,b)=>heroNames.get(a).localeCompare(heroNames.get(b))))hero.add(new Option(heroNames.get(id),id));
-  let limit=48;
+  const preview=new Audio(),sample=q('listenPreset'),wave=q('waveform'),changed=q('soundChanged');
+  preview.preload='none';audio.preload='none';
+  let limit=48,lastChange=null,paintToken=0;
+  async function plot(record){
+    const token=++paintToken;
+    wave.hidden=true;q('waveHint').hidden=false;
+    if(!record)return;
+    const pcm=new Int16Array(await record.media.slice(44).arrayBuffer());
+    if(token!==paintToken)return;
+    const ctx=wave.getContext('2d'),mid=wave.height/2;
+    ctx.clearRect(0,0,wave.width,wave.height);
+    ctx.fillStyle=getComputedStyle(document.body).getPropertyValue('--accent').trim()||'#66e4bc';
+    const bars=150,step=wave.width/bars;
+    for(let i=0;i<bars;i++){
+      const end=Math.floor((i+1)*pcm.length/bars);
+      let peak=0;
+      for(let j=Math.floor(i*pcm.length/bars);j<end;j++)peak=Math.max(peak,Math.abs(pcm[j]));
+      const h=Math.max(2,Math.round((mid-4)*Math.sqrt(peak/32768)));
+      ctx.fillRect(Math.floor(i*step),mid-h,4,h*2);
+    }
+    wave.hidden=false;q('waveHint').hidden=true;
+  }
+  wave.onclick=e=>{
+    if(Number.isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(1,e.offsetX/wave.clientWidth))*audio.duration;
+  };
+  preview.onplay=preview.onpause=preview.onended=()=>{sample.textContent=preview.paused||preview.ended?'Послушать пример':'Остановить пример'};
+  sample.onclick=async()=>{
+    if(!preview.paused){stop();return}
+    stop();note('');
+    preview.src=new URL('./assets/pak45/'+key+'.mp3',import.meta.url);
+    try{await preview.play()}catch(e){if(e.name!=='AbortError')note('Не удалось воспроизвести пример.')}
+  };
   function matches(){
     const keys=hero.value?voiceGroups[hero.value].map(stem=>'vo/'+hero.value+'/'+stem):standard;
     const words=query.value.trim().toLowerCase().split(/\s+/);
-    return keys.filter(k=>words.every(w=>(soundEvents[k]+' '+k).toLowerCase().includes(w)));
+    return keys.filter(k=>(!changed.checked||records[k])&&words.every(w=>(soundEvents[k]+' '+k).toLowerCase().includes(w)));
   }
   function filter(){limit=48;key=matches()[0]||'';note('');draw()}
-  query.oninput=hero.onchange=filter;more.onclick=()=>{limit+=48;draw()};
+  query.oninput=hero.onchange=changed.onchange=filter;more.onclick=()=>{limit+=48;draw()};
 
   function note(message){q('soundStatus').textContent=message}
-  function stop(){audio.pause();audio.currentTime=0;play.textContent='Прослушать'}
+  function stop(){preview.pause();preview.currentTime=0;audio.pause();audio.currentTime=0;play.textContent='Прослушать'}
   function draw(){
     stop();audio.removeAttribute('src');audio.load();
     if(url)URL.revokeObjectURL(url);url=null;
-    const keys=matches();more.hidden=keys.length<=limit;
+    const keys=matches();
+    if(!keys.includes(key))key=keys[0]||'';
+    changed.disabled=busy;
+    q('soundCount').textContent=keys.length+' из '+(hero.value?voiceGroups[hero.value].length:standard.length);
+    sample.hidden=!packEvents.has(key);sample.disabled=busy;
+    q('undoSound').disabled=busy||!lastChange;
+    more.hidden=keys.length<=limit;
     q('soundChoose').closest('.sound-details').hidden=!key;
     const preset=q('femaleVoice');preset.hidden=!packEvents.has(key);preset.disabled=busy;
     q('femaleVoicePack').disabled=busy;
     const record=records[key];
+    plot(record).catch(()=>{wave.hidden=true;q('waveHint').hidden=false});
     if(record){
       url=URL.createObjectURL(record.media);audio.src=url;
       q('soundFileName').textContent=record.name+' · '+((record.media.size-44)/176400).toLocaleString('ru-RU',{maximumFractionDigits:2})+' с';
@@ -62,12 +100,13 @@ export async function bindSounds(storage){
       const title=soundEvents[id];
       const button=document.createElement('button');button.type='button';button.dataset.event=id;button.disabled=busy;
       button.setAttribute('aria-pressed',String(id===key));button.textContent=title;
+      button.title=title;
       if(records[id]){const tag=document.createElement('small');tag.textContent='Заменён';button.append(tag)}
       button.onclick=()=>{key=id;note('');draw()};list.append(button);
     }
     document.dispatchEvent(new CustomEvent('studio-sounds-change',{detail:{count:Object.keys(records).length}}));
   }
-  async function saveChanges(changes){
+  async function saveChanges(changes,undo=false){
     let next;
     await storage('readwrite',s=>{
       const request=s.get('soundOverrides');
@@ -80,6 +119,7 @@ export async function bindSounds(storage){
       };
       return request;
     });
+    lastChange=undo?null:changes.map(([id])=>[id,records[id]||null]);
     records=next;
   }
   const save=(id,record)=>saveChanges([[id,record]]);
@@ -102,8 +142,14 @@ export async function bindSounds(storage){
   q('femaleVoice').onclick=()=>change(()=>usePack([key]));
   q('femaleVoicePack').onclick=()=>change(()=>usePack([...packEvents]));
   q('soundChoose').onclick=()=>file.click();
-  file.onchange=()=>{
-    const selected=file.files[0];file.value='';if(!selected)return;
+  q('undoSound').onclick=()=>change(async()=>{if(lastChange){await saveChanges(lastChange,true);note('Изменение отменено.')}});
+  file.onchange=()=>{const selected=file.files[0];file.value='';if(selected)upload(selected)};
+  const drop=document.querySelector('.sound-details');
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('receiving')};
+  drop.ondragleave=e=>{if(!drop.contains(e.relatedTarget))drop.classList.remove('receiving')};
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('receiving');if(e.dataTransfer.files[0])upload(e.dataTransfer.files[0])};
+  function upload(selected){
+    if(!key||busy)return;
     const id=key;
     change(async()=>{
       note('Подготовка аудио…');
@@ -118,7 +164,13 @@ export async function bindSounds(storage){
     change(async()=>{await save(id,{...records[id],volume:percent});note('Громкость сохранена.')});
   };
   q('soundReset').onclick=()=>{const id=key;change(async()=>{await save(id,null);note('Замена убрана из следующей сборки.')})};
-  play.onclick=async()=>{if(!audio.paused){stop();return}try{await audio.play()}catch{note('Не удалось воспроизвести аудио.')}};
+  play.onclick=async()=>{
+    if(!audio.paused){stop();return}
+    preview.pause();note('');
+    try{await audio.play()}catch(e){
+      if(e.name!=='AbortError')note(records[key]?'Не удалось воспроизвести аудио.':'Для прослушивания оригинала нужны игровые файлы Dota 2. Свой звук можно добавить и без игры.');
+    }
+  };
   audio.onplay=audio.onpause=audio.onended=()=>{play.textContent=audio.paused||audio.ended?'Прослушать':'Остановить'};
   document.addEventListener('studio-preview-refresh',()=>{if(document.body.dataset.page!=='sounds')stop()});
   window.addEventListener('pagehide',()=>{stop();if(url)URL.revokeObjectURL(url)});

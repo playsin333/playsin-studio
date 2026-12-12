@@ -5,7 +5,7 @@
     var active=-1, activeMovie='', lastRule=-1, clockGeneration=0;
     var choices=config.buttons||[], manual=-1, picker, toggle, caption, overlay, backdrop, menu;
     var rows=[], menuOpen=false;
-    var musicAddress=config.musicAddress, musicChoice=8, musicLayer, musicImage;
+    var musicAddress=config.musicAddress, musicChoice=8, musicLayer, musicImage, musicHint;
     var dashboard=page;
     while(dashboard.GetParent())dashboard=dashboard.GetParent();
     if(choices.length){
@@ -164,18 +164,18 @@
     }
     // Use the Image panel's intrinsic size as a small loopback status message.
     // A fresh panel prevents a previous image size from satisfying a new read.
-    function readMarker(kind,slot,g,done){
+    function readImageSize(url,current,done){
         var probe=$.CreatePanel('Image',page,'');
         probe.hittest=false;probe.style.width='fit-children';probe.style.height='fit-children';
         probe.style.opacity='0.01';probe.style.ignoreParentFlow=true;
         var deadline=Date.now()+1500;
-        probe.SetImage(musicAddress+kind+slot+'.png');
+        probe.SetImage(url);
         function measure(){
             if(!probe.IsValid())return;
-            if(g!==generation){probe.DeleteAsync(0);return;}
+            if(!page.IsValid()||!current()){probe.DeleteAsync(0);return;}
             var w=probe.contentwidth/(probe.actualuiscale_x||1);
             var h=probe.contentheight/(probe.actualuiscale_y||1);
-            if(w>=3 && h>=3){
+            if(w>=3 && h>=3 && w<=1025 && h<=1025){
                 probe.DeleteAsync(0);done([Math.round(w/4)-1,Math.round(h/4)-1]);return;
             }
             if(Date.now()>=deadline){probe.DeleteAsync(0);done(null);return;}
@@ -183,27 +183,62 @@
         }
         $.Schedule(.05,measure);
     }
+    // The local worker survives a Studio exit. The shop also publishes a
+    // dashboard attribute, so its rolls are visible before the next disk sync.
+    var candyCount=0,candyReadAfter=0;
+    function refreshCandy(){
+        if(!config.candy||active<0||!page.BHasClass('PageVisible'))return;
+        var widgets=config.scenes[active].widgets, item=null;
+        if(!widgets||!widgets.items)return;
+        for(var i=0;i<widgets.items.length;i++)if(widgets.items[i].key==='candies'){item=widgets.items[i];break;}
+        if(!item)return;
+        var count=Math.max(config.candy.seed||0,candyCount,dashboard.GetAttributeInt('playsin_candy_count',0));
+        item.text='Лавка конфет\nКруток: '+String(count).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+        var label=page.FindChildTraverse('StudioWidgetText_candies');
+        if(label && label.IsValid() && label.text!==item.text)label.text=item.text;
+        var address=config.candy.address, now=Date.now();
+        if(!address||now<candyReadAfter)return;
+        candyReadAfter=now+5000;
+        var cycle=clockGeneration;
+        function current(){return cycle===clockGeneration && page.BHasClass('PageVisible');}
+        function read(part,low){
+            readImageSize(address+'candy/count/'+part+'/'+now+'/state.png',current,function(pair){
+                if(!pair)return;
+                var half=pair[0]+256*pair[1];
+                if(!part){read(1,half);return;}
+                var total=low+half*65536;
+                if(total<=999999999){candyCount=total;refreshCandy();}
+            });
+        }
+        read(0,0);
+    }
     function pollMusic(g){
         if(g!==generation||!page.IsValid())return;
-        var slot=sample++%2;
+        var slot=sample++%2, version='?v='+Date.now();
+        function readMarker(kind,done){
+            readImageSize(musicAddress+kind+slot+'.png'+version,function(){return g===generation;},done);
+        }
         function again(){if(g===generation)$.Schedule(.75,function(){pollMusic(g);});}
-        function clear(){track=clock=-1;length=0;timeline.visible=false;musicImage.visible=false;dock.visible=false;}
-        readMarker('state',slot,g,function(state){
-            if(!state){clear();again();return;}
+        function clear(message){
+            track=clock=-1;length=0;timeline.visible=false;musicImage.visible=false;dock.visible=false;
+            musicHint.text=message||'Включите музыку в выбранном плеере';musicHint.visible=full;
+        }
+        readMarker('state',function(state){
+            if(!state){clear('Откройте Playsin Studio и оставьте её в трее');again();return;}
             placeDock(state[0]%3);
             state[0]=Math.floor(state[0]/3);
             if(!state[0]||(!full&&!side)){clear();again();return;}
             if(track===state[0]&&clock===state[1]){again();return;}
             var remaining=3,parts={};
             ['duration','mode','position'].forEach(function(kind){
-                readMarker(kind,slot,g,function(value){
+                readMarker(kind,function(value){
                     parts[kind]=value;
                     if(--remaining)return;
                     if(!parts.duration||!parts.mode||!parts.position){clear();again();return;}
                     if(track!==state[0]){
-                        (full?musicImage:compactImage).SetImage(musicAddress+(full?'card':'widget')+(cardSlot++%2)+'.png');
+                        (full?musicImage:compactImage).SetImage(musicAddress+(full?'card':'widget')+(cardSlot++%2)+'.png'+version);
                     }
-                    musicImage.visible=full;dock.visible=!full;
+                    musicHint.visible=false;musicImage.visible=full;dock.visible=!full;
                     track=state[0];clock=state[1];speed=parts.mode[0]/16;
                     length=parts.duration[0]+256*parts.duration[1];
                     anchor=parts.position[0]+256*parts.position[1];stamp=Date.now();
@@ -245,6 +280,9 @@
             musicCard.style.horizontalAlign='center';musicCard.style.verticalAlign='center';
             musicImage=$.CreatePanel('Image',musicCard,'PlaysinMusicCard');
             musicImage.style.width='100%';musicImage.style.height='100%';
+            musicHint=$.CreatePanel('Label',musicCard,'PlaysinMusicHint');
+            musicHint.style.horizontalAlign='center';musicHint.style.verticalAlign='center';
+            musicHint.style.fontSize='22px';musicHint.style.color='#c0c6ce';musicHint.visible=false;
             timeline=$.CreatePanel('Panel',musicCard,'PlaysinTimeline');
             timeline.style.width='340px';timeline.style.height='43px';timeline.style.horizontalAlign='center';
             var rail=$.CreatePanel('Panel',timeline,'');
@@ -281,7 +319,7 @@
         running=visible;full=nextFull;musicNode=node;generation++;
         musicLayer.visible=full;dock.visible=false;
         if(visible){
-            track=clock=-1;length=0;timeline.visible=false;musicImage.visible=false;
+            track=clock=-1;length=0;timeline.visible=false;musicImage.visible=false;musicHint.visible=false;
             pollMusic(generation);musicTick(generation);
         }
     }
@@ -327,6 +365,7 @@
             page.SetAttributeInt('dota_studio_active_rule',lastRule);
             $.Msg('[Dota Studio] scene='+active+' rule='+lastRule+' movie='+activeMovie+' | '+config.scenes[active].title+' · '+(lastRule?'Правило №'+lastRule:'Обычное лобби'));
         }
+        if(node && config.candy)refreshCandy();
         if(node && musicAddress)showMusic(node,page.BHasClass('PageVisible'),manual===musicChoice);
         return node ? 1 : 0.1;
     }

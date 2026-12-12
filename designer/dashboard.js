@@ -1,4 +1,5 @@
 import { readReplay } from './replay-info.js';
+import {bindMatchFeed,isAutomatic,visibleMatches} from './match-feed.js';
 const $=id=>document.getElementById(id);
 function element(tag,text,cls){
   const node=document.createElement(tag);
@@ -41,8 +42,14 @@ export function normaliseMatch(m){
   if(Number.isSafeInteger(m.recordingSeconds)&&m.recordingSeconds>=0&&m.recordingSeconds<604800)row.recordingSeconds=m.recordingSeconds;
   return row;
 }
-const identity=m=>JSON.stringify([m.time,m.hero.toLocaleLowerCase('ru-RU'),m.ranked]);
-export function bindDashboard(settings,persist,status){
+const identity=m=>m.matchId?'id:'+m.matchId:JSON.stringify([m.time,m.hero.toLocaleLowerCase('ru-RU'),m.ranked]);
+export function bindDashboard(settings,persist,status,heroes=[]){
+  const heroNames=new Map(),heroSearch=new Map();
+  for(const hero of heroes){
+    const labels=[hero.title,hero.key,...hero.aliases].join(' ').toLocaleLowerCase('ru-RU');
+    heroNames.set(hero.key,hero.title);
+    for(const label of [hero.key,hero.title])heroSearch.set(label.toLocaleLowerCase('ru-RU'),labels);
+  }
   const modes=['graphite','copper','ice','olive'];
   function paint(){
     const mode=modes.includes(settings.tone)?settings.tone:'graphite';
@@ -99,6 +106,8 @@ export function bindDashboard(settings,persist,status){
     fields.replaceChildren();
     function field(label,value) { fields.append(element('dt',label),element('dd',value)); }
     $('detailHero').textContent=row.hero;
+    $('editMatchDetail').hidden=isAutomatic(row);
+    if(isAutomatic(row))field('Источник','Последний матч из Dota');
     field('Дата и время',dateLabel(row.time));field('Режим',kind(row));
     field('Исход',resultLabel[row.result]||'Не указан');
     field('Убийства / смерти / помощи',row.score||'Не указаны');
@@ -116,7 +125,7 @@ export function bindDashboard(settings,persist,status){
     const end=shiftDay(start,6),today=dayKey(new Date()),grid=$('weekGrid');
     $('weekRange').textContent=localDate(start,{day:'numeric',month:'short',year:start.getFullYear()!==end.getFullYear()?'numeric':undefined})+' — '+localDate(end,{day:'numeric',month:'short',year:'numeric'});
     // Imported records can also be dated in the future.
-    const latest=rows.reduce((time,row)=>Math.max(time,row.time),Date.now()/1000);
+    const latest=visibleMatches(rows).reduce((time,row)=>Math.max(time,row.time),Date.now()/1000);
     $('weekNext').disabled=start>=weekStart(new Date(latest*1000));
     grid.replaceChildren();
     for(let i=0;i<7;i++){
@@ -134,7 +143,11 @@ export function bindDashboard(settings,persist,status){
   }
   function draw(){
     const filter=$('matchFilter').value,needle=$('journalHero').value.trim().toLocaleLowerCase('ru-RU');
-    const selected=rows.filter(m=>(filter==='all'||m.ranked)&&m.hero.toLocaleLowerCase('ru-RU').includes(needle)).slice().sort((a,b)=>b.time-a.time);
+    const all=visibleMatches(rows);
+    const selected=all.filter(m=>{
+      const name=m.hero.toLocaleLowerCase('ru-RU');
+      return (filter==='all'||m.ranked)&&(heroSearch.get(name)||name).includes(needle);
+    }).sort((a,b)=>b.time-a.time);
     const week=summariseWeek(selected,start);
     calendar(week);
     const visible=dayFilter?selected.filter(row=>dayKey(new Date(row.time*1000))===dayFilter):weekFilter?week.rows:selected;
@@ -150,21 +163,24 @@ export function bindDashboard(settings,persist,status){
       for(const item of m.items)items.append(element('span',item));
       recent.insertBefore(items,button);
     }else{
-      recent.append(element('h3',rows.length?'Матчей в выборке нет':'Первый матч'),element('p',rows.length?'Измените дату, имя героя или тип матчей.':'Запишите игру, откройте повтор .dem или импортируйте журнал JSON.'));
+      recent.append(element('h3',all.length?'Матчей в выборке нет':'Первый матч'),element('p',all.length?'Измените дату, имя героя или тип матчей.':'Запишите игру, откройте повтор .dem или импортируйте журнал JSON.'));
     }
     for(const row of visible.slice(0,limit)){
       const line=element('div',null,'log-row');
       const open=element('button',null,'journal-row-link');open.type='button';open.ariaLabel='Карточка матча '+row.hero+', '+dateLabel(row.time);open.onclick=()=>detail(row);
       open.append(element('b',row.hero),element('small',dateLabel(row.time)));
       line.append(open,element('span',row.score||'—'),element('span',resultLabel[row.result]||'—',row.result||''),element('span',delta(row)===null?'—':signed(delta(row))+' MMR'));
-      const edit=element('button','Изменить','edit-match');edit.type='button';edit.ariaLabel='Изменить запись: '+row.hero;edit.onclick=()=>openEditor(row);line.append(edit);
+      if(isAutomatic(row))line.append(element('small','Из Dota','journal-source'));
+      else {
+        const edit=element('button','Изменить','edit-match');edit.type='button';edit.ariaLabel='Изменить запись: '+row.hero;edit.onclick=()=>openEditor(row);line.append(edit);
+      }
       list.append(line);
     }
     if(visible.length>limit){const more=element('button','Ещё матчи');more.onclick=()=>{limit+=25;draw()};list.append(more)}
-    $('exportMatches').disabled=!rows.length;
+    $('exportMatches').disabled=!all.length;
   }
   function refreshHeroOptions(){
-    const names=Array.from(new Set(rows.map(row=>row.hero))).sort((a,b)=>a.localeCompare(b,'ru'));
+    const names=Array.from(new Set(visibleMatches(rows).map(row=>row.hero))).sort((a,b)=>a.localeCompare(b,'ru'));
     $('journalHeroes').replaceChildren(...names.slice(0,500).map(name=>{const option=element('option');option.value=name;return option}));
   }
   function moveWeek(jump){start=jump===0?weekStart(new Date()):shiftDay(start,7*jump);weekFilter=true;dayFilter='';limit=25;draw()}
@@ -178,7 +194,7 @@ export function bindDashboard(settings,persist,status){
     if(!await persist()){
       settings.matches=previous;throw Error('Не удалось сохранить журнал на этом компьютере.');
     }
-    rows=next;refreshHeroOptions();draw();
+    rows=next;refreshHeroOptions();draw();document.dispatchEvent(new Event('studio-widgets-change'));
   }
   async function merge(incoming,base=rows){
     const all=new Map(base.map(m=>[identity(m),m]));
@@ -231,7 +247,7 @@ export function bindDashboard(settings,persist,status){
     const file=e.target.files[0];if(!file)return;
     try{
       replay=await readReplay(file);
-      const existing=replay.matchId&&rows.find(row=>row.matchId===replay.matchId);
+      const existing=replay.matchId&&visibleMatches(rows).find(row=>row.matchId===replay.matchId);
       if(existing){note('Этот повтор уже есть в журнале');detail(existing);return}
       $('replayMeta').textContent=[replay.matchId?'ID '+replay.matchId:'',replay.recordingSeconds!=null?'Длительность записи '+recordingLabel(replay.recordingSeconds):''].filter(Boolean).join(' · ');
       const select=$('replayHero'),placeholder=element('option','Выберите героя');placeholder.value='';
@@ -251,7 +267,7 @@ export function bindDashboard(settings,persist,status){
     const player=replay.players[Number(selection)];if(!player)return;
     $('replayDialog').close();openEditor(null);draftReplay=replay;
     const f=form.elements;const name=player.hero.replaceAll('_',' ');
-    f.hero.value=name.charAt(0).toUpperCase()+name.slice(1);
+    f.hero.value=heroNames.get(player.hero)||name.charAt(0).toUpperCase()+name.slice(1);
     f.result.value=replay.winner?(replay.winner===player.team?'win':'loss'):'';
     f.when.value='';f.ranked.value='';f.when.focus();$('entryTitle').textContent='Матч из повтора';
   };
@@ -267,8 +283,12 @@ export function bindDashboard(settings,persist,status){
     finally{e.target.value=''}
   };
   $('exportMatches').onclick=()=>{
-    const blob=new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);
+    const blob=new Blob([JSON.stringify(visibleMatches(rows),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);
     const link=element('a');link.href=url;link.download='Dota-Studio-matches.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
   };
+  bindMatchFeed(settings,()=>{
+    if($('journalDetail').open&&focusedRow&&!visibleMatches(rows).includes(focusedRow))$('journalDetail').close();
+    refreshHeroOptions();draw();
+  });
   refreshHeroOptions();draw();
 }

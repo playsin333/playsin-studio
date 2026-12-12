@@ -38,6 +38,11 @@
 #detailFields dt { font-size:12px; color:#b9bfc4; padding-right:8px }
 #replayDialog p { color:#bec4c9; line-height:1.5; font-size:13px }
 #journalStatus:empty { display:none }
+.journal-sync { display:flex; flex-wrap:wrap; gap:7px 14px; align-items:center; background:#21292a; border:1px solid #3e4e4e; border-radius:10px; padding:12px 15px }
+.journal-sync label { display:flex; align-items:center; gap:7px; color:#f1f3f1; font-weight:600 }
+.journal-sync button { margin-left:auto; padding:6px 12px }
+.journal-sync small { flex:1 0 100%; color:#b6c4c6; font-size:12px; line-height:1.55 }
+.journal-sync output,.journal-source { color:#a0d7c0; font-size:12px }
 @media(max-width:650px) {
   .week-heading { flex-wrap:wrap }
   #weekGrid { gap:2px }

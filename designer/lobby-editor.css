@@ -118,6 +118,25 @@ body.editing #board.zones:not(.compare) :is(.skin-surface,.chat,.profile,.party-
 
 #props .lobby-feature-switch{display:flex;align-items:center;gap:8px;margin:8px 0;color:var(--text);cursor:pointer}
 #props .lobby-feature-switch input{width:auto;margin:0}
+#props #milanaBackground {
+  position:relative;display:block;margin:0 0 14px;padding:48px 12px 10px;border:1px solid #505d6b;
+  border-radius:10px;overflow:hidden;text-align:left;white-space:normal;
+  background:linear-gradient(180deg,#07132208 10%,#080f17f5 88%),url('assets/milana.webp') center 34%/cover;
+  color:#fff;font-size:14px;font-weight:650;line-height:1.35;
+}
+#milanaBackground span {display:block;color:#ced7df;font-size:12px;font-weight:450}
+#props #milanaBackground:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:var(--accent)}
+#milanaBackground::before {
+  content:"▶  0:08";position:absolute;top:8px;left:8px;padding:4px 7px;
+  border-radius:6px;color:white;background:#091018c9;font:600 11px/1.2 "Segoe UI",sans-serif;
+}
+#milanaBackground[aria-pressed=true]::before {content:"✓ Выбрано";background:var(--accent);color:var(--accent-ink)}
+#milanaBackground[aria-pressed=true]:hover::before {content:"Убрать фон"}
+@media(max-width:820px) {
+  body.editing #lobbyPage .inspect:has(#milanaBackground) {padding-top:10px}
+  #props:has(#milanaBackground) h3 {margin:6px 0 8px;font-size:18px}
+  #props #milanaBackground {padding-top:32px;margin-bottom:8px;background-position:center 24%}
+}
 
 body.editing #lobbyPage aside {overflow:visible;position:relative;z-index:5;justify-content:space-between}
 #layerPicker summary {cursor:pointer;padding:7px 12px;border:1px solid #49534d;border-radius:5px}

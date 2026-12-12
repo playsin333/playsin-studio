@@ -22,17 +22,23 @@ const accept=await source('auto-accept');
 for(const end of ['automatic','manual','decline','closed','hidden','late']){
   let valid=true,hidden=end==='late',accepted=false,fired=0;
   const timers=[],listeners=new Map(),button={enabled:true,actuallayoutwidth:40,IsValid:()=>valid};
-  const decline={},prompt={BHasClass:()=>accepted};
+  button.BHasClass=()=>false;
+  const decline={IsValid:()=>valid},prompt={IsValid:()=>valid,BHasClass:key=>key==='Accepted'&&accepted};
   const popup={IsValid:()=>valid,BHasClass:()=>hidden,FindChildTraverse:id=>({Button0:button,Button1:decline,PopupAcceptDeclineMatchPanel:prompt})[id]};
   runInNewContext(accept,{$:{GetContextPanel:()=>popup,Schedule:(s,cb)=>timers.push([s,cb]),
     RegisterEventHandler:(_,p,cb)=>listeners.set(p,cb),DispatchEvent:(_,p)=>{assert.equal(p,button);fired++}}});
   timers.shift()[1]();
   if(end==='late'){hidden=false;timers.shift()[1]();}
-  const [delay,fire]=timers.shift();assert.equal(delay,3);
+  assert.ok(timers.length>0);
   if(end==='manual'){listeners.get(button)();accepted=true}
   if(end==='decline')listeners.get(decline)();
   if(end==='closed')valid=false;if(end==='hidden')hidden=true;
-  fire();assert.equal(fired,end==='automatic'||end==='late'?1:0);
+  let elapsed=0;
+  while(timers.length){
+    const [delay,fire]=timers.shift();elapsed+=delay;assert.ok(elapsed<=3.001);fire();
+  }
+  if(end==='automatic'||end==='late')assert.ok(Math.abs(elapsed-3)<.001);
+  assert.equal(fired,end==='automatic'||end==='late'?1:0);
 }
 const stats=await source('stat-site');
 for(const site of ['OpenDota','STRATZ','Dotabuff'])for(const kind of ['players','matches']){

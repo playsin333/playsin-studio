@@ -9,7 +9,7 @@ import {studioLayers} from './lobby-layers.js';
 import {panelResources,transparentHomeNav,homeLogoTexture} from './panel-skins.js';
 import {labelTables,tooltipNumbers} from './label-values.js';
 import {patchLanguage,selectedTranslations} from './english.js';
-import {abilityResources} from './abilities-pack.js';
+import {abilityResources,heroIconResources} from './abilities-pack.js';
 import {itemResources,pngTexture} from './items-pack.js';
 import {soundResources} from './sound-pack.js';
 import {hudResources} from './hud-pack.js';
@@ -45,7 +45,7 @@ function writeSlot(resource,marker,capacity,value){
 }
 async function lobbyFiles(cards,movie,features,scene,clearNav,mediaRows){
   if(features.widgets?.lastRanked)await loadMatchImages();
-  const entries=widgetEntries(features,scene);
+  const entries=widgetEntries(features,scene,false,true);
   const textures=[],media=await packMediaWidgets(mediaRows,textures);
   const showWidgets=entries.length>0||media.length>0;
   const homeMovie=movie&&!features.dashboardBackground;
@@ -154,7 +154,7 @@ export async function makePack(cards,movie,features={},options={}){
     if(!style){style=['vcss_c','panorama/styles','play',await bytes('modules/panel-play.vcss_c')];files.push(style);}
     style[3]=appendCss(style[3],new TextDecoder().decode(await bytes('modules/ranked-panel.css'))+(contrast.play||''));
   }
-  for(const [selection,encode] of [[options.items,itemResources],[options.abilities,abilityResources]]){
+  for(const [selection,encode] of [[options.items,itemResources],[options.abilities,abilityResources],[options.heroIcons,heroIconResources]]){
     if(!selection?.length)continue;
     for(const {path,data} of await encode(selection,features.personalAbilityIcons===true)){
       const slash=path.lastIndexOf('/'),dot=path.lastIndexOf('.');

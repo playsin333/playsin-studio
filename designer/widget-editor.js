@@ -2,6 +2,8 @@ import {musicAvailable,musicEnabled,setMusicSide} from './music-widget.js';
 import {canvasHistory,recordCanvasEdit,discardCanvasEdit,undoCanvasEdit} from './canvas-history.js';
 import {setupMatchCardEditor} from './match-card-editor.js';
 import {loadMatchImages} from './match-card.js';
+import {matchFeedStatus,statKeys,visibleMatches} from './match-feed.js';
+import {candyStatusText} from './candy.js';
 import {arrangement,paintWidgets,palette,resetWidgetLayout,widgetConfig,widgetEntries,widgetSpecs} from './widgets.js';
 
 const scenes={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
@@ -15,10 +17,9 @@ const notes={
   todayHero:'Герой с наибольшим числом записей в журнале за сегодня. При одинаковом числе игр виджет показывает ничью.',
   resultStreak:'Последовательность одинаковых исходов начиная с самой свежей игры. Неизвестный исход или неоднозначный порядок прерывает счёт.',
   week:'Матчи за семь календарных дней, включая сегодня. Сумма Δ MMR и её покрытие учитывают рейтинговые игры с известными значениями до и после.',
-  candies:'Прежнее число круток плюс подтверждённые замены из импортированной истории.',
+  candies:'Включите «Лавка конфет» в разделе «Фишки» и примените проект. При замене наград счётчик обновится автоматически.',
   patch:'В игре открывает описание обновления 7.42.',shop:'В игре открывает страницу лавки Dark Carnival при её доступности.'
 };
-const snapshots=new Set(['lastFive','lastRanked','week','candies','todayBalance','todayHero','resultStreak']);
 function opt(select,key,title){select.add(new Option(title,key))}
 function element(tag,cls,text){
   const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;
@@ -45,7 +46,9 @@ export function setupWidgetEditor(settings,persist,refresh){
       </div>
       <div class="we-inspector">
         <div class="we-ins-head"><h2 id="weTitle"></h2><label class="we-toggle" for="weSelectedEnabled">В сборке <span id="weToggleHolder"></span></label></div>
-        <p id="weNote"></p><button id="weMatchComposition" type="button" hidden>Настроить композицию матча…</button>
+        <p id="weNote"></p>
+        <div id="weSource" hidden><span id="weFeed"></span><button type="button" id="weJournal">К журналу</button><button type="button" id="weCandy">Настроить лавку</button></div>
+        <button id="weMatchComposition" type="button" hidden>Настроить композицию матча…</button>
         <label class="we-sign" hidden>Текст подписи<input id="widget-text" type="text" maxlength="40" placeholder="Моё лобби"></label>
         <label class="we-date" hidden>Формат даты<select id="widget-longDate"><option value="false">Числа</option><option value="true">Число и месяц</option></select></label>
         <div class="we-grid">
@@ -73,6 +76,39 @@ export function setupWidgetEditor(settings,persist,refresh){
   for(const pct of [40,50,60,70,85,100,115,130,150,180])opt($('weSize'),String(pct/100),pct+' %');
   for(const [k,[title]] of Object.entries(palette))opt($('widget-colour'),k,title);
   const tell=text=>{$('weStatus').textContent=text};
+  $('weJournal').onclick=()=>{
+    document.dispatchEvent(new Event('studio-close-widget-dock'));
+    document.querySelector('.sections [data-page="widgets"]')?.click();
+    document.getElementById('openMatchJournal').click();
+  };
+  $('weCandy').onclick=()=>{
+    const pageElement=id=>document.getElementById(id);
+    if(!settings.candy){
+      pageElement('candyEnabled').click();
+      showSource();
+      return;
+    }
+    document.dispatchEvent(new Event('studio-close-widget-dock'));
+    document.querySelector('.sections [data-page=features]').click();
+    pageElement('search').value='';pageElement('enabledOnly').checked=false;
+    document.querySelector('[data-feature=candy] .feature-pick').click();
+    pageElement('previewTitle').scrollIntoView({block:'nearest'});
+  };
+  function showSource(){
+    const stats=statKeys.has(selected),candy=selected==='candies';
+    $('weSource').hidden=!stats&&!candy;
+    $('weJournal').hidden=!stats;
+    $('weCandy').hidden=!candy;
+    if(candy)$('weCandy').textContent=settings.candy?'Настроить лавку':'Включить счётчик';
+    if(candy)$('weFeed').textContent=candyStatusText(settings);
+    if(stats){
+      const count=visibleMatches(settings.matches).length;
+      const where=globalThis.playsinMusicAddress?'Для обновления в игре оставьте Studio в трее.':'В пакете останутся данные ручного журнала на момент сборки.';
+      $('weFeed').textContent=matchFeedStatus()+' · '+count+' в журнале. '+where;
+    }
+  }
+  document.addEventListener('studio-match-status',showSource);
+  document.addEventListener('studio-candy-change',()=>{showSource();if(!drag)drawLayer();});
   const shot=()=>({clock:!!settings.clock,widgets:structuredClone(settings.widgets||{})});
   const restore=prev=>{settings.clock=prev.clock;settings.widgets=prev.widgets};
   function saveChange(change,message){
@@ -176,7 +212,7 @@ export function setupWidgetEditor(settings,persist,refresh){
     const r=arrangement(config,scene,selected);
     host.querySelector('.we-toggle').htmlFor='widget-'+selected;
     $('weTitle').textContent=widgetSpecs[selected][0];$('weMatchComposition').hidden=selected!=='lastRanked';
-    $('weNote').textContent=notes[selected]+(snapshots.has(selected)?' В игре показывается снимок на момент сборки.':'');
+    $('weNote').textContent=notes[selected];showSource();
     $('weX').max=1920-r.w;$('weY').max=1080-r.h;
     $('weX').value=drag?.x??r.x;$('weY').value=drag?.y??r.y;
     $('weVisible').checked=r.visible;$('widget-colour').value=r.colour;
@@ -192,7 +228,7 @@ export function setupWidgetEditor(settings,persist,refresh){
   }
   const matchRect=()=>arrangement(widgetConfig(settings),currentScene(),'lastRanked');
   const openCard=setupMatchCardEditor({
-    read:()=>matchRect().card,rows:()=>settings.matches,sceneTitle:()=>scenes[currentScene()],
+    read:()=>matchRect().card,rows:()=>visibleMatches(settings.matches),sceneTitle:()=>scenes[currentScene()],
     colour:()=>(palette[matchRect().colour]||palette.ivory)[1],enabled:()=>Boolean(settings.widgets.lastRanked&&matchRect().visible),
     apply:(card,on)=>saveChange(()=>{
       selected='lastRanked';setRect({card,visible:on});if(on)settings.widgets.lastRanked=true;

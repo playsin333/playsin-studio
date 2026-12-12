@@ -24,7 +24,7 @@ export function setupMatchCardEditor({read,rows,sceneTitle,colour,enabled,apply}
     const button=document.createElement('button');button.type='button';button.dataset.preset=id;
     const mini=document.createElement('span');mini.className='mc-mini';mini.ariaHidden='true';
     const c=presetCard(id);
-    for(const p of matchParts(c,null)){
+    for(const p of matchParts(c,null,c.width,c.height,true)){
       const shape=document.createElement('i');shape.dataset.part=p.key;stylePart(shape,p,c.width,c.height);mini.append(shape);
     }
     button.append(mini,document.createTextNode(title));button.onclick=()=>{model=presetCard(id,model.source);render()};$('mcPresets').append(button);
@@ -46,7 +46,7 @@ export function setupMatchCardEditor({read,rows,sceneTitle,colour,enabled,apply}
     $('mcSource').value=model.source;$('mc-width').value=model.width;$('mc-height').value=model.height;partSelect.value=selected;
     activeRow=latestCardMatch(rows(),model.source);
     $('mcRecord').textContent=(activeRow?activeRow.hero+' · '+new Date(activeRow.time*1000).toLocaleString('ru-RU'):'В журнале нет однозначной подходящей записи.')+(imagesReady?'':' · Каталог изображений недоступен.');
-    for(const p of matchParts(model,activeRow)){
+    for(const p of matchParts(model,activeRow,model.width,model.height,true)){
       const node=nodes.get(p.key);stylePart(node,p,model.width,model.height);
       node.setAttribute('aria-pressed',p.key===selected);node.dataset.empty=String(!p.icon&&!p.text);
       if(p.icon){
@@ -89,6 +89,7 @@ export function setupMatchCardEditor({read,rows,sceneTitle,colour,enabled,apply}
     p.x+=dir[0]*step/model.width;p.y+=dir[1]*step/model.height;render();
   };
   dialog.addEventListener('close',()=>stop(null,true));
+  document.addEventListener('studio-widgets-change',()=>{if(dialog.open&&!drag)render();});
   $('mcReset').onclick=()=>{model=presetCard('strip',model.source);render()};
   $('mcApply').onclick=()=>{apply(normaliseMatchCard(model),$('mcEnabled').checked);dialog.close()};
   partSelect.onchange=()=>choose(partSelect.value);$('mcSource').onchange=e=>{model.source=e.target.value;render()};

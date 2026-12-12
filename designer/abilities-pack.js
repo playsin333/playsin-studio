@@ -7,6 +7,12 @@ async function catalogue(name) {
 }
 
 export const [abilityCatalog, heroCatalog] = await Promise.all([catalogue('catalog'), catalogue('heroes')]);
+// This is the wide hero thumbnail from prepare_abilities.py, separate from HUD movies.
+export const heroIconCatalog=heroCatalog.map(({key,title,icon})=>({
+  key,title,icon,width:256,height:144,path:'panorama/images/heroes/npc_dota_hero_'+key+'_png.vtex_c'
+}));
+export const heroIconByKey=new Map(heroIconCatalog.map(h=>[h.key,h]));
+export const heroIconResources=entries=>catalogueIconResources(entries,heroIconByKey);
 export const abilityByKey = new Map(abilityCatalog.map(ability => [ability.key, ability]));
 
 export async function abilityResources(selection, personal=false) {

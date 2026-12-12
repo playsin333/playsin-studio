@@ -1,3 +1,4 @@
+import {starterThemes} from './starter-themes.js';
 import {desaturation} from './backdrop-contrast.js';
 import {applyParts,originalSample,portableTheme,projected,selectedChanges,themeKeys,themeParts,themeTransaction,themeUndoKey,undoParts} from './theme-parts.js';
 import {buildPanelSurface,createSkinPainter,placeGuild} from './panel-editor.js';
@@ -170,6 +171,18 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     try{const {data,title,description,saved=false}=await source();if(token===request)await open(data,title,description,token,saved)}
     catch(err){if(token===request)report(err)}
   }
+  const suggestions=element('section','starter-themes');
+  const starters=element('div','themes-grid');
+  for(const entry of starterThemes()){
+    const tile=button('theme-tile','',()=>load(async()=>({...entry,saved:true}),'Открываем набор…'));
+    tile.dataset.preset=entry.preset;
+    const image=element('img');image.alt='';image.src='assets/'+entry.preset+'.webp';
+    const legend=element('span','theme-legend');
+    legend.append(element('strong','',entry.title),element('span','theme-blurb',entry.description),element('span','theme-preview-link','Примерить →'));
+    tile.append(image,legend);starters.append(tile);
+  }
+  suggestions.append(element('h2','','Готовые наборы'),starters,element('h2','','Моя коллекция'));
+  $('themesEmpty').before(suggestions);
   async function gallery(){
     const version=++paintId;
     try{
@@ -228,6 +241,8 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
       const row={key:'theme:'+crypto.randomUUID(),title,description:$('themeNote').value.trim(),cover};
       await themeTransaction(storage,'readwrite',[indexKey],(s,v)=>{s.put(blob,row.key);s.put([row,...(v[indexKey]||[])],indexKey)});
       saveDialog.close();if(dialog.open)dialog.close();saving=null;await gallery();$('themeStatus').textContent='Тема сохранена в вашей коллекции.';
+      if(document.body.dataset.page==='home')document.querySelector('.sections [data-page=themes]').click();
+      $('themeCatalog').scrollIntoView({block:'nearest'});
     }catch(err){$('themeSaveError').textContent=err.message}
     finally{busy=false;$('themeConfirmSave').disabled=false;$('themeCancelSave').disabled=false}
   };

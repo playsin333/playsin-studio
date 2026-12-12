@@ -4,7 +4,7 @@ import {featureOptions} from './profile-options.js';
 import {loopCanvas} from './loop-media.js';
 import {portraitCrop,readPortrait} from './portrait.js';
 import {englishGroups} from './english.js';
-import {candySessions,candyTotal} from './candy.js';
+import {candySessions,candyTotal,candyDisplayTotal,candyStatusText} from './candy.js';
 function el(tag,cls,value){
   const node=document.createElement(tag);
   if(cls)node.className=cls;
@@ -44,9 +44,9 @@ export function viewGameImage(asset,alt){
 }
 export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHistory,refreshFeatures}){
   let mode='after',retryAllowed=true,acceptResult='',generation=0,ownedUrl=null;
-  let active=null,openExamples=false;
+  let active=null,openExamples=false,countdown=0;
   function clear(){
-    generation++;
+    clearInterval(countdown);generation++;
     for(const n of area.querySelectorAll('video')){n.pause();n.removeAttribute('src');n.load()}
     area.replaceChildren();
     if(ownedUrl){URL.revokeObjectURL(ownedUrl);ownedUrl=null}
@@ -54,31 +54,52 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
   function accept(){
     const sample=el('div','accept-dialog'),options=el('label','accept-availability');
     const flag=el('input');flag.type='checkbox';flag.checked=retryAllowed;flag.id='sampleRetryAllowed';
-    flag.onchange=()=>{retryAllowed=flag.checked;acceptResult='';render('accept');document.getElementById(flag.id)?.focus()};
-    options.append(flag,'Игра разрешает повторный поиск');
+    flag.onchange=()=>{retryAllowed=flag.checked;acceptResult='';render(active);document.getElementById(flag.id)?.focus()};
+    options.append(flag,'Доступен повторный поиск');
     const title=el('strong','accept-title',acceptResult||'Матч найден'),actions=el('div','sample-actions-live');
+    const marker=el('span','match-mark',acceptResult==='Матч принят'?'✓':acceptResult==='Матч отклонён'?'×':'');
+    const hint=el('span','accept-hint',acceptResult?'Демонстрация завершена':'Подтвердите готовность к игре');
+    sample.dataset.state=acceptResult==='Матч отклонён'?'declined':acceptResult?'done':'ready';
     title.setAttribute('aria-live','polite');
-    function setState(state){acceptResult=state;render('accept');document.getElementById('sampleReplay')?.focus()}
+    function setState(state){acceptResult=state;render(active);document.getElementById('sampleReplay')?.focus()}
     if(!acceptResult){
       actions.append(action('Принять',()=>setState('Матч принят'),'sampleAccept'),
         retryAllowed?action('Искать заново',()=>setState('Поиск возобновлён'),'sampleRetry'):
         action('Отклонить',()=>setState('Матч отклонён'),'sampleDecline'));
-    }else actions.append(action('Повторить пример',()=>{acceptResult='';render('accept');document.getElementById('sampleAccept')?.focus()},'sampleReplay'));
-    sample.append(el('small','sample-caption','Локальная демонстрация'),title,actions);
-    area.append(sample,options);
+    }else actions.append(action('Повторить',()=>{acceptResult='';render(active);document.getElementById('sampleAccept')?.focus()},'sampleReplay'));
+    sample.append(marker,title,hint,actions);
+    const top=el('div','accept-top');
+    top.append(el('small','sample-caption','Пример без подключения к игре'),options);
+    area.append(top,sample);
+    if(!acceptResult){
+      const seconds=settings.acceptDelay||3;
+      const run=action('Проверить автопринятие · '+seconds+' с',()=>{
+        const end=Date.now()+seconds*1000;
+        run.disabled=true;
+        const show=()=>{
+          const left=Math.max(0,Math.ceil((end-Date.now())/1000));
+          if(!sample.isConnected||document.hidden||document.body.dataset.page!=='features'){clearInterval(countdown);return}
+          if(left===0){clearInterval(countdown);setState('Матч принят');return}
+          hint.textContent='Автопринятие через '+left+' с';
+          marker.textContent=left;
+        };
+        show();countdown=setInterval(show,200);
+      },'testAcceptDelay');
+      area.append(run);
+    }
   }
   function candy(){
     const sessions=candySessions(settings),observed=candyTotal(0,settings.sessions);
     const latest=sessions.flatMap(row=>row.dates.map(date=>({date,names:row.names[date]||[]}))).sort((a,b)=>b.date-a.date)[0];
     const metrics=el('dl','candy-summary');
-    for(const [label,value] of [['Всего замен',settings.prior+observed],['Из журнала',observed],['До ведения журнала',settings.prior]]){
+    for(const [label,value] of [['Всего замен',candyDisplayTotal(settings)],['Из журнала',observed],['До ведения журнала',settings.prior]]){
       const cell=el('div');cell.append(el('dt','',label),el('dd','',Number(value).toLocaleString('ru-RU')));metrics.append(cell);
     }
     const last=el('div','candy-last');
     last.append(el('small','','Последняя отмеченная аркана'),el('strong','',latest?(latest.names.join(' · ')||'Название не записано'):'Записей пока нет'));
     if(latest)last.append(el('time','',new Date(latest.date).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})));
     else last.append(el('span','',sessions.length?'В загруженных сеансах арканы не отмечены.':'История пуста. Загрузите console.log с событиями лавки.'));
-    area.append(metrics,last,action('Открыть историю замен',openHistory,'openCandyHistory'));
+    area.append(metrics,el('p','candy-sync',candyStatusText(settings)),last,action('Открыть историю замен',openHistory,'openCandyHistory'));
   }
   function english(){
     const control=el('div','english-mode');control.setAttribute('role','group');control.ariaLabel='Вариант подписей';
@@ -136,9 +157,13 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
     const changed=active!==key;clear();active=key;area.dataset.module=key||'';
     if(changed)acceptResult='';
     if(document.hidden||document.body.dataset.page!=='features')return;
-    if(['ownRank','statSite','autoAccept'].includes(key))featureOptions(area,key,settings,persist);
+    if(key==='autoAccept'){
+      const options=el('div','accept-delay-options');
+      area.append(options);featureOptions(options,key,settings,persist);
+      options.addEventListener('change',()=>{acceptResult='';render('autoAccept')});
+    }else if(['ownRank','statSite'].includes(key))featureOptions(area,key,settings,persist);
     if(key==='confirmationMeme')area.append(el('div','confirmation-example',settings.confirmationMeme?confirmationStatus.after:confirmationStatus.before));
-    if(key==='accept')accept();
+    if(key==='accept'||key==='autoAccept')accept();
     if(key==='candy')candy();
     if(key==='english')english();
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){

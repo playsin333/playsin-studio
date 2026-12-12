@@ -1,6 +1,8 @@
 import {gifTimes,isMoving,loopCanvas,loopSummary,normaliseLoop,sourceCrop} from './loop-media.js';
 import {editLoop} from './loop-editor.js';
-import {heroCatalog} from './abilities-pack.js';
+import {heroCatalog,abilityByKey} from './abilities-pack.js';
+import {itemCatalog} from './items-pack.js';
+import {latin} from './items.js';
 // Coordinates describe the remaining travel after the source covers the target.
 export const PORTRAIT_LIMITS=Object.freeze({maxBytes:32*1024*1024,maxSeconds:15,maxSide:4096,maxPixels:16*1024*1024,width:159,height:145});
 const supported=new Set(['image/png','image/jpeg','image/webp','image/gif','video/mp4','video/webm']);
@@ -180,12 +182,16 @@ function previewSlot(host){
 export async function bindPortrait(storage){
   const $=id=>document.getElementById(id),root=$('portraitEditor'),feedback=$('portraitFeedback');
   let invalidMedia=null,heroKey='',common=null,assigned={};
-  const target=$('portraitTarget');
+  const target=$('portraitTarget'),model=$('portraitModel'),compare=$('portraitCompare');
+  const search=$('portraitSearch'),assignments=$('portraitAssignments'),commonButton=$('portraitCommon');
+  let assignedOnly=false,comparing=false,renderedHero=null,iconGeneration=0;
+  const heroButtons=new Map(),heroUrls=new Map(),iconUrls=[];
+  let skillIcons={},bagIcons={};
   const frame=$('portraitFrame'),dragHint=document.createElement('small');
   const largePreview=previewSlot(frame),fallbackPreview=previewSlot($('portraitFallback')),hudPreview=previewSlot($('portraitHudFrame'));
   let current=null,previous,details=null,draft=null,locked=false,generation=0;
   const cropControls={x:$('portraitX'),y:$('portraitY'),zoom:$('portraitZoom')};
-  dragHint.id='portraitDragHint';dragHint.hidden=true;$('portraitDrop').after(dragHint);
+  dragHint.id='portraitDragHint';dragHint.hidden=true;$('portraitDrop').append(dragHint);
   frame.setAttribute('aria-describedby',dragHint.id);
   let gesture=null;
   function endDrag(){
@@ -203,24 +209,103 @@ export async function bindPortrait(storage){
     const entries=Object.values(assigned),enabled=entries.filter(r=>r.enabled).length;
     document.dispatchEvent(new CustomEvent('studio-portrait-change',{detail:{present:!!common||entries.length>0,enabled:!!common?.enabled||enabled>0,heroes:enabled}}));
   }
+  function filterHeroes(){
+    const terms=search.value.toLowerCase().replace(/ё/g,'е').trim().split(/\s+/);
+    let count=0;
+    for(const [k,button] of heroButtons){
+        button.hidden=assignedOnly&&!assigned[k]||!terms.every(term=>button.dataset.search.includes(term)||button.dataset.search.includes(latin(term)));
+      if(!button.hidden)count++;
+    }
+    $('portraitNoHeroes').hidden=count>0;
+    $('portraitNoHeroes').textContent=assignedOnly&&!Object.keys(assigned).length?'Здесь появятся герои, которым вы назначили портрет.':'Герой не найден';
+  }
+  function drawLibrary(){
+    commonButton.disabled=locked;
+    commonButton.setAttribute('aria-pressed',String(!heroKey));
+    commonButton.dataset.assigned=common?.enabled?'on':common?'off':'';
+    $('portraitAssigned').querySelector('span').textContent=Object.keys(assigned).length;
+    for(const [k,button] of heroButtons){
+      const state=assigned[k]?.enabled?'on':assigned[k]?'off':'';
+      button.disabled=locked;
+      button.setAttribute('aria-pressed',String(heroKey===k));
+      button.dataset.assigned=state;
+      button.title=byHero.get(k).title+(state==='on'?' · Свой портрет':state?' · Портрет выключен':'');
+    }
+    filterHeroes();
+  }
+  function clearIcons(){
+    for(const url of iconUrls)URL.revokeObjectURL(url);
+    iconUrls.length=0;renderedHero=null;
+  }
+  // Replacements change gallery icons. An unmodified portrait still uses the game's model.
+  function updateGallery(icons={}){
+    for(const [k,url] of heroUrls){
+      heroButtons.get(k).querySelector('img').src=byHero.get(k).icon;
+      URL.revokeObjectURL(url);
+    }
+    heroUrls.clear();
+    for(const [k,blob] of Object.entries(icons)){
+      if(!(blob instanceof Blob)||blob.type!=='image/png'||!heroButtons.has(k))continue;
+      const url=URL.createObjectURL(blob);
+      heroUrls.set(k,url);heroButtons.get(k).querySelector('img').src=url;
+    }
+  }
+  function drawHud(hero){
+    if(renderedHero===hero)return;
+    clearIcons();renderedHero=hero;
+    $('portraitHudHero').textContent=hero.title;
+    function icon(row,overrides){
+      const image=new Image(),override=overrides[row.key];
+      image.alt=row.title;image.title=row.title;
+      if(override instanceof Blob){
+        const url=URL.createObjectURL(override);iconUrls.push(url);image.src=url;
+      }else image.src=row.icon;
+      return image;
+    }
+    const skills=(hero.hudSlots||hero.abilities.slice(0,4)).map(k=>abilityByKey.get(k)).filter(Boolean);
+    $('portraitHudSlots').replaceChildren(...skills.map(row=>icon(row,skillIcons)));
+    const bag=['branches','blink','power_treads','magic_wand','black_king_bar','tpscroll'];
+    $('portraitHudBag').replaceChildren(...bag.map(k=>itemCatalog.find(row=>row.key===k)).filter(Boolean).map(row=>icon(row,bagIcons)));
+  }
+  async function refreshIcons(){
+    if(!visible())return;
+    const token=++iconGeneration;
+    try{
+      const [skills,items,heroes]=await Promise.all(['abilityIcons','itemIcons','heroIcons'].map(k=>storage('readonly',s=>s.get(k))));
+      if(token!==iconGeneration||!visible())return;
+      skillIcons=skills||{};bagIcons=items||{};
+      updateGallery(heroes||{});
+      renderedHero=null;previews();
+    }catch{ /* The local catalogue remains usable when project icons cannot be read. */ }
+  }
   function release(){
     cancelDrag();
     largePreview(null);fallbackPreview(null);hudPreview(null);
+    clearIcons();
+    if(!visible()){iconGeneration++;skillIcons={};bagIcons={};updateGallery();}
   }
   function previews(){
     if(!visible()){release();return;}
     const selection=draft||current;
-    const hero=byHero.get(heroKey);
-    const inherited=hero&&common?.enabled?common:null;
-    const fallbackImage=hero&&heroKey!=='invoker'?hero.icon:'assets/ground-hero.webp';
-    $('portraitFallbackCaption').textContent=inherited?'Используется общий портрет':hero&&heroKey!=='invoker'?'Из каталога · '+hero.title:'Штатный Invoker из повтора';
+    const hero=byHero.get(heroKey||model.value)||heroCatalog[0];
+    const inherited=heroKey&&common?.enabled?common:null;
+    const personal=heroKey?selection:assigned[hero.key];
+    const shared=heroKey?common:selection;
+    const effective=personal?.enabled?personal:shared?.enabled?shared:null;
+    const active=!!effective&&(effective!==selection||!!details);
+    const showCustom=active&&!comparing;
+    drawHud(hero);
+    $('portraitFallbackCaption').textContent=inherited?'Перетащите файл для личного портрета':'Перетащите файл сюда';
     largePreview(details?selection?.media:null,selection);
-    fallbackPreview(current?null:inherited?.media||fallbackImage,inherited);
-    const effective=current?.enabled&&details?selection:inherited;
-    hudPreview(effective?.media||null,effective);
-    $('portraitHudCaption').textContent=effective?
-      'Пример на панели Invoker · '+(effective===inherited?'общий портрет':hero?'назначение для '+hero.title:'общий портрет')+' · '+effective.name:
-      'Штатный HUD Invoker из повтора. В игре видна модель выбранного героя.';
+    fallbackPreview(current?null:inherited?.media||hero.icon,inherited);
+    $('portraitExample').classList.toggle('group',!heroKey);
+    $('portraitFallback').classList.toggle('portrait-stock',!inherited);
+    compare.hidden=!active;compare.setAttribute('aria-pressed',String(comparing));
+    compare.textContent=comparing?'К проекту':'Сравнить';
+    hudPreview(showCustom?effective.media:hero.icon,showCustom?effective:null);
+    $('portraitHudCaption').textContent=showCustom?
+      (effective===personal?(heroKey?'Личный портрет':'У героя свой портрет'):'Общий портрет')+' · '+effective.name:
+      'Вместо игровой 3D-модели показана иконка из каталога.';
   }
   function position(){
     if(!current||!details)return;
@@ -234,25 +319,22 @@ export async function bindPortrait(storage){
     cropControls.x.disabled=sw>=width-.001;cropControls.y.disabled=sh>=height-.001;
     const movable=!cropControls.x.disabled||!cropControls.y.disabled;
     frame.classList.toggle('movable',movable&&!locked);
-    dragHint.textContent=movable?'Перетащите изображение в рамке для смещения кадра.':'Увеличьте масштаб, чтобы сдвинуть изображение в рамке.';
+    dragHint.textContent=movable?'Перетащите кадр мышью':'Увеличьте масштаб, чтобы сдвинуть кадр';
   }
   function visible(){return document.body.dataset.page==='portrait'&&!document.hidden}
   function render(){
     const has=!!current,ready=has&&!!details;
     root.dataset.state=locked?'busy':has?(ready?'ready':invalidMedia===current.media?'invalid':'loading'):'empty';
     target.disabled=locked;
-    const list=Object.keys(assigned);
-    const assignments=$('portraitAssignments');
-    assignments.replaceChildren();
-    for(const k of list){
-      const button=document.createElement('button');button.type='button';button.disabled=locked;
-      button.textContent=byHero.get(k).title+(assigned[k].enabled?'':' (выкл.)');
-      button.onclick=()=>selectTarget(k);assignments.append(button);
-    }
-    $('assignHeroPortrait').disabled=locked;
-    if(!list.length)assignments.textContent='Выберите героя и загрузите для него портрет.';
-    $('portraitScope').textContent=heroKey?'Портрет для '+byHero.get(heroKey).title+'. Без включённого назначения используется общий портрет или штатная модель.':'Общий портрет для героев без собственного назначения.';
+    drawLibrary();
+    model.hidden=!!heroKey;
+    $('portraitSubject').textContent=heroKey?byHero.get(heroKey).title:'Общий портрет';
+    $('portraitScope').textContent=!heroKey?'Для всех героев без своего портрета':
+      current?.enabled?'Только для этого героя':common?.enabled?'Сейчас используется общий портрет':'Сейчас используется игровая модель';
     $('portraitEmpty').hidden=has;frame.hidden=!has;dragHint.hidden=!ready;
+    $('portraitSettings').hidden=$('portraitExport').hidden=$('portraitNote').hidden=!has;
+    $('choosePortrait').hidden=$('resetPortrait').hidden=!has;
+    $('undoPortrait').hidden=previous===undefined;
     $('choosePortrait').disabled=locked;$('emptyChoosePortrait').disabled=locked;$('samplePortrait').disabled=locked;
     $('resetPortrait').disabled=locked||!has;$('undoPortrait').disabled=locked||previous===undefined;
     $('portraitEnabled').disabled=locked||!has;$('portraitEnabled').checked=!!current?.enabled;
@@ -267,7 +349,7 @@ export async function bindPortrait(storage){
   }
   async function commit(next,info,message,undo=false){
     if(locked)return false;
-    cancelDrag();locked=true;render();
+    cancelDrag();locked=true;comparing=false;render();
     try{
       if(heroKey)assigned=await writeHeroPortrait(storage,heroKey,next);
       else {await storage('readwrite',s=>next?s.put(next,key):s.delete(key));common=next;}
@@ -296,9 +378,9 @@ export async function bindPortrait(storage){
   };
   $('choosePortrait').onclick=$('emptyChoosePortrait').onclick=()=>$('portraitFile').click();
   $('samplePortrait').onclick=()=>add(async()=>{
-    const response=await fetch('assets/ground-hero.webp',{mode:'same-origin'});
-    if(!response.ok)throw Error('Не удалось открыть встроенный портрет Invoker. Распакуйте папку приложения целиком.');
-    return new File([await response.blob()],'Invoker.webp',{type:'image/webp'});
+    const response=await fetch('assets/torii.webp',{mode:'same-origin'});
+    if(!response.ok)throw Error('Не удалось открыть пример. Выберите свой файл.');
+    return new File([await response.blob()],'Тории.webp',{type:'image/webp'});
   });
   $('portraitFile').onchange=e=>{const file=e.target.files[0];e.target.value='';return add(file)};
   const drop=$('portraitDrop');
@@ -349,29 +431,55 @@ export async function bindPortrait(storage){
       setBusy:(message='Подготовка ZIP…')=>{locked=true;render();say(message)},
       finish:(message,ok=true)=>{locked=false;render();say(message,!ok)}
     }});
+    event.detail.setBusy();
     document.dispatchEvent(event);
   };
   // Validate a persisted blob only when its editor is opened. Other pages stay responsive.
   let checking=null;
   async function activation(){
     if(!visible()){release();return}
-    if(!current||details||checking===current.media||invalidMedia===current.media){render();return}
-    const gen=generation,media=current.media;checking=media;render();
+    if(!renderedHero)refreshIcons();
+    if(!current||details||checking===generation||invalidMedia===current.media){render();return}
+    const gen=generation,media=current.media;checking=gen;render();
     try{const info=await inspect(media);if(gen===generation&&current?.media===media)details=info}
     catch(e){if(gen===generation&&current?.media===media){invalidMedia=media;say(e.message,true)}}
-    finally{if(checking===media)checking=null;render()}
+    finally{if(checking===gen)checking=null;if(gen===generation)render()}
   }
   new MutationObserver(activation).observe(document.body,{attributes:true,attributeFilter:['data-page']});
   document.addEventListener('visibilitychange',activation);
+  document.addEventListener('studio-abilities-change',refreshIcons);
   function selectTarget(k){
+    if(locked||k&&!byHero.has(k))return;
     generation++;cancelDrag();release();heroKey=k;target.value=k;current=heroKey?(assigned[heroKey]||null):common;
+    if(!heroKey&&assigned[model.value]?.enabled)model.value=heroCatalog.find(h=>!assigned[h.key]?.enabled)?.key||model.value;
+    comparing=false;
     previous=undefined;details=null;draft=null;invalidMedia=null;
     say('');render();if(visible())activation();
   }
-  target.replaceChildren(new Option('Общий портрет',''),...heroCatalog.map(hero=>new Option(hero.title,hero.key)));
-  $('assignHeroPortrait').onclick=()=>{
-    target.focus();
-    if(target.showPicker)try{target.showPicker()}catch{}
+  const options=()=>heroCatalog.map(hero=>new Option(hero.title,hero.key));
+  target.replaceChildren(new Option('Общий портрет',''),...options());
+  model.replaceChildren(...options());model.value=byHero.has('crystal_maiden')?'crystal_maiden':heroCatalog[0].key;
+  model.onchange=()=>{comparing=false;previews()};
+  compare.onclick=()=>{comparing=!comparing;previews()};
+  commonButton.onclick=()=>{if(heroKey)selectTarget('')};
+  for(const hero of heroCatalog){
+    const button=document.createElement('button'),name=document.createElement('span'),img=new Image();
+    button.type='button';button.dataset.hero=hero.key;
+    button.dataset.search=[hero.title,hero.key,...hero.aliases].join(' ').toLowerCase().replaceAll('_',' ');
+    name.textContent=hero.title;img.alt='';img.loading='lazy';img.src=hero.icon;
+    button.append(img,name);button.onclick=()=>{if(heroKey!==hero.key)selectTarget(hero.key)};
+    heroButtons.set(hero.key,button);assignments.append(button);
+  }
+  $('portraitAll').querySelector('span').textContent=heroButtons.size;
+  for(const id of ['portraitAll','portraitAssigned'])$(id).onclick=()=>{
+    assignedOnly=id==='portraitAssigned';
+    $('portraitAll').setAttribute('aria-pressed',String(!assignedOnly));
+    $('portraitAssigned').setAttribute('aria-pressed',String(assignedOnly));
+    filterHeroes();assignments.scrollTop=0;
+  };
+  search.oninput=()=>{filterHeroes();assignments.scrollTop=0};
+  search.onkeydown=e=>{
+    if(e.key==='Enter')assignments.querySelector('button:not([hidden])')?.click();
   };
   target.onchange=()=>selectTarget(target.value);
   document.addEventListener('studio-hero-portrait-saved',event=>{

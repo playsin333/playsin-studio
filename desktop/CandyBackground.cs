@@ -14,17 +14,16 @@ internal static class CandyBackground {
     const string ReadyName=@"Local\PlaysinStudio.Candy.Ready";
     internal static string Address(string data) {
         string file=Path.Combine(data,"candy-endpoint.txt");
-        if(!File.Exists(file)){
+        var config=File.Exists(file)?File.ReadAllLines(file):new string[0];
+        int n;Guid key;
+        if(config.Length!=2||!int.TryParse(config[0],out n)||n<1024||n>65535||!Guid.TryParseExact(config[1],"N",out key)){
+            // A truncated endpoint file must not prevent the entire editor from opening.
             var reserve=new TcpListener(IPAddress.Loopback,0);
             reserve.Start();
-            int port;
-            try {port=((IPEndPoint)reserve.LocalEndpoint).Port;} finally {reserve.Stop();}
-            MenuBackup.WriteAtomic(file,new[]{port.ToString(System.Globalization.CultureInfo.InvariantCulture),Guid.NewGuid().ToString("N")});
+            try {n=((IPEndPoint)reserve.LocalEndpoint).Port;} finally {reserve.Stop();}
+            key=Guid.NewGuid();
+            MenuBackup.WriteAtomic(file,new[]{n.ToString(System.Globalization.CultureInfo.InvariantCulture),key.ToString("N")});
         }
-        var config=File.ReadAllLines(file);
-        int n;Guid key;
-        if(config.Length!=2||!int.TryParse(config[0],out n)||n<1024||n>65535||!Guid.TryParseExact(config[1],"N",out key))
-            throw new IOException("Повреждены настройки локального счётчика лавки.");
         return "http://127.0.0.1:"+n+"/"+key.ToString("N")+"/";
     }
     internal static int Run(string data) {
@@ -45,21 +44,21 @@ internal static class CandyBackground {
     internal static void Configure(bool enabled) {
         string exe=System.Windows.Forms.Application.ExecutablePath;
         using(var key=Registry.CurrentUser.CreateSubKey(RunKey)){
-            if(!enabled){
-                key.DeleteValue(Entry,false);
-                EventWaitHandle stop;
-                if(EventWaitHandle.TryOpenExisting(StopName,out stop))using(stop){
-                    Mutex worker;
-                    if(Mutex.TryOpenExisting(WorkerName,out worker))using(worker){
-                        stop.Set();
-                        bool finished;
-                        try {finished=worker.WaitOne(5000);}catch(AbandonedMutexException){finished=true;}
-                        if(!finished)throw new IOException("Счётчик лавки ещё завершает работу.");
-                        worker.ReleaseMutex();
-                    }
+            if(!enabled)key.DeleteValue(Entry,false);
+            // Restart the worker when applying a new package. A previous Studio
+            // version can still be listening and lack the lobby count endpoint.
+            EventWaitHandle stop;
+            if(EventWaitHandle.TryOpenExisting(StopName,out stop))using(stop){
+                Mutex worker;
+                if(Mutex.TryOpenExisting(WorkerName,out worker))using(worker){
+                    stop.Set();
+                    bool finished;
+                    try {finished=worker.WaitOne(5000);}catch(AbandonedMutexException){finished=true;}
+                    if(!finished)throw new IOException("Счётчик лавки ещё завершает работу.");
+                    worker.ReleaseMutex();
                 }
-                return;
             }
+            if(!enabled)return;
             using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,ReadyName)){
                 if(!ready.WaitOne(0)){
                     using(var child=Process.Start(new ProcessStartInfo(exe,"--candy-counter"){UseShellExecute=false,CreateNoWindow=true})){

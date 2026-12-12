@@ -1,5 +1,8 @@
 import {normaliseMatchCard, latestCardMatch, matchParts, drawMatchParts, matchPartNames} from './match-card.js';
 import { setupWidgetEditor } from './widget-editor.js';
+import {candyDisplayTotal} from './candy.js';
+import {visibleMatches} from './match-feed.js';
+import {overlayKey,bindMatchOverlays} from './match-overlay.js';
 
 // Sizes and positions use the same 1920 × 1080 coordinate system as the lobby.
 export const widgetSpecs = {
@@ -140,7 +143,7 @@ function fromJournal(key,rows,now){
   }
   return '';
 }
-function widgetText(key,config,s,now){
+function widgetText(key,config,s,now,isExport){
   switch(key){
   case 'clock':return pad(now.getHours())+':'+pad(now.getMinutes());
   case 'utcClock':return 'UTC  '+pad(now.getUTCHours())+':'+pad(now.getUTCMinutes());
@@ -153,13 +156,13 @@ function widgetText(key,config,s,now){
   case 'patch':return 'Обновление 7.42  ›';
   case 'shop':return 'Лавка конфет  ›';
   case 'candies':{
-    const n=Object.values(s.sessions||{}).reduce((a,v)=>a+(Number.isSafeInteger(v?.rolls)?v.rolls:0),Number.isSafeInteger(s.prior)?s.prior:0);
+    const n=candyDisplayTotal(s,isExport);
     return 'Лавка конфет\nКруток: '+n.toLocaleString('ru-RU');
   }
-  default:return fromJournal(key,s.matches,now);
+  default:return fromJournal(key,isExport?s.matches:visibleMatches(s.matches),now);
   }
 }
-export function widgetEntries(settings,scene='normal',placing=false){
+export function widgetEntries(settings,scene='normal',placing=false,isExport=false){
   const config=widgetConfig(settings),now=new Date(),entries=[];
   if(config.labels?.[scene])Object.assign(config,config.labels[scene]);
   for(const [key,[title]] of Object.entries(widgetSpecs)){
@@ -167,24 +170,28 @@ export function widgetEntries(settings,scene='normal',placing=false){
     const rect=arrangement(config,scene,key);
     if(!rect.visible)continue;
     if(rect.card){
-      const row=latestCardMatch(settings.matches,rect.card.source);
+      const row=latestCardMatch(isExport?settings.matches:visibleMatches(settings.matches),rect.card.source);
 
       const parts=matchParts(rect.card,row,rect.w,rect.h);
       const summary=parts.filter(p=>p.key==='hero'||p.key==='score'||p.key==='result'||p.key==='mmr').map(p=>p.text).filter(Boolean).join(' · ');
       entries.push({key,title,text:summary,...rect,matchParts:parts,longDate:config.longDate});
     }else {
-      const text=widgetText(key,config,settings,now);
+      const text=widgetText(key,config,settings,now,isExport);
       if(text)entries.push({key,title,text,...rect,longDate:config.longDate});
     }
   }
   return entries;
 }
 export function widgetScriptConfig(entries){
-  return {v:2,items:entries.map(({key,text,longDate,matchParts})=>{
+  const statsAddress=globalThis.playsinMusicAddress&&entries.some(overlayKey)?globalThis.playsinMusicAddress:undefined;
+  return {v:2,...(statsAddress&&{statsAddress}),items:entries.map(entry=>{
+    const {key,text,longDate,matchParts}=entry;
     if(key==='date')return {key,longDate};
     if(['clock','utcClock','timer'].includes(key))return {key};
-    if(matchParts)return {key,text,parts:Object.fromEntries(matchParts.filter(p=>p.text).map(p=>[p.key,p.text]))};
-    return {key,text};
+    const item={key,text};
+    if(statsAddress&&overlayKey(entry))item.statsCard=overlayKey(entry);
+    if(matchParts)item.parts=Object.fromEntries(matchParts.filter(p=>p.text).map(p=>[p.key,p.text]));
+    return item;
   })};
 }
 export function patchWidgetLayout(layout,entries,writeSlot){
@@ -230,4 +237,7 @@ export function paintWidgets(node,entries,editable=false){
   }
   for(const n of [...node.children])if(!active.has(n.dataset.widgetKey))n.remove();
 }
-export function bindGameWidgets(settings,persist,refresh){return setupWidgetEditor(settings,persist,refresh)}
+export function bindGameWidgets(settings,persist,refresh){
+  bindMatchOverlays(()=>sceneKeys.flatMap(scene=>widgetEntries(settings,scene)),widgetColour);
+  return setupWidgetEditor(settings,persist,refresh);
+}

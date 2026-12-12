@@ -58,6 +58,7 @@ const themes={
 const themeFor=state=>Object.hasOwn(themes,state.preset)?themes[state.preset]:themes.stock;
 const wallpaper=state=>'assets/'+themeFor(state)[1]+'.webp';
 const moviePath=state=>'assets/'+themeFor(state)[1]+'.webm';
+const milanaFile='Милана Стар (с видосов).webm';
 const db=await new Promise((resolve,reject)=>{
   const r=indexedDB.open('DotaStudio.Designer',1);
   r.onupgradeneeded=()=>r.result.createObjectStore('project');
@@ -354,8 +355,27 @@ function props(){
   }
   if(selection==='background'){
     heading.textContent='Фон лобби';
+    const reset=()=>{checkpoint();model().media=null;delete model().loop;render();save()};
+    const selected=model().media?.name===milanaFile&&model().media.type==='video/webm';
+    const milana=btn('Фон Милана Стар ',async()=>{
+      if(selected){reset();$('milanaBackground')?.focus();return}
+      const scene=active,version=revision;
+      milana.disabled=true;
+      try{
+        const response=await fetch('assets/milana.webm');
+        if(!response.ok)throw Error();
+        const file=new File([await response.blob()],milanaFile,{type:'video/webm'});
+        if(scene!==active||version!==revision||!milana.isConnected)return;
+        if(await importFile(file))$('milanaBackground')?.focus();
+      }catch{status('Не удалось открыть встроенный фон «Милана Стар».')}
+      finally{milana.disabled=false}
+    });
+    milana.id='milanaBackground';milana.setAttribute('aria-pressed',String(selected));
+    milana.title=selected?'Убрать фон из этой сцены':'Поставить видео на фон этой сцены';
+    const source=document.createElement('span');source.textContent='(с видосов)';
+    milana.append(source);pane.append(milana);
     featureSwitch('dashboardBackground','Тот же фон на вкладках и за героем');
-    if(model().media){pane.append(btn('Убрать файл фона',()=>{checkpoint();model().media=null;delete model().loop;render();save()}));const info=document.createElement('p');info.textContent=model().media.name||'Свой фон';pane.append(info)}
+    if(model().media&&!selected){pane.append(btn('Убрать файл фона',reset));const info=document.createElement('p');info.textContent=model().media.name||'Свой фон';pane.append(info)}
     pane.append(btn('Выбрать файл…',()=>$('file').click()),btn('Вставить ссылку…',()=>{
       $('gridMessage').textContent='';$('gridDialog').showModal();$('gridUrl').focus();
     }));
@@ -548,13 +568,14 @@ async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,se
     const picked=selectedScene||(auto?await resolveJournalScene(storage,settings,project):null);
     const scene=live?live.scenes[0].state:structuredClone(picked?.state||model()),sceneName=live?'normal':picked?.slot||active;
     const modules=portraitOnly||itemsOnly?{includeLobby:false}:live?settings:withSceneWidgets(settings,sceneName,scene.widgetSnapshot);
-    if(!live && useRules && globalThis.playsinMusicAddress){
+    if(!live && useRules && (globalThis.playsinMusicAddress||(settings.candy&&globalThis.playsinCandyAddress))){
       live={scenes:[{state:scene,slot:sceneName,title:'Главная'}],rules:[],buttons:[],musicBackground:false};
     }
     if(selectedScene)modules.includeLobby=true;
     const record=itemsOnly||portraitOnly?.heroKey?null:portraitOnly?portraitOnly.portrait:await readPortrait(storage);
     const assigned=itemsOnly?{}:portraitOnly?(portraitOnly.heroKey?{[portraitOnly.heroKey]:portraitOnly.portrait}:{}):await readHeroPortraits(storage);
     const items=portraitOnly?[]:Object.entries(await readItemIcons(storage)).map(([key,media])=>({key,media}));
+    const heroIcons=itemsOnly||portraitOnly?[]:Object.entries(await storage('readonly',s=>s.get('heroIcons'))||{}).map(([key,media])=>({key,media}));
     const abilityMedia=portraitOnly||itemsOnly?{icons:{},gifs:{},animations:{}}:await readAbilityMedia(storage);
     const abilities=Object.entries(abilityMedia.icons).map(([key,media])=>({key,media,gif:abilityMedia.gifs[key],animate:abilityMedia.animations[key]===true}));
     if(itemsOnly&&!items.length)throw Error('Измените иконку хотя бы одного предмета.');
@@ -579,7 +600,7 @@ async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,se
     else if(modules.includeLobby!==false){progress('Подготовка фона…');movie=await background(scene)}
     const hudOverlay=modules.hud==='custom'?await storage('readonly',s=>s.get('hudOverlay')):null;
     const soundOverrides=portraitOnly||itemsOnly?{}:await storage('readonly',s=>s.get('soundOverrides'));
-    const pack=await makePack(scene.cards,movie,modules,{mediaWidgets:scene.mediaWidgets,hudOverlay,portraitMovie,heroPortraitMovies,items,abilities,soundOverrides,live,scene:sceneName,studioLayers:scene.studioLayers,panelSkins:scene.panelSkins});
+    const pack=await makePack(scene.cards,movie,modules,{mediaWidgets:scene.mediaWidgets,hudOverlay,portraitMovie,heroPortraitMovies,items,abilities,heroIcons,soundOverrides,live,scene:sceneName,studioLayers:scene.studioLayers,panelSkins:scene.panelSkins});
     const name=itemsOnly?'items':portraitOnly?'portrait':modules.includeLobby===false?'modules':live?'live':sceneName;
     const fileName=installToken?'Dota-Studio-'+(itemsOnly?'items':'project')+'-install-'+installToken+'.zip':'Dota-Studio-'+name+'.zip';
     savePack(pack,fileName);

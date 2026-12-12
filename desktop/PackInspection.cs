@@ -245,7 +245,7 @@ internal static class PackInspection {
         if(index.files.ContainsKey(LiveScript))return "Автосмена в Dota · фонов: "+(1+index.files.Keys.Count(p=>LiveMovie.IsMatch(p)));
         if(!index.files.ContainsKey(Layout))return "Сохраняется текущее лобби";
         Resource movie;if(!index.files.TryGetValue(Movie,out movie))return "Без видеофона";
-        var presets=new Dictionary<string,string>{{"neutral","Графит"},{"torii","Тории"},{"aurora","Полярная ночь"},{"sunset","Медный закат"}};
+        var presets=new Dictionary<string,string>{{"neutral","Графит"},{"torii","Тории"},{"aurora","Полярная ночь"},{"sunset","Медный закат"},{"milana","Милана Стар (с видосов)"}};
         foreach(var p in presets){
             var f=new FileInfo(Path.Combine(assets,p.Key+".webm"));
             if(!f.Exists||f.Length!=movie.length)continue;
@@ -346,9 +346,20 @@ internal static class PackInspection {
         public string script;
         public string frame;
         public Item[] items;
-        public Item[] abilities;
+        public Item[] abilities,heroIcons;
     }
     const string ItemPrefix="panorama/images/items/";
+    const string HeroIconPrefix="panorama/images/heroes/";
+    static Dictionary<string,Item> HeroIconCatalog(string assets){
+        var rows=new JavaScriptSerializer().Deserialize<List<Item>>(File.ReadAllText(Path.Combine(assets,"abilities","heroes.json")));
+        var icons=new Dictionary<string,Item>(StringComparer.Ordinal);
+        foreach(var row in rows){
+            Require(Regex.IsMatch(row.key,@"\A[a-z0-9_]+\z"),"Ошибка каталога героев.");
+            row.path=HeroIconPrefix+"npc_dota_hero_"+row.key+"_png.vtex_c";
+            icons.Add(row.path,row);
+        }
+        return icons;
+    }
     const string AbilityPrefix="panorama/images/spellicons/";
     static Dictionary<string,Item> IconCatalog(string assets,string kind,string prefix){
         var json=Path.Combine(assets,kind,"catalog.json");
@@ -505,7 +516,7 @@ internal static class PackInspection {
         Require(!(staticPlay||animatedPlay)||index.files.ContainsKey(Layout),"Для оформления кнопки требуется лобби.");
         Require((!index.files.ContainsKey(PanelNav)&&!index.files.ContainsKey(PanelGuild))||index.files.ContainsKey(LobbyPositions),"Для оформления гильдии и навигации требуется стиль главного меню.");
         CheckAbilityAnimations.Validate(index.files.Keys,assets);
-        Dictionary<string,Item> itemsCatalog=null,abilitiesCatalog=null;
+        Dictionary<string,Item> itemsCatalog=null,abilitiesCatalog=null,heroIconCatalog=null;
         Dictionary<string,string> soundCatalog=null;
         var voiceHeroes=new HashSet<string>(index.files.Keys.Where(p=>p.StartsWith("sounds/ps/",StringComparison.Ordinal)).Select(p=>p.Split('/')[2]));
         foreach(var hero in voiceHeroes){
@@ -529,6 +540,8 @@ internal static class PackInspection {
                 Require(catalog.TryGetValue(AbilityPrefix+path.Substring(CheckAbilityAnimations.PersonalPrefix.Length),out personal),"Личная иконка отсутствует в каталоге способностей.");
                 items.Add(new Item{path=path,key=personal.key,title=personal.title});
                 continue;
+            }else if(path.StartsWith(HeroIconPrefix,StringComparison.Ordinal)){
+                catalog=heroIconCatalog??(heroIconCatalog=HeroIconCatalog(assets));
             }else if(path.StartsWith(AbilityPrefix,StringComparison.Ordinal)){
                 catalog=abilitiesCatalog??(abilitiesCatalog=IconCatalog(assets,"abilities",AbilityPrefix));
             }else throw new InvalidDataException("Неизвестный ресурс в пакете: "+path);
@@ -559,6 +572,7 @@ internal static class PackInspection {
                     result.index=new Index(input,entry.Length,true);
                     var icons=CheckComposition(result.index,assets);
                     result.items=icons.Where(row=>row.path.StartsWith(ItemPrefix,StringComparison.Ordinal)).ToArray();
+                    result.heroIcons=icons.Where(row=>row.path.StartsWith(HeroIconPrefix,StringComparison.Ordinal)).ToArray();
                     result.abilities=icons.Where(row=>row.path.StartsWith(AbilityPrefix,StringComparison.Ordinal)||row.path.StartsWith(CheckAbilityAnimations.PersonalPrefix,StringComparison.Ordinal)).ToArray();
                     result.frame=CheckFrame(result.index,assets);
                     Require(!itemsOnly||(result.items.Length>0&&result.items.Length==result.index.files.Count),"Для прямого применения выберите пакет только с иконками предметов.");
@@ -597,6 +611,7 @@ internal static class PackInspection {
         }
         var modules=Modules(index,package.script,assets);
         if(package.frame!=null)modules.Add("Рамка HUD · "+package.frame);
+        if(package.heroIcons.Length>0)modules.Add("Иконки героев ("+package.heroIcons.Length+"): "+String.Join(", ",package.heroIcons.Select(i=>i.title)));
         if(package.abilities.Length>0)modules.Add("Способности ("+package.abilities.Length+"): "+String.Join(", ",package.abilities.Select(i=>i.title)));
         var soundPaths=index.files.Keys.Where(AnnouncerSounds.IsSound).ToArray();
         if(soundPaths.Length>0){
@@ -609,7 +624,7 @@ internal static class PackInspection {
             modules.Add("Предметы ("+package.items.Length+"): "+String.Join(", ",names));
         }
         return new {type="packInspection",state="ok",file=Path.GetFileName(zip),count=index.files.Count,theme=IdentifyMovie(index,assets),
-            modules=modules,items=package.items,abilities=package.abilities,compared=game!=null,scanned=scanned,slots=slots,warnings=warnings};
+            modules=modules,items=package.items,abilities=package.abilities,heroIcons=package.heroIcons,compared=game!=null,scanned=scanned,slots=slots,warnings=warnings};
     }
     internal static string InstalledReport(string game,string data){
         string path=MenuPack.Slot(game);
