@@ -17,14 +17,14 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.0.1")]
+[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.0.2")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("2.0.1");
-    const string WindowTitle="Playsin Studio 2.0.1";
+    static readonly Version Current = new Version("2.0.2");
+    const string WindowTitle="Playsin Studio 2.0.2";
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);

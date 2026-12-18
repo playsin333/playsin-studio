@@ -50,6 +50,15 @@ internal static class PackInspection {
         {"Надписи и перевод",new[]{"resource/localization/dota_russian.txt","resource/localization/richpresence_russian.txt"}}
     };
     static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
+    // The pre-Carnival statistics button shipped a layout without DarkCarnivalEventGameContainer.
+    // Only flag that specific asset, so other revisions can still be imported.
+    const string PostGameWarning="В сборке устарел экран итогов матча. Он вызывает вылет в «Балагане безумия». Пересоберите проект в обновлённой Studio.";
+    static bool HasLegacyPostGame(Index index){
+        Resource layout;
+        return index.files.TryGetValue("panorama/layout/dashboard_page_post_game.vxml_c",out layout)
+            && layout.crc==0x82dfd561u && layout.length==199068;
+    }
+
     static readonly uint[] Table=Enumerable.Range(0,256).Select(i=>{
         uint c=(uint)i;
         for(int bit=0;bit<8;bit++)c=(c&1)!=0?0xedb88320u^(c>>1):c>>1;
@@ -579,7 +588,10 @@ internal static class PackInspection {
                     result.script=CheckBodies(input,result.index,crc,assets);
                     Require(stream.ReadByte()==-1,"Обнаружены лишние данные после VPK.");
                 }
-                if(validated!=null)validated(entry);
+                if(validated!=null){
+                    Require(!HasLegacyPostGame(result.index),PostGameWarning);
+                    validated(entry);
+                }
                 return result;
             }
         }
@@ -591,6 +603,7 @@ internal static class PackInspection {
         var package=ReadPackage(zip,assets,false,null);
         var index=package.index;
         var slots=new List<object>();var warnings=new List<string>();int scanned=0;
+        if(HasLegacyPostGame(index))warnings.Add(PostGameWarning);
         if(game!=null){
             try{
                 string directory=Path.Combine(game,"game","dota_russian");

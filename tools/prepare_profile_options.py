@@ -18,6 +18,9 @@ def attach(binary, script):
     if loader is None:
         loader = {'eType':value('SCRIPTS'), 'vecChildren':[]}
         nodes.insert(next(i for i,n in enumerate(nodes) if n['eType'] == value('PANEL')), loader)
+    # Valve stores a single include in child. Keep it first when adding a second script.
+    if 'child' in loader:
+        loader.setdefault('vecChildren', []).insert(0, loader.pop('child'))
     loader.setdefault('vecChildren', []).append({'eType':value('INCLUDE'), 'child':{
         'eType':value('REFERENCE_COMPILED'), 'name':value('panorama/scripts/'+script+'.vjs')}})
     return replace_laco(binary,writekv(tree,b'\x043VK'+payload[4:20]))

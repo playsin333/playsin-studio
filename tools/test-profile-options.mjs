@@ -50,6 +50,17 @@ for(const site of ['OpenDota','STRATZ','Dotabuff'])for(const kind of ['players',
   number.text='5678';pressed();assert.equal(new URL(opened).pathname,'/'+kind+'/5678');
   assert.match(new URL(opened).hostname,new RegExp(site,'i'));opened=null;number.text='{s:account_id}';pressed();assert.equal(opened,null);
 }
+// The statistics button replaces the entire post-game layout, including event panels.
+const designer=new URL('../designer/',import.meta.url);
+globalThis.fetch=async input=>new Response(await readFile(new URL(input,designer)));
+const {makePack}=await import('../designer/pack.js');
+const pack=async statSite=>Buffer.from(await (await makePack([],null,{includeLobby:false,statSite,autoAccept:true})).arrayBuffer());
+const withStats=await pack(true);
+assert.ok(withStats.includes('dashboard_page_post_game\0'));
+assert.ok(withStats.includes('DarkCarnivalEventGameContainer\0'),'Missing Dark Carnival results panel');
+assert.ok(withStats.includes('panorama/scripts/playsin_stat_site.vjs\0'));
+assert.ok(!(await pack(false)).includes('dashboard_page_post_game\0'));
+
 const candy=await source('candy-tracker');
 const dashboard={GetParent:()=>null},logs=[];let names=['One','Two','Three'];
 function openShop(){
