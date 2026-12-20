@@ -50,7 +50,7 @@ export function bindDashboard(settings,persist,status,heroes=[]){
     heroNames.set(hero.key,hero.title);
     for(const label of [hero.key,hero.title])heroSearch.set(label.toLocaleLowerCase('ru-RU'),labels);
   }
-  const modes=['graphite','copper','ice','olive'];
+  const modes=Array.from($('tone').options,option=>option.value);
   function paint(){
     const mode=modes.includes(settings.tone)?settings.tone:'graphite';
     document.body.dataset.tone=mode;

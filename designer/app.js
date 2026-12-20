@@ -52,10 +52,8 @@ $('editMode').onclick=()=>setMode(true);
 document.querySelector('.sections [data-page=lobby]').addEventListener('click',()=>setMode(true));
 $('board').addEventListener('pointerdown',()=>{$('board').dataset.input='pointer'},true);
 document.addEventListener('keydown',()=>{$('board').dataset.input='keyboard'},true);
-const themes={
-  stock:['Графит','neutral'],torii:['Тории','torii'],aurora:['Полярная ночь','aurora'],sunset:['Медный закат','sunset']
-};
-const themeFor=state=>Object.hasOwn(themes,state.preset)?themes[state.preset]:themes.stock;
+import {presetNames,wallpaperKey} from './lobby-presets.js';
+const themeFor=state=>[Object.hasOwn(presetNames,state.preset)?presetNames[state.preset]:presetNames.stock,wallpaperKey(state.preset)];
 const wallpaper=state=>'assets/'+themeFor(state)[1]+'.webp';
 const moviePath=state=>'assets/'+themeFor(state)[1]+'.webm';
 const milanaFile='Милана Стар (с видосов).webm';
@@ -356,6 +354,26 @@ function props(){
   if(selection==='background'){
     heading.textContent='Фон лобби';
     const reset=()=>{checkpoint();model().media=null;delete model().loop;render();save()};
+    const shortcuts=document.createElement('div');
+    shortcuts.className='wallpaper-shortcuts';
+    for(const preset of ['tide','cinder']){
+      const current=!model().media&&model().preset===preset;
+      const choice=btn('',()=>{
+        checkpoint();
+        const scene=model();
+        scene.media=null;scene.preset=current?'stock':preset;
+        delete scene.loop;render();save();
+        pane.querySelector('[data-wallpaper="'+preset+'"]')?.focus({preventScroll:true});
+      });
+      const label=document.createElement('span');
+      label.textContent=presetNames[preset];
+      choice.dataset.wallpaper=preset;
+      choice.setAttribute('aria-pressed',String(current));
+      choice.append(photo('assets/'+preset+'.webp'),label);
+      choice.title=current?'Убрать фон и вернуться к «Графиту»':'Поменять только фон текущей сцены';
+      shortcuts.append(choice);
+    }
+    pane.append(shortcuts);
     const selected=model().media?.name===milanaFile&&model().media.type==='video/webm';
     const milana=btn('Фон Милана Стар ',async()=>{
       if(selected){reset();$('milanaBackground')?.focus();return}

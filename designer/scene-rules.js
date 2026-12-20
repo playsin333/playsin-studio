@@ -4,6 +4,7 @@ import {arrangement,paintWidgets,widgetConfig,widgetEntries,widgetSpecs} from '.
 import {studioLayerRect} from './lobby-layers.js';
 import {heroCatalog} from './abilities-pack.js';
 import {visibleMatches} from './match-feed.js';
+import {wallpaperKey} from './lobby-presets.js';
 
 const slots={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
 const resultNames={win:'Победа',loss:'Поражение',any:'Любой исход'};
@@ -225,7 +226,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     box.classList.toggle('flat-search',state.panelSkins?.search?.transparent===true);
       const media=state.media,back=el(media?.type.startsWith('video/')?'video':'img');
       if(media)thumbnailUrl=URL.createObjectURL(media);
-      const preset={torii:'torii',aurora:'aurora',sunset:'sunset'}[state.preset]||'neutral';
+      const preset=wallpaperKey(state.preset);
       if(back.tagName==='VIDEO'){back.muted=true;back.playsInline=true;back.preload='auto'}
       back.src=thumbnailUrl||'assets/'+preset+'.webp';back.className='rule-background';box.append(back);
       for(const selector of ['.native-bar','.profile','.party-layer','.guild-surface','.chat','.play']){

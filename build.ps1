@@ -1,9 +1,22 @@
-﻿param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release')
+﻿param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release', [switch]$Cs2Local, [switch]$WithCs2)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Check-Exit { if($LASTEXITCODE -ne 0){throw "Build step failed ($LASTEXITCODE)"} }
 New-Item -ItemType Directory -Force "$OutputDirectory/www" | Out-Null
 Get-ChildItem designer -Exclude README.md | Copy-Item -Destination "$OutputDirectory/www" -Recurse -Force
+$sourceUI = 'designer'
+$extras = @()
+if($Cs2Local -or $WithCs2){
+    $extras = @('/define:CS2_ENABLED', 'cs2\Cs2Local.cs', 'cs2\Graphics.cs','cs2\Recovery.cs','cs2\LobbyWidgets.cs')
+    if($Cs2Local){ $extras += '/define:STUDIO_PRIVATE' }
+    Copy-Item -LiteralPath 'cs2/README.md' -Destination "$OutputDirectory/CS2/README.md" -Force
+    $sourceUI = "$OutputDirectory/www"
+    New-Item -ItemType Directory -Force "$sourceUI/cs2" | Out-Null
+    Get-ChildItem -LiteralPath 'cs2/ui' -File | Copy-Item -Destination "$sourceUI/cs2" -Force
+    $htmlPath=(Resolve-Path "$sourceUI/customize.html").Path
+    $csHtml=[IO.File]::ReadAllText($htmlPath).Replace('</head>','<link rel="stylesheet" href="cs2/shared.css"></head>').Replace('</body>','<script type="module" src="cs2/editor.js"></script></body>')
+    [IO.File]::WriteAllText($htmlPath,$csHtml,[Text.UTF8Encoding]::new($false))
+}
 $sdk='.build/WebView'
 $pkg=Join-Path $sdk 'sdk.zip'
 New-Item -ItemType Directory -Force $sdk | Out-Null
@@ -32,8 +45,8 @@ $mediaRefs+=@('/r:System.Runtime.dll','/r:System.Runtime.InteropServices.Windows
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $interfaceZip=Join-Path (Resolve-Path '.build') ('interface-'+[Guid]::NewGuid()+'.zip')
 try {
-[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path "designer").Path,$interfaceZip)
-& $csc @mediaRefs /resource:"$interfaceZip,Playsin.Interface.zip" /nologo /win32icon:designer/assets/studio.ico /target:winexe /platform:x64 /optimize+ /utf8output /out:$OutputDirectory\PlaysinStudio.exe /r:$OutputDirectory\Microsoft.Web.WebView2.Core.dll /r:$OutputDirectory\Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll desktop\*.cs
+[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $sourceUI).Path,$interfaceZip)
+& $csc @mediaRefs /resource:"$interfaceZip,Playsin.Interface.zip" /nologo /win32icon:designer/assets/studio.ico /target:winexe /platform:x64 /optimize+ /utf8output /out:$OutputDirectory\PlaysinStudio.exe /r:$OutputDirectory\Microsoft.Web.WebView2.Core.dll /r:$OutputDirectory\Microsoft.Web.WebView2.WinForms.dll /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll @extras desktop\*.cs
 Check-Exit
 } finally { Remove-Item -LiteralPath $interfaceZip -ErrorAction SilentlyContinue }
 $binaryVersion=[Reflection.AssemblyName]::GetAssemblyName((Resolve-Path "$OutputDirectory/PlaysinStudio.exe").Path).Version.ToString(3)

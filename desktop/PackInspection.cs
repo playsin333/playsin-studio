@@ -254,7 +254,7 @@ internal static class PackInspection {
         if(index.files.ContainsKey(LiveScript))return "Автосмена в Dota · фонов: "+(1+index.files.Keys.Count(p=>LiveMovie.IsMatch(p)));
         if(!index.files.ContainsKey(Layout))return "Сохраняется текущее лобби";
         Resource movie;if(!index.files.TryGetValue(Movie,out movie))return "Без видеофона";
-        var presets=new Dictionary<string,string>{{"neutral","Графит"},{"torii","Тории"},{"aurora","Полярная ночь"},{"sunset","Медный закат"},{"milana","Милана Стар (с видосов)"}};
+        var presets=new Dictionary<string,string>{{"neutral","Графит"},{"torii","Тории"},{"aurora","Полярная ночь"},{"sunset","Медный закат"},{"tide","Лунный хранитель"},{"cinder","Пепельная корона"},{"milana","Милана Стар (с видосов)"}};
         foreach(var p in presets){
             var f=new FileInfo(Path.Combine(assets,p.Key+".webm"));
             if(!f.Exists||f.Length!=movie.length)continue;

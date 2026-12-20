@@ -50,9 +50,13 @@ export function bindWorkspace({current,first,openScene}){
   }
   new MutationObserver(installStatus).observe($('slotState'),{attributes:true});installStatus();
   $('homeContinue').onclick=openScene;
-  $('homeInstallation').onclick=()=>open('settings');
+  function openInstallation(){
+    open('settings');
+    document.querySelector('[data-prefs-tab="dota"]')?.click();
+  }
+  $('homeInstallation').onclick=openInstallation;
   $('lobbyBuild').onclick=()=>{open('features');$('export').focus();$('export').scrollIntoView({block:'center'})};
-  $('inspectBuilt').onclick=()=>{open('settings');document.querySelector('[data-native=inspectPack]').click()};
+  $('inspectBuilt').onclick=()=>{openInstallation();document.querySelector('[data-native=inspectPack]').click()};
   $('homeFirstImage').onerror=()=>{$('homeFirstImage').hidden=true;$('homeMirror').hidden=false;refresh()};
   function refresh(){
     const {name,theme}=current();

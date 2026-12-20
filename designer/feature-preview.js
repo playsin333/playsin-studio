@@ -168,7 +168,7 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
     if(key==='english')english();
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
-      figure.append(gameImage('sunset.webp','Пример фона сцены'));
+      figure.append(gameImage('tide.webp','Пример фона сцены'));
       if(key==='backgroundMono'){
         const label=el('label','profile-option','Обесцвечивание фона '), slider=el('input'), amount=el('output');
         slider.type='range';slider.id='backgroundDesaturation';slider.min=0;slider.max=100;slider.step=1;

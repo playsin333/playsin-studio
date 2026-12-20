@@ -1,0 +1,59 @@
+.config input[type=number]{background:#12181d;border:1px solid #3a454e;border-radius:7px;max-width:44%;width:112px;padding:7px 8px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.config input.invalid{border-color:#e78d77;color:#ffb6a4}
+.config details{margin-top:13px;padding:12px 0;border-top:1px solid var(--line);font-size:13px}
+.config summary{cursor:pointer;color:var(--accent);font-weight:550}
+.config details[open] summary{margin-bottom:13px}
+.config details+.hint,#packNote,.graphics p,.modes p{margin:12px 0 0;font-size:12px}
+#profilesPage,#videoPage,#installedCfg{margin-bottom:16px}
+#installedCfg{padding:14px 18px;font-size:14px;background:var(--wash);border:1px solid var(--edge)}
+#installedCfg span{color:var(--accent);font-weight:600;user-select:text}
+#installedCfg small{margin-top:3px;color:#d0dfdd;user-select:text}
+#recentFiles>div{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+#recentFiles small{display:block;color:#cad9e4}
+#recentFiles button{font:12px Consolas,monospace;margin:7px 8px 0 0;padding-inline:9px;min-height:31px}
+#code{user-select:text}
+#profilesPage a{font-size:12px}
+.modes,.graphics,.proCard{padding:18px 21px}
+.modeBtns button[aria-pressed=true]{background:var(--wash);border-color:var(--edge);color:var(--accent)}
+.isPros #fields .switch{margin:5px 0;min-height:33px}
+.isPros #fields .panelHead h2{margin-bottom:0}
+.isPros #fields .panelHead{margin-bottom:15px}
+.isPros #fields .outline{margin:12px 0 0;font-size:13px}
+.isPros #fields .hint{margin:10px 0}
+.isPros .commands pre{max-height:140px}
+.modeBtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
+.modeBtns button{background:#242d34;border-color:#354049;font-size:13px;min-height:35px}
+.graphics h2{font-size:17px}
+.graphics #videoCount{font-size:12px;color:var(--accent)}
+.videoGrid{display:grid;grid-template-columns:1fr 1fr;gap:13px 15px;margin-top:17px}
+.videoGrid label{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:0;color:#b8c5cf;font-size:12px}
+.videoGrid select{background:#222a31;border:1px solid #35424b;padding:7px 9px;border-radius:7px;width:100%;font-size:13px;font-weight:500;min-width:0;color:var(--text)}
+.videoGrid .dirty select{border-color:var(--edge);background:var(--wash);color:var(--accent)}
+.videoGrid .dirty{color:var(--accent)}
+.videoActions{display:flex;justify-content:flex-end;align-items:center;gap:9px;padding-top:15px;border-top:1px solid var(--line);margin-top:15px}
+.videoActions .link{margin-right:auto}.videoActions .accent,.videoActions .outline{font-size:13px;padding-inline:12px}
+#differences{white-space:pre-line;font-size:12px;line-height:1.65;color:#acbdc9;max-height:85px;overflow:auto}
+#differences:not(:empty){border-radius:6px;background:#10171b;padding:10px 14px;margin-top:13px}
+#hands{margin:14px 0 22px}
+#fields .control output{min-width:40px}
+@media(max-width:1300px){.modes,.graphics,.proCard{padding:15px}}
+@media(max-width:1160px){.modeBtns button{padding-inline:10px}.videoActions{flex-wrap:wrap;gap:5px}.videoActions .link{font-size:11px}.videoActions .outline,.videoActions .accent{padding-inline:9px;font-size:12px}.videoGrid label{font-size:11px}.videoGrid select{font-size:12px}}
+@media(max-width:1080px){#configActions svg{display:none}.actions button#readCfg,.actions button#copyCfg,.actions button#saveCfg,.actions button#quickCfg{font-size:12px;padding-inline:9px}#configActions{gap:5px}#pageTitle{font-size:24px}.graphics p{font-size:11px}.modes,.graphics,.proCard{padding:12px}.videoActions{justify-content:flex-start}.videoActions .link{font-size:11px}.videoGrid{gap:9px}.modes .panelHead{align-items:flex-start}.modes .panelHead small{text-align:right;font-size:11px}}
+@media(max-width:950px){.videoGrid{grid-template-columns:1fr 1fr}.videoGrid label{font-size:10.5px}.isPros .panelHead h2{font-size:15px}.commands .panelHead{flex-wrap:wrap}}
+@media(max-height:700px){.rail [data-section]{min-height:36px}.rail h3{margin:14px 8px 6px}.footnote{margin-top:6px;padding:10px 6px 0}.brand{margin-bottom:13px}}
+#previewCaption{position:absolute;white-space:pre;pointer-events:none;max-width:95%;overflow:hidden;font:700 2.5cqw/1 "Segoe UI",sans-serif;text-shadow:1px 2px 2px #000b}
+#framing .switch{margin:12px 0 15px;font-size:13px;font-weight:450}
+.pair{display:flex;gap:14px;align-items:center}
+.pair>*{flex:1;min-width:0}
+.pair .control{font-size:11.5px;column-gap:4px}
+.pair .option{margin:0 0 11px}
+.personal{display:block;color:#cad5de;font-size:13px;border-top:1px solid var(--line);padding-top:12px;margin:2px 0 12px}
+.personal input{display:block;width:100%;margin-top:8px;padding:9px;color:var(--text);background:#101518;border:1px solid var(--line);border-radius:8px}
+#framing input:disabled{opacity:.42}
+.tabs button{gap:6px;padding-inline:4px;min-width:0;font-size:13px}
+.graphics{display:flex;flex-direction:column}
+.graphics .videoActions{order:1}
+.graphics .videoGrid{order:2}
+.graphics #differences{order:3}
+.graphics p{order:4}
+@media(max-width:1150px){.tabs button{gap:4px;padding-inline:3px;font-size:12px}.pair .control{font-size:11px;gap:0;grid-template-columns:1fr}.pair .control output{text-align:left}.pair{gap:10px}}

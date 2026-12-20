@@ -14,11 +14,11 @@ const button=(cls,title,fn)=>{const b=element('button',cls,title);b.type='button
 function bounds(node,r){
   Object.assign(node.style,{position:'absolute',left:r.x/19.2+'%',top:r.y/10.8+'%',width:r.w/19.2+'%',height:r.h/10.8+'%'});
 }
-const wallpaper={stock:'neutral',torii:'torii',sunset:'sunset',aurora:'aurora'};
+import {wallpaperKey} from './lobby-presets.js';
 
 async function coverFor(scene){
   const file=scene.media;
-  if(!file)return {preset:wallpaper[scene.preset]||'neutral'};
+  if(!file)return {preset:wallpaperKey(scene.preset)};
   const src=URL.createObjectURL(file),video=file.type.startsWith('video/');
   const media=document.createElement(video?'video':'img');
   function until(event,begin){
@@ -69,7 +69,7 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     canvas.classList.toggle('flat-search',scene.panelSkins?.search?.transparent===true);
     const fragment=document.createDocumentFragment();
     const back=scene.media?mediaNode(scene.media,'theme-back'):element('img','theme-back');
-    if(!scene.media){back.src='assets/'+(wallpaper[scene.preset]||'neutral')+'.webp';back.alt=''}
+    if(!scene.media){back.src='assets/'+wallpaperKey(scene.preset)+'.webp';back.alt=''}
     if(back.tagName==='VIDEO')back.onloadedmetadata=()=>{back.currentTime=scene.loop?.start||0};
     if(settings.backgroundMono||settings.backgroundDim)back.style.filter=(settings.backgroundMono?'grayscale('+desaturation(settings)/100+') ':'')+(settings.backgroundDim?'brightness(.62)':'');
     fragment.append(back);

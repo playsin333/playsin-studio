@@ -1,0 +1,46 @@
+#configPage.isSound .soundBody{display:grid;min-width:0;padding:21px 22px 18px;gap:15px;container-type:inline-size}
+.soundBody .mixTop,.soundBody .mixActions,.soundBody .listenBox,.soundBody .mixWarning{display:flex;align-items:center;gap:9px;min-width:0}
+.soundBody .mixTop,.soundBody .mixWarning{justify-content:space-between;flex-wrap:wrap}
+.soundBody h2{margin:0}
+.soundBody select{padding:0 10px;max-width:100%;height:34px;background:#232c32;border:1px solid #35444e;border-radius:8px;font-size:13px;font-weight:550}
+.soundBody .mixActions{flex-wrap:wrap;gap:6px}
+.mixActions button,.mixWarning button{background:#242d34;border:1px solid #33414a;min-height:32px;padding:0 11px;font-size:12px}
+.mixActions button[aria-pressed=true]{color:var(--accent);border-color:var(--edge);background:var(--tint)}
+.mixActions #undoMix{margin-left:auto;background:transparent;border:0}
+.mixWarning{padding:9px 11px;background:#eab3630c;border:1px solid #9a7e4f61;color:#f8ce8e;border-radius:9px;font-size:12px;line-height:1.55}
+.mixWarning button{min-height:29px;font-weight:600;background:#48372575;border-color:#96734475;color:#ffddac}
+#sim .soundRow{display:grid;grid-template-columns:30px 152px minmax(64px,1fr) 43px;align-items:center;column-gap:11px;min-height:44px;font-size:13px;font-weight:500;line-height:1.35;color:#eef3f6}
+.soundRow+.soundRow{border-top:1px solid #34404966}
+.soundRow label{cursor:pointer}
+.soundRow output{text-align:right;font-size:13px;font-variant-numeric:tabular-nums;color:var(--accent)}
+.soundRow input{width:100%;min-width:0}
+.soundRow .cueMute{width:30px;min-height:30px;padding:0;border-radius:8px;color:var(--accent)}
+.cueMute .muted,.isMuted .onAir{display:none}
+.isMuted .cueMute .muted{display:inline}
+.isMuted .cueMute,.soundRow.isMuted output{color:var(--mute)}
+.soundRow.isMuted label{color:#b4c0c9}
+.mixModeEq:empty{display:none}
+.mixModeEq .option{margin:0}
+.mixModeEq select{max-width:54%}
+.soundBody .listenBox{border-top:1px solid var(--line);padding-top:14px;gap:13px}
+.soundBody small{line-height:1.5;color:var(--mute);font-size:12px}
+#mixScope{padding-block:3px}
+#soundCheck[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.mixSettings{border-top:1px solid var(--line);margin-top:19px;padding-top:13px}
+.mixSettings h2{margin:0 0 12px}
+#fields .mixSettings .switch{min-height:36px;margin-block:8px}
+#fields .mixSettings .option{margin-bottom:16px}
+@container(max-width:480px){
+  .soundBody .mixTop{gap:10px}
+  .soundBody .mixTop select{width:100%}
+  #sim .soundRow{grid-template-columns:30px minmax(0,1fr) 43px;gap:0 8px;padding:6px 0}
+  .soundRow .cueMute{grid-row:1/3;grid-column:1}
+  .soundRow label{grid-column:2;grid-row:1;font-size:12px}
+  .soundRow input{grid-column:2/4;grid-row:2;height:20px}
+  .soundRow output{grid-row:1;grid-column:3}
+  .soundBody .listenBox{flex-direction:column;align-items:flex-start;gap:6px}
+  .soundBody .mixActions button{font-size:11.5px;padding-inline:8px}
+  .soundBody .mixModeEq .option{align-items:flex-start;flex-direction:column}
+  .soundBody .mixModeEq select{max-width:100%;width:100%}
+}
+@media(max-width:1160px){#configPage.isSound .soundBody{padding:16px;gap:12px}}

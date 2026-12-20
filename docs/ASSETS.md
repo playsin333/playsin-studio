@@ -1,5 +1,13 @@
 # Материалы Playsin Studio
 
+## Версия 2.1.0
+
+В макете лобби использованы [изображение SAS из Operation Riptide](https://cdn.fastly.steamstatic.com/apps/csgo/images/operationriptide/agents/sas_g.png) и [иллюстрация Counter-Strike 2](https://cdn.fastly.steamstatic.com/apps/csgo/images/csgo_react/cs2/header_ctt.png). Изображения карт, радаров, стандартные аватары, значки HUD и модели оружия принадлежат Valve. Чат, ник и список друзей в комплект не входят. Шаблоны лобби собраны в Workshop Tools для локальной примерки. В комплекте нет исходного файла дневного Ancient.
+
+В Studio включены ролики Paris Dust Loop и Pinterest 720, предоставленные для проекта. Темы Dota «Лунный хранитель» и «Пепельная корона» используют отдельные петли и миниатюры. Источники и даты профилей CS2 приведены в самом каталоге.
+
+Для обработки видео используется [FFmpeg 9.1 Essentials от Gyan](https://www.gyan.dev/ffmpeg/builds/). Пакет содержит FFmpeg и FFprobe, их лицензию и описание сборки в `licenses`. [Исходный код FFmpeg 9.1](https://github.com/FFmpeg/FFmpeg/tree/n9.1). Лицензия Python 3.12 находится в `CS2/py/LICENSE.txt`, лицензии NumPy, lz4 и ispc_texcomp сохранены в соответствующих каталогах `CS2/deps/*.dist-info/licenses`. Игровые ресурсы, сторонние библиотеки и медиа сохраняют собственные лицензии.
+
 Фон «Милана Стар (с видосов)» хранится в `designer/assets/milana.webm`. Это предоставленный для проекта файл `Paris-Dust-Loop.webm` без изменения видеодорожки. Для кнопки в редакторе используется кадр из того же ролика в `designer/assets/milana.webp`.
 
 Светлый знак Dota на прозрачной навигации принадлежит Valve. Игра загружает его из штатной текстуры `panorama/images/control_icons/dota_logo_white_png.vtex`. Для предпросмотра редактор использует `designer/assets/topbar-home.png`, извлечённый из той же текстуры скриптом `tools/prepare_panel_skins.py`.

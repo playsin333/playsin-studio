@@ -223,3 +223,11 @@ body[data-tone] #featurePage .hero-heading #heroName{color:#f3f6f7;font-size:cla
   .page-heading{margin-bottom:18px}
   #featurePage #homeActions button{padding-block:13px}
 }
+/* Shortcuts modify only the background in the current scene. */
+#props .wallpaper-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 9px}
+#props .wallpaper-shortcuts button{position:relative;display:block;margin:0;padding:0;border:1px solid #49545d;border-radius:9px;overflow:hidden;text-align:left;background:#1a2229;color:var(--text);min-width:0;width:100%;height:auto;white-space:normal}
+#props .wallpaper-shortcuts img{display:block;width:100%;aspect-ratio:1.9;object-fit:cover;pointer-events:none}
+#props .wallpaper-shortcuts span{display:block;padding:6px 8px 7px;font:600 12px/1.26 "Segoe UI",sans-serif}
+#props .wallpaper-shortcuts button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--accent)}
+#props .wallpaper-shortcuts [aria-pressed=true] span{color:var(--accent)}
+#props .wallpaper-shortcuts [aria-pressed=true]:after{content:"✓";position:absolute;top:5px;right:5px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font-weight:750;color:#0d2222;background:var(--accent)}

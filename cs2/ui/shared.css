@@ -1,0 +1,227 @@
+/* One rail and one application appearance in the combined desktop build. */
+body.studio-unified{
+  --app-panel:#191e23;--app-edge:#303940;--app-ink:#f2f5f7;--app-muted:#a5b2bf;
+  --wash:color-mix(in srgb,var(--accent) 12%,#10191c);
+  --active-edge:color-mix(in srgb,var(--accent) 33%,#19252c);
+  --accent-ink:#111a1d;--surface:var(--app-panel);--panel:var(--app-panel);
+  --subtle:var(--app-muted);--quiet:var(--app-muted);--rim:var(--app-edge);--line:var(--app-edge);
+  accent-color:var(--accent);--page-pad:clamp(20px,3vw,44px);
+  --nav-height:40px;--nav-gap:3px;--group-pad:17px;
+}
+body.cs-workspace :is(#lobbyPage,#featurePage,#status){display:none!important}
+body.studio-unified #cs2-root{left:var(--rail)}
+body.studio-unified #homeActions button svg.nav-symbol{color:var(--accent);background:var(--wash)}
+body.studio-unified:not(.low-motion) #homeActions button svg.nav-symbol{transition:color .15s,background-color .15s}
+body.studio-unified .sections [hidden],body.studio-unified [data-content=settings] [hidden]{display:none!important}
+body.studio-unified .sections{
+  padding:20px 12px 15px;gap:7px;overflow:hidden;background:#15191e;border-right-color:#2a3036;
+  user-select:none;isolation:isolate
+}
+.studio-unified .rail-brand{flex:none;padding:0 6px 9px;min-height:40px;letter-spacing:-.4px;font-size:16px}
+.studio-unified .rail-brand small{color:#9baab8;margin-top:1px}
+body.studio-unified .sections button{min-height:var(--nav-height);padding:7px 10px;color:#c6d0da;font-weight:550;font-size:14px;letter-spacing:0;border-radius:9px;gap:11px}
+body.studio-unified .sections :is([data-page],[data-section]) svg{width:19px;height:19px;flex:0 0 19px;color:#a6b5c2;stroke-width:1.75}
+body.studio-unified .sections :is([data-page],[data-section])[aria-current=page]{color:var(--accent);background:var(--wash);border-color:transparent;font-weight:600}
+body.studio-unified .sections :is([data-page],[data-section]):is([aria-current=page],:hover) svg{color:inherit}
+body.studio-unified .sections button:hover{color:#f2f5f7;background:#21282f}
+body.studio-unified .sections :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+body.studio-unified .rail-pages{min-width:0;gap:var(--nav-gap);padding:0 1px;overflow-x:hidden;flex:1;scrollbar-color:#48525d transparent;scrollbar-width:thin}
+body.studio-unified .rail-group{color:#92a0ad;font-weight:650;font-size:10.5px;line-height:1.25;padding:var(--group-pad) 11px 6px;letter-spacing:.105em}
+body.studio-unified .rail-group:first-child{padding-top:8px}
+body.studio-unified .rail-socials{margin:0;flex:none;border-top:1px solid var(--app-edge);gap:8px;padding:9px 5px 0}
+body.studio-unified .rail-socials a{color:#9ca8b3;border-radius:8px}
+body.studio-unified .rail-socials a:is(:hover,:focus-visible){color:var(--accent);background:var(--wash)}
+body.studio-unified .sections .game-switch,.appSegments{
+  display:flex;flex:none;gap:4px;padding:3px;align-items:stretch;background:#101419;border:1px solid var(--app-edge);border-radius:10px
+}
+body.studio-unified .sections .game-switch{margin:0 0 7px}
+body.studio-unified .sections .game-switch button,#featurePage .appSegments button{
+  justify-content:center;flex:1 1 0;min-width:0;min-height:31px;width:auto;font-size:13px;font-weight:600;background:transparent;
+  margin:0;padding:0 6px;color:var(--app-muted);border:0;border-radius:7px;box-shadow:none
+}
+body.studio-unified .sections .game-switch button:hover,#featurePage .appSegments button:hover{background:#ffffff09;color:var(--app-ink)}
+body.studio-unified .sections .game-switch [aria-pressed=true],#featurePage .appSegments [aria-pressed=true]{color:var(--accent);background:var(--wash)}
+body.studio-unified .sections #findTool{border:1px solid var(--app-edge);background:#1b2127;margin:0 0 5px;color:var(--app-muted);padding:6px 11px}
+body.studio-unified .sections #findTool:hover{border-color:var(--active-edge);color:var(--app-ink)}
+body.studio-unified #findTool kbd{background:#282f36;color:#aab8c5;font-size:11px}
+body.studio-unified .sections [data-page=settings]{width:100%;margin:0;border-color:transparent}
+body.studio-unified #toolFinder{width:min(590px,90vw);margin:clamp(18px,14vh,165px) auto auto;border:1px solid var(--app-edge);border-radius:15px;box-shadow:0 20px 80px #0008;background:var(--app-panel)}
+body.studio-unified #toolFinder::backdrop{background:#06090c9e;backdrop-filter:blur(3px)}
+body.studio-unified #toolFinder>div:first-child{position:relative;gap:0}
+body.studio-unified #toolFinder>div:first-child>svg{position:absolute;left:13px;color:var(--app-muted);pointer-events:none}
+body.studio-unified #toolFinder #toolQuery{font-size:15px;line-height:1.2;background:#101419;padding-inline:41px 55px}
+body.studio-unified #toolFinder #closeFinder{position:absolute;right:9px;min-height:24px;padding:3px 8px;font-size:12px;background:#242c33;color:var(--app-muted);border:1px solid #35404b;border-radius:6px}
+body.studio-unified #toolFinder #closeFinder:hover{color:var(--app-ink);border-color:var(--active-edge)}
+body.studio-unified #toolFinder .finderKeys{display:flex;align-items:center;gap:18px;border-top:1px solid var(--app-edge);padding:11px 1px 0;margin-top:12px;color:var(--app-muted);font-size:12px}
+.finderKeys kbd{font:inherit;margin-right:2px;display:inline-flex;justify-content:center;min-width:21px;padding:1px 5px;color:#c9d2db;background:#242c33;border:1px solid #35404b;border-radius:5px}
+body.studio-unified #toolFinder #toolQuery:focus{border-color:var(--active-edge);outline:1px solid var(--accent);outline-offset:0}
+body.studio-unified #toolResults{max-height:clamp(106px,calc(79vh - 146px),415px);padding:0 2px;color:var(--app-muted);font-size:14px}
+body.studio-unified #toolResults button{gap:12px;min-height:42px;padding:10px 12px;line-height:1.3;border-radius:8px;white-space:normal;overflow-wrap:anywhere;box-shadow:none}
+body.studio-unified #toolResults small{font-size:12px;white-space:nowrap;margin:0}
+body.studio-unified #toolResults button.picked{background:var(--wash);color:var(--accent)}
+body.studio-unified #toolResults button.picked small{color:color-mix(in srgb,var(--accent) 63%,#b1bece)}
+body.studio-unified #feedback{
+  position:fixed;max-width:min(580px,72vw);bottom:24px;left:calc((100vw + var(--rail))/2);transform:translateX(-50%);
+  z-index:2147482000;font-size:13px;line-height:1.5;color:var(--app-ink);padding:12px 18px;border:1px solid var(--active-edge);
+  border-radius:11px;background:var(--wash);box-shadow:0 7px 28px #0006;overflow-wrap:anywhere
+}
+body.studio-unified #feedback.error{background:#412626;border-color:#824943}
+
+/* The settings host is shared, both games retain their own controls. */
+body.studio-unified #featurePage{padding:var(--page-pad);background:#101316}
+body.studio-unified #featurePage [data-content=settings]{max-width:1450px;margin:0 auto;width:100%;padding:0}
+body.studio-unified [data-content=settings] .section-intro{display:block;margin:0 0 22px;padding:0}
+body.studio-unified #featurePage [data-content=settings] h1{margin:0 0 17px}
+body.studio-unified .prefsTabs{display:flex;align-items:center;gap:25px;border-bottom:1px solid var(--app-edge)}
+body.studio-unified #featurePage .prefsTabs button{position:relative;min-height:41px;border-radius:0;background:transparent;color:var(--app-muted);font-size:14px;font-weight:550;border:0;padding:0 5px 7px;box-shadow:none}
+body.studio-unified #featurePage .prefsTabs button:first-child{padding-left:0}
+body.studio-unified #featurePage .prefsTabs button:after{content:'';position:absolute;inset:auto 0 -1px;height:2px;background:var(--accent);transform:scaleX(0);border-radius:2px}
+body.studio-unified #featurePage .prefsTabs button:hover{color:var(--app-ink)}
+body.studio-unified #featurePage .prefsTabs [aria-pressed=true]{color:var(--accent)}
+body.studio-unified #featurePage .prefsTabs [aria-pressed=true]:after{transform:scaleX(1)}
+body.studio-unified #featurePage :is(.appGrid,.setup-grid#dotaPrefs){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:none;align-items:start}
+body.studio-unified #featurePage .appCard,body.studio-unified #featurePage #dotaPrefs .settings-group>section{
+  margin:0;padding:23px 24px;min-width:0;align-self:stretch;border-radius:14px;background:var(--app-panel);border:1px solid var(--app-edge);color:var(--app-ink)
+}
+body.studio-unified #featurePage .appCard h2,body.studio-unified #featurePage #dotaPrefs h2{color:var(--app-ink);font-weight:650;letter-spacing:-.02em;line-height:1.32;font-size:18px;margin:0 0 7px;text-transform:none}
+body.studio-unified #featurePage .appCard :is(strong,.appSwitch span){display:block;font-weight:550;color:var(--app-ink);font-size:14px;letter-spacing:0}
+body.studio-unified #featurePage .appCard small{display:block;color:var(--app-muted);margin-top:4px;font-weight:400;font-size:12.5px;line-height:1.4}
+.appLook .appColor,.appLook .appSwitch{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:19px 0;min-height:74px}
+.appLook .appSwitch{border-top:1px solid #ffffff0f;cursor:pointer;margin:0}
+.appLook .appSwitch:last-child{padding-bottom:0}
+.appPalette{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:flex-end;padding:4px}
+body.studio-unified #featurePage .appPalette button{
+  flex:0 0 24px;min-width:24px;min-height:24px;height:24px;border:0;border-radius:50%;color:#0e151d;background:var(--chip);padding:0;
+  display:grid;place-items:center;box-shadow:none
+}
+.appPalette [aria-pressed=false] svg{visibility:hidden}
+.appPalette [aria-pressed=true]{outline:1.5px solid var(--chip);outline-offset:3px}
+.appPalette button:hover{filter:brightness(1.09)}
+body.studio-unified #featurePage .appSwitch input{
+  flex:none;display:block;cursor:pointer;border:none;appearance:none;width:36px;height:21px;padding:3px;
+  background:#414c55;margin:0;border-radius:20px;box-shadow:none
+}
+.appSwitch input:before{content:'';display:block;width:15px;height:15px;border-radius:50%;background:#dce4eb}
+body.studio-unified #featurePage .appSwitch input:checked{background:var(--accent)}
+.appSwitch input:checked:before{transform:translateX(15px);background:#152129}
+.appWindow .appStart{padding:18px 0 19px;border-bottom:1px solid #ffffff0f}
+.appStart .appSegments{margin-top:13px}
+.appTray{padding-top:17px}
+body.studio-unified #featurePage .appTray .panel-actions{margin-top:14px;gap:8px}
+body.studio-unified #featurePage .appAbout{grid-column:1/-1;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:19px 24px}
+.appAbout img{width:42px;height:42px;border-radius:11px;object-fit:contain}
+body.studio-unified #featurePage .appAbout h2{font-size:16px;margin:0}
+body.studio-unified #featurePage .appAbout p{color:var(--app-muted);font-size:12px;margin:3px 0 0}
+.appAbout button{margin-left:auto}
+body.studio-unified #featurePage [data-content=settings] :is(.panel-actions,.appAbout) button:not(.accent){
+  padding:0 13px;min-height:37px;font-size:13px;font-weight:550;border-radius:8px;background:#20282e;color:#e3eaf0;border:1px solid #36434c;white-space:normal
+}
+body.studio-unified #featurePage [data-content=settings] :is(.panel-actions,.appAbout) button:not(.accent):not(:disabled):hover{background:#28343a;border-color:var(--active-edge)}
+body.studio-unified #featurePage #dotaPrefs .settings-group{display:contents}
+body.studio-unified #featurePage #dotaPrefs .transfer-tile{grid-column:auto}
+body.studio-unified #featurePage #dotaPrefs .panel-actions button{margin:0}
+body.studio-unified #featurePage #dotaPrefs #localResetTile{grid-column:1/-1}
+@media(min-width:850px){
+  body.studio-unified #featurePage #dotaPrefs #localResetTile{display:grid;grid-template-columns:1fr auto;column-gap:18px;align-items:center}
+  #localResetTile :is(h2,p){grid-column:1;margin:0}
+  body.studio-unified #featurePage #dotaPrefs #localResetTile .panel-actions{align-self:center}
+  body.studio-unified #featurePage #dotaPrefs #localResetTile .panel-actions{grid-area:1/2/3/3;margin:0;justify-content:flex-end}
+}
+body.studio-unified #featurePage #dotaPrefs .panel-actions{flex-wrap:wrap}
+body.studio-unified #featurePage #dotaPrefs p{font-size:13px;max-width:75ch;color:var(--app-muted)}
+body.studio-unified #featurePage #dotaPrefs :is(output,#inspectionResult):empty{display:none}
+body.studio-unified #featurePage [data-content=settings] :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+@media(max-height:850px) and (min-width:1081px){
+  body.studio-unified #featurePage{padding-block:27px 22px}
+}
+@media(max-height:870px){
+  body.studio-unified{--nav-height:37px;--nav-gap:2px;--group-pad:13px}
+  body.studio-unified .sections{gap:5px;padding-block:16px 12px}
+  body.studio-unified .sections .rail-brand{padding-bottom:6px}
+}
+@media(max-height:765px){
+  body.studio-unified{--nav-height:34px;--nav-gap:1px;--group-pad:10px}
+  body.studio-unified .sections{gap:4px;padding-block:10px}
+  body.studio-unified #featurePage{padding-block:15px}
+  body.studio-unified #featurePage [data-content=settings] h1{margin-bottom:7px}
+  body.studio-unified [data-content=settings] .section-intro{margin-bottom:14px}
+  .appLook .appColor,.appLook .appSwitch{min-height:62px;padding-block:13px}
+  .appWindow .appStart{padding-block:13px}
+  .appTray{padding-top:13px}
+  body.studio-unified #featurePage .appAbout{padding-block:13px}
+  body.studio-unified .sections button{padding-block:5px}
+  body.studio-unified .sections .rail-brand{padding-bottom:3px}
+  body.studio-unified .sections .game-switch{margin-bottom:5px}
+  body.studio-unified .sections .rail-socials{padding-top:5px}
+}
+@media(max-width:1210px){
+  body.studio-unified{--rail:184px;--page-pad:24px}
+  body.studio-unified .sections{padding-inline:9px}
+  body.studio-unified .sections button{gap:8px;font-size:13px;padding-inline:7px}
+  body.studio-unified .sections .rail-brand{gap:7px;font-size:15px}
+  body.studio-unified #featurePage .appCard,body.studio-unified #featurePage #dotaPrefs .settings-group>section{padding:17px}
+  body.studio-unified .appLook .appColor{align-items:flex-start;flex-direction:column}
+  body.studio-unified #featurePage .appTray .panel-actions{flex-wrap:wrap}
+}
+@media(max-width:1060px){
+  body.studio-unified{--rail:168px;--page-pad:18px}
+  body.studio-unified .sections{padding-inline:7px}
+  body.studio-unified .sections button{font-size:12.5px;gap:7px}
+  body.studio-unified .sections .rail-brand{font-size:14px;padding-inline:4px}
+  body.studio-unified .sections .rail-brand img{width:28px;height:28px}
+  body.studio-unified .rail-group{letter-spacing:.07em;padding-inline:7px;font-size:10px}
+  body.studio-unified #featurePage :is(.appGrid,.setup-grid#dotaPrefs){gap:13px}
+  body.studio-unified #featurePage .appTray .panel-actions button:not(.accent){padding-inline:9px;font-size:12px}
+}
+body.studio-unified.icons-only{--rail:70px}
+body.studio-unified.icons-only .sections{padding:13px 8px 10px;gap:6px}
+body.studio-unified.icons-only .sections .rail-brand{justify-content:center;min-height:32px;padding:0 0 4px;gap:0}
+body.studio-unified.icons-only .sections .game-switch{flex-direction:column;gap:2px;margin-bottom:3px;padding:2px}
+body.studio-unified.icons-only .sections .game-switch button{min-height:27px;font-size:11.5px;padding-inline:0;white-space:nowrap}
+body.studio-unified.icons-only .sections :is(.rail-brand span,.rail-group,button span,#findTool kbd){display:none}
+body.studio-unified.icons-only .sections :is(button[data-page],button[data-section],#findTool){justify-content:center;padding-inline:0;gap:0}
+body.studio-unified.icons-only .sections .rail-socials{grid-auto-flow:row;justify-content:center;align-self:stretch;gap:2px;padding:6px 0 0}
+body.studio-unified.icons-only .sections .rail-socials a{width:32px;height:29px}
+body.studio-unified.icons-only .rail-pages{scrollbar-width:none;gap:2px}
+@media(max-width:760px){
+  body.studio-unified #featurePage :is(.appGrid,.setup-grid#dotaPrefs){grid-template-columns:1fr}
+  body.studio-unified .appLook .appColor{align-items:center;flex-direction:row;flex-wrap:wrap}
+}
+@media(max-height:585px){
+  body.studio-unified.icons-only{--rail:80px;--nav-height:30px}
+  body.studio-unified.icons-only .sections{gap:3px;padding:7px 6px}
+  body.studio-unified.icons-only .sections .rail-socials{grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;justify-items:center;gap:0;margin-inline:-3px}
+  body.studio-unified.icons-only .sections .rail-socials a{width:24px;height:27px}
+  body.studio-unified.icons-only .sections .rail-socials svg{width:16px;height:16px}
+  body.studio-unified.icons-only .rail-pages{gap:1px}
+  body.studio-unified #featurePage .appCard{padding:14px}
+  body.studio-unified #featurePage .appAbout{padding-block:10px}
+  body.studio-unified .appLook .appColor{padding-block:10px;gap:9px}
+  body.studio-unified #featurePage .appLook .appSwitch{min-height:53px;padding:9px 0}
+  body.studio-unified #featurePage .appTray .panel-actions{margin-top:8px;gap:5px}
+  .appWindow .appStart{padding-block:10px}
+  .appTray{padding-top:10px}
+  body.studio-unified #featurePage .appAbout img{width:32px;height:32px}
+}
+@media(max-height:530px){
+  body.studio-unified .sections .rail-socials a{height:25px}
+  body.studio-unified .sections{gap:3px;padding-block:7px}
+  body.studio-unified #featurePage{padding-top:13px}
+}
+@keyframes enter-section{from{opacity:.73;translate:0 3px}to{opacity:1;translate:0 0}}
+@keyframes enter-rail{from{opacity:.64}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  body.studio-unified:not(.low-motion) :is(.sections button,.sections a,.appSwitch input,.appPalette button,.appSegments button,.prefsTabs button,#toolResults button,.panel-actions button){
+    transition:background-color .15s,color .15s,border-color .15s,transform .15s ease-out,box-shadow .15s
+  }
+  body.studio-unified:not(.low-motion) :is(.appSwitch input,.prefsTabs button):before,
+  body.studio-unified:not(.low-motion) .prefsTabs button:after{transition:transform .15s ease-out,background-color .15s}
+  body.studio-unified:not(.low-motion) :is(.sections [data-page] svg,.sections [data-section] svg,.sections .rail-socials svg){transition:transform .16s ease,color .16s}
+  body.studio-unified:not(.low-motion) .sections :is([data-page],[data-section]):hover svg{transform:translateX(1.5px)}
+  body.studio-unified:not(.low-motion) .sections .rail-socials a:hover svg{transform:translateY(-1.5px)}
+  body.studio-unified:not(.low-motion) .appPalette button:hover{transform:scale(1.08)}
+  body.studio-unified:not(.low-motion) .rail-pages:not([hidden]){animation:enter-rail .14s ease-out}
+  body.studio-unified:not(.low-motion) :is(#applicationPrefs,#dotaPrefs,#cs2-preferences,#toolFinder[open],#feedback:not([hidden])){animation:enter-section .16s ease-out}
+  body.studio-unified:not(.low-motion) #featurePage>[data-content]:not([hidden]){animation:enter-rail .15s ease-out}
+}

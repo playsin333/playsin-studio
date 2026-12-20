@@ -2,6 +2,9 @@ import {widgetSpecs} from './widgets.js';
 import {heroCatalog} from './abilities-pack.js';
 const $=id=>document.getElementById(id);
 const normalise=text=>text.trim().toLowerCase().replace(/ё/g,'е');
+// Optional extra workspaces can reuse the same dialog, focus and key handling.
+let extend;
+export function extendFinder(provider){extend=provider}
 export function bindFinder(open){
   const dialog=$('toolFinder'),query=$('toolQuery'),list=$('toolResults');
   let selected=0;
@@ -45,32 +48,51 @@ export function bindFinder(open){
     const rows=list.querySelectorAll('button');
     if(!rows.length)return;
     selected=(index+rows.length)%rows.length;
-    rows.forEach((b,i)=>b.classList.toggle('picked',i===selected));
+    rows.forEach((b,i)=>{
+      b.classList.toggle('picked',i===selected);
+      b.setAttribute('aria-selected',String(i===selected));
+    });
+    query.setAttribute('aria-activedescendant',rows[selected].id);
     rows[selected].scrollIntoView({block:'nearest'});
   }
   function filter(){
-    const terms=normalise(query.value).split(/\s+/);
-    list.replaceChildren();
-    for(const [title,group,go,keywords] of query.value.trim().length>1?entries.concat(heroes):entries){
+    const term=normalise(query.value),terms=term.split(/\s+/);
+    list.replaceChildren();query.removeAttribute('aria-activedescendant');
+    const base=term.length>1?entries.concat(heroes):entries;
+    const source=extend?extend(base,term):base;
+    for(const [title,group,go,keywords] of source){
       const text=normalise(title+' '+group+' '+keywords);
       if(!terms.every(term=>text.includes(term)))continue;
       const button=document.createElement('button'),small=document.createElement('small');
       small.textContent=group;button.append(title,small);button.type='button';
+      button.id='tool-option-'+list.childElementCount;
+      button.setAttribute('role','option');button.tabIndex=-1;
       button.onclick=()=>{dialog.close();go()};list.append(button);
     }
     if(!list.children.length)list.textContent='Совпадений нет. Попробуйте другое название.';
     highlight(0);
   }
-  $('findTool').onclick=()=>{query.value='';dialog.showModal();filter();query.focus()};
+  list.setAttribute('role','listbox');list.setAttribute('aria-label','Результаты поиска');
+  query.setAttribute('role','combobox');query.setAttribute('aria-autocomplete','list');
+  query.setAttribute('aria-controls',list.id);query.setAttribute('aria-expanded','false');
+  dialog.addEventListener('close',()=>{query.setAttribute('aria-expanded','false');query.removeAttribute('aria-activedescendant')});
+  $('findTool').onclick=()=>{if(dialog.open)return;query.value='';dialog.showModal();query.setAttribute('aria-expanded','true');filter();query.focus()};
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return;
+    const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  });
   $('closeFinder').onclick=()=>dialog.close();
   query.oninput=filter;
   query.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Escape'){e.preventDefault();dialog.close();return}
     if(e.key==='Enter'){e.preventDefault();list.querySelector('.picked')?.click()}
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(selected+(e.key==='ArrowDown'?1:-1))}
   };
   document.addEventListener('keydown',e=>{
-    if(e.ctrlKey&&e.code==='KeyK'&&!document.querySelector('dialog[open]')){
-      e.preventDefault();$('findTool').click();
+    if(e.ctrlKey&&e.code==='KeyK'&&(!document.querySelector('dialog[open]')||dialog.open)){
+      e.preventDefault();if(dialog.open)query.focus();else $('findTool').click();
     }
   });
 }

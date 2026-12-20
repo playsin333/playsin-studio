@@ -19,7 +19,7 @@ import {themeUndoKey} from './theme-parts.js';
 import {normalisePortrait,normaliseHeroPortraits,validatePortraitRecord} from './portrait.js';
 
 const sceneNames=['normal','win','loss'];
-const presets=['stock','torii','aurora','sunset'];
+import {presetKeys as presets} from './lobby-presets.js';
 const utf8=new TextEncoder();
 const magic='DSTUDIO7';
 const sceneKey=/^scene:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -56,7 +56,7 @@ function safeSettings(input,includePrivate){
     }
   }
   if(includePrivate)out.prior=integer(input.prior,0,999999999)?input.prior:0;
-  out.tone=['copper','ice','olive'].includes(input.tone)?input.tone:'graphite';
+  out.tone=['copper','ice','olive','violet'].includes(input.tone)?input.tone:'graphite';
   out.widgets=widgetConfig(input);delete out.widgets.clock;
   out.matchFilter=input.matchFilter==='ranked'?'ranked':'all';
   if(includePrivate){

@@ -1,0 +1,61 @@
+/* Shared mouse, keyboard and selection states inside the CS2 workspace only. */
+:host{user-select:none;-webkit-user-select:none}
+input:not([type=checkbox],[type=range],[type=color]),textarea,pre,code,#installedCfg,#recentFiles .cmd,.copyable{user-select:text;-webkit-user-select:text}
+::selection{background:#356e63;color:#fff}
+button:focus-visible,summary:focus-visible,input:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 84%,white);outline-offset:3px}
+.studio select,.csOptions+select,dialog select,#sim .plateFoot select{
+  appearance:none;line-height:1.35;outline:none;
+  padding-inline:10px 29px;cursor:pointer;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6 8 10.4 12.5 6' stroke='%23b5c4ce' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8'/%3E%3C/svg%3E");
+  background-position:right 9px center;background-size:13px 13px;background-repeat:no-repeat;
+  transition:border-color .12s,background-color .12s,box-shadow .12s;
+}
+#sim .plateFoot .mapChoice{padding:0 0 0 10px;gap:0;cursor:pointer;min-height:34px}
+#sim .plateFoot .mapChoice select{padding-left:8px;background-color:transparent;border-radius:8px;height:32px}
+#sim .plateFoot select:focus-visible{outline:none}
+.studio select:not(:disabled):hover,.mapChoice:hover,#sim .plateFoot select:not(:disabled):hover{border-color:#5b707b}
+.studio select:is(:focus-visible,[aria-expanded=true]),dialog select:is(:focus-visible,[aria-expanded=true]),#sim .plateFoot>select:is(:focus-visible,[aria-expanded=true]),#sim .mapChoice:has(select:is(:focus-visible,[aria-expanded=true])){
+  border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 14%,transparent);background-color:var(--tint);
+}
+#sim .mapChoice select:is(:focus-visible,[aria-expanded=true]){box-shadow:none}
+.csOptions{
+  position:fixed;inset:auto;z-index:2147483640;margin:0;padding:5px;width:max-content;
+  font:500 13px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;
+  background:#1b2228;color:var(--text);border:1px solid #3b4851;border-radius:10px;
+  box-shadow:0 16px 38px #0008,0 2px 6px #0006;overflow-y:auto;overscroll-behavior:contain;
+}
+.csOptions [role=option]{position:relative;cursor:pointer;display:flex;align-items:center;min-height:33px;padding:7px 34px 7px 10px;margin-bottom:1px;border-radius:6px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.csOptions [role=option]:last-child{margin:0}
+.csOptions [aria-selected=true]{background:var(--tint);color:var(--accent);font-weight:600}
+.csOptions [aria-selected=true]:after{content:'';position:absolute;right:13px;height:9px;width:5px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg) translateY(-1px)}
+.csOptions .here{background:#303e48}
+.csOptions .here[aria-selected=true]{background:color-mix(in srgb,var(--accent) 15%,#192125)}
+.csOptions [aria-disabled=true]{opacity:.45;cursor:default}
+.swatches{gap:9px;justify-content:flex-start}
+.swatches .swatch{position:relative;display:grid;place-items:center;width:23px;height:23px;min-height:23px;box-shadow:none;border:1.5px solid var(--surface);outline-offset:2px}
+.swatches .swatch.active{box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--accent)}
+.swatches .swatch.active:after{content:'';display:block;width:4px;height:9px;margin-top:-2px;border:solid var(--ink,#17272d);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.swatches .swatch:hover:not(.active){box-shadow:0 0 0 1px #b1c3ce}
+.swatches .swatch:focus-visible{outline:2px solid white;outline-offset:4px}
+#fields .hudColors .swatches{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;gap:8px 4px;margin:10px 0 19px}
+#fields .hudColors .option{margin:0 0 15px}
+#fields .hudColors .swatch{width:24px;height:24px;border-radius:8px;min-height:24px}
+#fields .hudSection{padding-top:15px;margin-top:16px;border-top:1px solid var(--line)}
+#fields .hudSection h2{margin-bottom:13px}
+#fields .hudSection .option{margin:10px 0}
+#fields .hudSection .hint{font-size:12px;line-height:1.5;color:var(--mute);margin-top:5px}
+#fields .hudSection .depends{opacity:.55;cursor:default}
+#fields .radarMore{padding-top:10px;margin-top:12px}
+#fields .switch small{font-size:11.5px;line-height:1.35;color:var(--mute)}
+#fields .switch:has(input:checked)>span{color:var(--text)}
+.switch input:focus-visible{outline-offset:3px}
+#sim .plateFoot .outline[aria-pressed=true]:hover{background:#22473d}
+#sim .plateFoot .outline[aria-pressed=true]{color:var(--accent);border-color:var(--edge);background:var(--tint)}
+#sim .plateFoot .outline span{color:inherit!important}
+@media (prefers-reduced-motion:reduce){*,*::after,*::before{transition:none!important;animation-duration:0s!important}}
+@media(forced-colors:active){.csOptions .here,.mapChoice:focus-within,.studio select:focus-visible{outline:2px solid Highlight;outline-offset:-2px}.swatch.active{outline:2px solid Highlight}}
+main{scrollbar-gutter:stable}
+#fields .control output{white-space:nowrap}
+#sim:fullscreen{border:0;border-radius:0}
+#sim:fullscreen .plateFoot{width:min(100vw,calc((100vh - 65px)*16/9))}
+@media(max-height:540px){#configPage.isHud .left{top:8px}}

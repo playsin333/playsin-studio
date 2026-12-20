@@ -14,7 +14,7 @@ const itemNames=new Map(itemCatalog.map(i=>[i.key,i.title]));
 const itemIcons=new Map(itemCatalog.map(i=>[i.key,i.icon]));
 const slots=Object.keys(sceneTitles);
 const partGroups={background:'Фон лобби',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',hud:'Рамка HUD',portraits:'Портреты',heroIcons:'Иконки героев',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
-const presetNames={stock:'Графит',torii:'Тории',aurora:'Полярная ночь',sunset:'Медный закат'};
+import {presetNames} from './lobby-presets.js';
 const panelNames={nav:'Верхняя панель',guild:'Гильдия',play:'Играть'};
 const field=(path,value)=>({path,value});
 

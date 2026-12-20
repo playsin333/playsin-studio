@@ -1,0 +1,142 @@
+/* The camera, reticle and HUD share the same 16:9 viewport. */
+#sim .livePlate{aspect-ratio:16/9;min-height:0;container-type:inline-size;display:block;position:relative;user-select:none;background:#242d34}
+#sim .livePlate .scene-bg{inset:0;z-index:0;object-fit:cover;filter:none}
+#sim .livePlate #reticle{position:absolute;left:50%;top:50%;width:0;height:0;z-index:2;pointer-events:none;overflow:visible}
+#reticle svg,.sightSample svg{position:absolute;left:50%;top:50%;margin:-16px 0 0 -16px;width:32px;height:32px;overflow:visible;pointer-events:none}
+.sightSample{position:relative}
+#aimZoom{min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
+.viewmodel,.mapContents{position:absolute;inset:0;pointer-events:none}
+.weaponFrame{position:absolute;display:block;max-width:none;pointer-events:none}
+.livePlate[data-place=hud]:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#09040333,transparent 16%,transparent 86%,#09040345)}
+.matchHUD{--uiSize:1;--radarPixels:250px;--ct:#b5d4ee;--tt:#ead18a;color:var(--hud,#ffdc82);width:1920px;height:1080px;position:absolute;top:0;left:0;transform-origin:top left;pointer-events:none;z-index:1;font:600 18px/1 Bahnschrift,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #0008}
+.tintKey{position:absolute}
+.hudGlyph{display:block;filter:url(#hudInk) drop-shadow(0 1px 1.5px #0003);object-fit:contain}
+.miniMap{position:absolute;left:15px;top:20px;transform-origin:top left;transform:scale(var(--uiSize));display:grid;justify-items:center;width:max(290px,var(--radarPixels));height:max(290px,var(--radarPixels))}
+#radar{position:relative;align-self:center;width:var(--radarPixels);height:var(--radarPixels);border:1.55px solid currentColor;overflow:hidden;background:#2c2521a5;isolation:isolate}
+.mapContents{mix-blend-mode:normal}
+.radarMap{position:absolute;inset:0;width:100%;height:100%;opacity:.94;filter:brightness(1.34)}
+#radar strong,#radar i{position:absolute;display:block;line-height:1;color:#ffdd43;text-shadow:0 1px 3px #241205}
+#radar strong{font:bold 23px/1 Bahnschrift,Arial,sans-serif}
+#radar i{height:11px;width:11px;border-radius:100%;background:var(--ally,#fff);box-shadow:0 0 3px #0007}
+#radar i.atEdge:not(.localPlayer){border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}
+#radar .localPlayer{height:15px;width:15px;border:2px solid #fff;background:#fbc441;z-index:1}
+#radar .localPlayer:before{content:'';position:absolute;bottom:75%;left:50%;transform:translateX(-50%);width:44px;height:32px;background:linear-gradient(transparent,#f4fbffce);clip-path:polygon(0 0,100% 0,50% 100%)}
+#radar .localPlayer:after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:85px;height:85px;border:1px solid #ffda7c68;border-radius:100%}
+.miniMap .location{position:absolute;top:calc(100% + 10px);white-space:nowrap;font-size:20px;letter-spacing:.03em}
+.buyAmount,.vitals,.equipment,.matchScore,#tele{position:absolute}
+.buyAmount{bottom:38px;left:62px;font-weight:650;font-size:35px;transform-origin:left bottom;transform:scale(var(--uiSize))}
+.matchScore{top:20px;left:50%;transform:translateX(-50%) scale(var(--uiSize));transform-origin:top;display:flex;gap:2px;color:#fff;text-align:center;align-items:flex-start}
+.topTeam{display:flex;gap:3px}
+.topTeam>div{width:54px}
+.topPhoto{border:2px solid var(--ally);display:block;width:54px;height:54px}
+.topTeam>div>i{display:block;height:6px;background:#fff;box-shadow:0 1px 1px #0009;margin:2px 1px}
+.topTeam:last-child div:first-child img{border:3px solid white}
+.scoreCore{display:grid;grid-template-columns:repeat(2,41px);gap:2px;font:700 28px/33px Bahnschrift,Arial,sans-serif;font-variant-numeric:tabular-nums}
+.scoreCore time{grid-column:1/-1;background:#0a0b0dda;height:33px;letter-spacing:.02em}
+.scoreCore b{color:var(--ct);background:linear-gradient(#050606a8,#05060670 68%,transparent);padding:2px 0 16px}
+.scoreCore b:last-child{color:var(--tt)}
+.scoreCore small{display:block;font:600 14px/17px Bahnschrift,Arial}
+.headCount .topTeam{display:none}
+.headCount .scoreCore small{font-size:21px;line-height:23px}
+.vitals{bottom:32px;left:50%;width:800px;height:68px;transform:translateX(-50%) scale(var(--uiSize));transform-origin:bottom;display:flex;align-items:center;justify-content:center;line-height:1}
+.life,.mag{position:absolute;display:flex;align-items:center;height:54px}
+.life{right:calc(50% + 232px);gap:9px}
+.mag{left:calc(50% + 235px)}
+.armor{width:34px;height:46px;position:relative;display:grid;place-items:center}
+.armor .hudGlyph{width:100%;height:100%}
+.armor b{position:absolute;font-size:16px;top:17px}
+.life strong,.mag strong{font:650 42px/49px Bahnschrift,"Segoe UI",sans-serif;position:relative;text-align:center;min-width:64px;letter-spacing:-.03em}
+.life strong:after,.mag strong:after{position:absolute;bottom:0;height:6px;width:100%;left:0;content:'';background:currentColor}
+.mag strong:after{height:2px;bottom:4px}
+.mag span{font-size:31px;font-weight:650;margin-left:17px;line-height:1}
+.mag img{width:20px;height:20px;margin-left:1px}
+.insignia{position:relative;width:63px;height:63px;border:2px solid currentColor;border-radius:50%;display:grid;place-items:center;background:#19100766;backdrop-filter:blur(8px)}
+.insignia img{width:46px;height:46px}
+.insignia:after,.insignia:before{content:'';position:absolute;top:50%;left:calc(100% + 4px);height:1px;width:193px;background:linear-gradient(90deg,currentColor,transparent)}
+.insignia:before{left:auto;right:calc(100% + 4px);transform:rotate(180deg)}
+.equipment{bottom:60px;right:20px;display:grid;gap:5px;transform:scale(var(--uiSize));transform-origin:right bottom}
+.equipment div{display:flex;align-items:center;justify-content:flex-end;gap:6px;height:72px;position:relative;padding:0 20px}
+.equipment .hudGlyph{height:34px;max-width:118px}
+.equipment .activeSlot .hudGlyph{height:44px;margin-bottom:8px}
+.equipment b{position:absolute;right:0;top:6px;font-size:14px;color:#fff}
+.equipment span{position:absolute;right:20px;bottom:0;color:white;font-size:15px}
+#tele{top:12px;right:12px;color:#bbfc97;font:600 14px/19px "Segoe UI",sans-serif;text-shadow:0 1px 3px #152811,0 1px 2px #172514;text-align:right;white-space:pre}
+.showScore #reticle{visibility:hidden}
+.scoreShade{position:absolute;inset:0;display:grid;place-items:center;background:#080e161c}
+.scoreCard{width:946px;background:linear-gradient(135deg,#10171fd9,#0d1016ed);color:#e5e8eb;backdrop-filter:blur(14px);border:1px solid #b5c2cf44;box-shadow:0 18px 70px #0006;border-radius:8px;overflow:hidden}
+.scoreTitle{display:grid;grid-template-columns:1fr auto auto;gap:30px;align-items:center;padding:0 22px;height:59px;background:#171d24ac;font-size:24px}
+.scoreTitle span{color:#c5cdd7;font-size:20px}
+.scoreTitle b span{color:#fff;font-size:inherit}
+.boardTeam{display:grid;grid-template-columns:96px 1fr;padding:0 14px 0 0}
+.ctSide{--team:var(--ct);background:linear-gradient(90deg,#335a7d66,transparent)}
+.tSide{--team:var(--tt);background:linear-gradient(90deg,#8c652c55,transparent)}
+.sideScore{display:grid;align-content:center;justify-items:center;gap:18px;color:var(--team);font-size:55px}
+.sideScore img{height:55px;width:55px;filter:none;opacity:.86}
+.boardRow{display:grid;grid-template-columns:63px 1fr 117px 72px 72px 72px 105px;align-items:center;text-align:center;height:44px;font-size:21px;font-weight:500;border-bottom:1px solid #fff1}
+.boardRow:nth-child(odd){background:#dee5e90b}
+.boardRow strong{display:flex;align-items:center;gap:11px;font-weight:600;color:var(--team)}
+.boardRow span:first-child{color:#c1cbd4;font-size:16px}
+.boardRow:not(.headings) span:nth-child(3){color:#aff7b6}
+.boardRow span:last-child{font-weight:650}
+.boardRow.headings{font-size:17px;color:#bcc8d2;height:37px}
+.boardRow.headings strong{font-size:20px;letter-spacing:.03em}
+.boardRow.self{background:#e5d19c2e;outline:1px solid #edcd8080}
+.rowPhoto{width:32px;height:32px;border-left:3px solid var(--ally)}
+.scoreHistory{display:flex;gap:6px;height:45px;align-items:center;justify-content:center;background:#06090b61}
+.scoreHistory i{width:27px;height:26px;line-height:26px;text-align:center;font-style:normal;border-bottom:3px solid var(--ct);color:var(--ct)}
+.scoreHistory .tWin{color:var(--tt);border-color:var(--tt)}
+.scoreHistory .half{margin-left:20px}
+.scoreHint{color:#acb8c2;font-size:15px;padding:13px 20px;text-align:right}
+#sim .plateFoot{padding:10px 14px;justify-content:flex-start;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);min-height:58px}
+.mapChoice,.plateFoot>select,.plateFoot>.outline{border-radius:8px;border:1px solid #36434c;background:#20282e;min-height:34px}
+.mapChoice{display:flex;align-items:center;padding:0 6px 0 10px;gap:4px;color:var(--accent)}
+.plateFoot select{font-size:13px;font-weight:550;padding:0 8px;outline-offset:3px}
+.mapChoice select{color:var(--text);border:0;background:#20282e;height:30px;padding:0 5px}
+.plateFoot .icon{margin-left:auto}
+.plateFoot #edpi{margin-left:5px;font-weight:550;color:var(--mute);font-variant-numeric:tabular-nums}
+.plateFoot .segments{margin:0}.plateFoot .segments button{padding:0 12px}
+.plateFoot .outline[aria-pressed=true]{color:var(--accent);border-color:var(--edge);background:var(--wash)}
+#sim:fullscreen{display:flex;flex-direction:column;justify-content:center;align-items:center;background:#080b0f;padding:0}
+#sim:fullscreen .livePlate,#sim:fullscreen .simFoot{width:min(100vw,calc((100vh - 65px) * 16 / 9))}
+#sim:fullscreen .simFoot{background:var(--surface)}
+@media(max-width:1180px){
+  #sim .plateFoot{gap:6px;padding:8px 10px}
+  .plateFoot .segments button{padding:0 6px}
+  .plateFoot #edpi{font-size:12px}
+  .plateFoot select{font-size:12px}
+  .plateFoot .outline{padding-inline:8px}
+}
+.plateFoot .outline span{color:inherit!important;font-size:inherit!important}
+.plateFoot .outline{gap:7px;min-height:34px;padding:0 10px}
+#sim:fullscreen .plateFoot{flex-wrap:wrap}
+#sim{container-type:inline-size}
+@container(max-width:540px){#sim .plateFoot{gap:6px;padding:9px}#sim .plateFoot .outline svg{display:none}#sim .plateFoot .outline{padding-inline:7px}#sim .plateFoot #edpi{font-size:11px}}
+@container(max-width:400px){.plateFoot .mapChoice{padding-left:6px}.plateFoot .mapChoice>svg{display:none}.plateFoot .icon{min-width:30px;padding:0}#sim .plateFoot #edpi{order:6;width:100%}}
+#sim .plateFoot #altRadar span{display:inline}
+#sim .plateFoot #altRadar{min-width:103px}
+.topTeam>div>i{width:100%;border-radius:0}
+.scoreHistory i{background:transparent;border-radius:0}
+#radar .localPlayer:after{width:81px;height:81px}
+.scoreCore small{display:flex;align-items:center;justify-content:center;gap:3px}
+.scoreCore small:before{content:'';width:9px;height:12px;background:currentColor;clip-path:polygon(25% 0,75% 0,75% 38%,100% 56%,100% 100%,0 100%,0 56%,25% 38%)}
+#configPage.isHud .left{position:sticky;top:15px}
+@container(max-width:550px){
+  #sim .plateFoot #altRadar{min-width:80px}
+  #sim .plateFoot #altRadar span{font-size:12px!important}
+}
+@container(max-width:425px){
+  #sim .plateFoot{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr) 35px;gap:7px}
+  #sim .plateFoot>*{min-width:0}
+  #sim .plateFoot #plateFull{grid-column:3;grid-row:1;width:35px}
+  #sim .plateFoot .mapChoice select{width:100%;min-width:0;padding-left:1px}
+  #sim .plateFoot .mapChoice>svg{display:none}
+  #sim .plateFoot .segments{grid-column:1/3;grid-row:2}
+  #sim .plateFoot #altRadar,#sim .plateFoot #showBoard{min-width:0}
+  #sim .plateFoot #edpi{grid-column:1/-1}
+}
+#sim .plateFoot #shapeNote{font-size:12px;font-weight:550;min-height:30px;gap:6px;padding:0 6px;background:transparent;color:var(--accent);border:0}
+#sim .plateFoot #shapeNote::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+#sim .plateFoot #shapeNote:hover{background:var(--tint)}
+#configPage.isHud #fields .switch:has(:is(#cl_radar_square_always,#cl_radar_square_with_scoreboard):focus){background:var(--tint);box-shadow:0 0 0 6px var(--tint);border-radius:4px}
+@container(max-width:680px){#sim .plateFoot #shapeNote{order:8;grid-column:1/-1;width:100%;justify-content:flex-start;min-height:24px;padding:0 2px}}
+@container(max-width:470px) and (min-width:426px){#sim .plateFoot .mapChoice{padding:0 3px}#sim .plateFoot .mapChoice svg{display:none}#sim .plateFoot .mapChoice select{padding-inline:6px 24px}#sim .plateFoot #plateFull{width:28px;padding:0 4px}}

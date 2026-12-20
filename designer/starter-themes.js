@@ -1,21 +1,26 @@
 import {defaultLobbyScene} from './lobby-layers.js';
+import {presetNames} from './lobby-presets.js';
 
 // Positions are in logical Panorama pixels. The collection uses the same
 // component picker, backup and undo as a theme imported from another project.
 const templates=[
-  ['torii','Тории','Часы и дата на фоне туманного леса','ivory',
-    {clock:[848,125,1.4],date:[836,212,1]}],
-  ['aurora','Полярная ночь','Последний матч, пять исходов и серия','ice',
-    {lastRanked:[444,140,1],lastFive:[444,356,1],resultStreak:[444,456,1]}],
-  ['sunset','Медный закат','Итоги дня, любимый герой и статистика за неделю','copper',
-    {todayBalance:[460,135,1],todayHero:[460,232,1],week:[460,334,1]}]
+  ['tide','Лунный пруд, часы и дата','ice',
+    {clock:[440,178,1.58],date:[435,274,1.06]}],
+  ['cinder','Искры, время в лобби и пять последних матчей','copper',
+    {timer:[436,181,1.16],lastFive:[436,261,1]}],
+  ['torii','Часы и дата на фоне туманного леса','ivory',
+    {clock:[848,125,1.4],date:[836,212,1]}]
 ];
 export function starterThemes(){
-  return templates.map(([preset,title,description,colour,positions])=>{
+  return templates.map(([preset,description,colour,positions])=>{
+    const title=presetNames[preset];
     const scenes={},widgets={layouts:{},colour,longDate:true};
     const features={widgets};
     for(const slot of ['normal','win','loss']){
       scenes[slot]={...defaultLobbyScene(),preset};
+      // The new compositions use the right edge. Layout is a separately
+      // selectable part of the theme so existing card layouts can be retained.
+      if(preset==='tide'||preset==='cinder')for(const card of scenes[slot].cards)card.visible=false;
       const layout=widgets.layouts[slot]={};
       for(const [key,[x,y,scale]] of Object.entries(positions)){
         if(key==='clock')features.clock=true;else widgets[key]=true;

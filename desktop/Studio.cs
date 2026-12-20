@@ -17,14 +17,22 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.0.2")]
+[assembly: System.Reflection.AssemblyVersion("2.1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.1.0")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
-internal sealed class Studio : Form {
+internal sealed partial class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("2.0.2");
-    const string WindowTitle="Playsin Studio 2.0.2";
+    static readonly Version Current = new Version("2.1.0");
+#if STUDIO_PRIVATE
+    const string WindowTitle="Playsin Studio 2.1.0  ·  CS2 Local";
+    const string ProfileName="PlaysinStudio-CS2";
+    static readonly bool LocalEdition=true;
+#else
+    const string WindowTitle="Playsin Studio 2.1.0";
+    const string ProfileName="DotaStudio";
+    static readonly bool LocalEdition=false;
+#endif
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
@@ -36,7 +44,7 @@ internal sealed class Studio : Form {
     bool exiting;
     bool activatingUpdate;
     readonly CancellationTokenSource updateLifetime=new CancellationTokenSource();
-    static string UserData {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DotaStudio");}}
+    static string UserData {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),ProfileName);}}
     ItemInstallDownload itemDownloads;
     MusicBackground music;
     int statusRequest, fontStatusRequest;
@@ -47,14 +55,14 @@ internal sealed class Studio : Form {
         Application.SetCompatibleTextRenderingDefault(false);
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         string report = args.Length == 2 && args[0] == "--test-window" ? Path.GetFullPath(args[1]) : null;
-        bool activating=args.Length==2 && args[0]=="--after-update" && report==null;
+        bool activating=!LocalEdition && args.Length==2 && args[0]=="--after-update" && report==null;
         if(activating){
             int pid;
             if(!int.TryParse(args[1],out pid)||pid<=0)return 2;
             try{using(var previous=Process.GetProcessById(pid)){
                 if(!previous.WaitForExit(30000)){MessageBox.Show("Предыдущая Studio ещё открыта. Завершите её через трей и повторите обновление.","Playsin Studio");return 2;}
             }}catch(ArgumentException){/* The old version already exited. */}
-        }else if(report==null){
+        }else if(report==null && !LocalEdition){
             string latest=StudioUpdates.Installed(UserData,Current);
             if(latest!=null){
                 try{StudioUpdates.Launch(latest,args.Length==1&&args[0]=="--tray"?"--tray":"");return 0;}
@@ -62,7 +70,7 @@ internal sealed class Studio : Form {
             }
         }
         // Older versions used a different mutex for every version, but share one IndexedDB.
-        if(report==null){
+        if(report==null && !LocalEdition){
             for(int patch=0;patch<=4;patch++){
                 Mutex previous;
                 if(!Mutex.TryOpenExisting(@"Local\DotaStudio.1.8."+patch,out previous))continue;
@@ -72,13 +80,19 @@ internal sealed class Studio : Form {
                 return 2;
             }
         }
-        string channel=report==null?@"Local\DotaStudio.Editor":@"Local\DotaStudio.Tests";
+        string channel=@"Local\"+ProfileName+(report==null?".Editor":".Tests");
         bool first;
         using(var signal = new EventWaitHandle(false, EventResetMode.AutoReset, report==null?channel+".Show":null))
         using(var instance = new Mutex(true, channel, out first)) {
             if(!first) {
                 if(report!=null)return 2;
                 IntPtr window=FindWindow(null,WindowTitle);
+#if STUDIO_PRIVATE
+                if(window==IntPtr.Zero && new[]{""," R2"," R3"," R4"," R5"}.Any(suffix=>FindWindow(null,"Playsin Studio 2.0.2  ·  CS2 Local"+suffix)!=IntPtr.Zero)){
+                    MessageBox.Show("Открыта предыдущая сборка CS2 Local. Выбери «Выход» в её меню в трее и снова открой Studio. Твой проект сохранится. Обычную Studio для Dota 2 можно оставить открытой.",WindowTitle,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    return 2;
+                }
+#endif
                 uint pid;
                 if(window!=IntPtr.Zero && GetWindowThreadProcessId(window,out pid)!=0)AllowSetForegroundWindow(pid);
                 signal.Set();return 0;
@@ -114,12 +128,12 @@ internal sealed class Studio : Form {
         menu.Items.Add("Открыть Playsin Studio",null,(s,e)=>OpenWindow());
         menu.Items.Add("Установить оформление Dota из ZIP…",null,(s,e)=>RunFileAction(false));
         menu.Items.Add("Убрать оформление Playsin Studio…",null,(s,e)=>RunFileAction(true));
-        menu.Items.Add(updates); updates.Click+=async(s,e)=>await CheckUpdate();
-        menu.Items.Add("О программе",null,(s,e)=>MessageBox.Show("Playsin Studio "+Current+"\nСамостоятельный конструктор лобби Dota 2.\nИсходники и лицензии — в репозитории и папке licenses.","Playsin Studio"));
+        if(!LocalEdition)menu.Items.Add(updates); updates.Click+=async(s,e)=>await CheckUpdate();
+        menu.Items.Add("О программе",null,(s,e)=>MessageBox.Show(WindowTitle+(LocalEdition?"\nЛичная сборка Dota 2 и CS2. Отдельный профиль.":"\nРедактор оформления и настроек игр.")+"\nИсходники и лицензии — в репозитории и папке licenses.","Playsin Studio"));
         menu.Items.Add("Свернуть в трей",null,(s,e)=>Hide());
         menu.Items.Add("Выход",null,(s,e)=>ExitStudio());
         renderer.Apply(menu);
-        tray.Icon=Icon; tray.ContextMenuStrip=menu;tray.Text="Playsin Studio";tray.Visible=report==null;tray.DoubleClick+=(s,e)=>OpenWindow();
+        tray.Icon=Icon; tray.ContextMenuStrip=menu;tray.Text=LocalEdition?"Playsin Studio · CS2":"Playsin Studio";tray.Visible=report==null;tray.DoubleClick+=(s,e)=>OpenWindow();
         view.DefaultBackgroundColor=StudioMenuRenderer.Surface;
         if(startInTray){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         view.Dock=DockStyle.Fill;Controls.Add(view);Shown+=async(s,e)=>{if(startInTray)Hide();await Boot();};
@@ -219,6 +233,12 @@ internal sealed class Studio : Form {
                     new JavaScriptSerializer().Serialize(music.Address) + ";}");
             } catch (Exception e) { Debug.WriteLine(e.GetType().Name); }
             view.CoreWebView2.SetVirtualHostNameToFolderMapping("studio.local",folder,CoreWebView2HostResourceAccessKind.DenyCors);
+#if CS2_ENABLED
+            InitCs2();
+            if(LocalEdition || (testReport!=null && Environment.GetEnvironmentVariable("PLAYSIN_CS2_TEST")=="1"))
+                await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                    "if(location.origin==='https://studio.local' && window===top){window.playsinStartCS=true;window.playsinPrivate="+(LocalEdition?"true":"false")+";}");
+#endif
             // Module imports require a JavaScript MIME type on every Windows installation.
             view.CoreWebView2.AddWebResourceRequestedFilter("https://studio.local/*.js",CoreWebView2WebResourceContext.All);
             view.CoreWebView2.WebResourceRequested+=(sender,request)=>{
@@ -252,6 +272,9 @@ internal sealed class Studio : Form {
             view.CoreWebView2.WebMessageReceived+=async(s,e)=>{
                 if(e.Source!=Home)return;
                 var command=e.TryGetWebMessageAsString();
+#if CS2_ENABLED
+                if(command.StartsWith("cs2:",StringComparison.Ordinal)){await Cs2Receive(command.Substring(4));return;}
+#endif
                 if(command.StartsWith("gridLoad:",StringComparison.Ordinal)){await GridStudioBackground.Load(view.CoreWebView2,command);return;}
                 if(command.StartsWith("gridRelease:",StringComparison.Ordinal)){GridStudioBackground.Release(command.Substring(12));return;}
                 if(command.StartsWith("fontInstall:",StringComparison.Ordinal)){await RunFontAction(command.Substring("fontInstall:".Length));return;}
@@ -312,6 +335,11 @@ internal sealed class Studio : Form {
             if(testReport!=null)await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(@"window.addEventListener('error',e=>{window.testStartupError=e.error?.stack||e.message});
                 window.addEventListener('unhandledrejection',e=>{window.testStartupError=e.reason?.stack||String(e.reason)})");
             view.CoreWebView2.Navigate(Home);
+#if CS2_ENABLED
+            if(testReport!=null && Environment.GetEnvironmentVariable("PLAYSIN_CS2_TEST")=="1"){
+                await VerifyCs2();ExitStudio();return;
+            }
+#endif
             if(activatingUpdate){
                 bool ready=false;
                 for(int i=0;i<200 && !ready;i++){
@@ -435,7 +463,7 @@ internal sealed class Studio : Form {
                 })()");
                 for(int i=0;i<80;i++){if(await view.ExecuteScriptAsync("window.musicSourceTest||null")!="null")break;await Task.Delay(100);}
                 if(await view.ExecuteScriptAsync("window.musicSourceTest")!="\"ok\"")throw new IOException("Проверка источника музыки");
-                var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-brand small,.version-tile p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
+                var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-brand small,.version-tile p,.appAbout p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
                 if(labels!="\""+Current+","+Current+"\"")throw new IOException("Версия в интерфейсе: "+labels);
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                 await view.ExecuteScriptAsync("document.querySelector('[data-page=features]').click(); document.querySelector('.feature-row [data-carnival-translation]').click()");
@@ -476,16 +504,16 @@ internal sealed class Studio : Form {
                     if(title()!=='Матч принят')return false;
                     document.querySelector('[data-page=themes]').click();
                     const tiles=document.querySelectorAll('.starter-themes [data-preset]');
-                    if(tiles.length!==3)return false;
-                    tiles[1].click();return true;
+                    if(tiles.length!==3||!['torii','tide','cinder'].every(id=>[...tiles].some(tile=>tile.dataset.preset===id)))return false;
+                    document.querySelector('.starter-themes [data-preset=tide]').click();return true;
                 })()");
                 if(prompts!="true")throw new IOException("Проверка принятия матча и готовых наборов");
                 for(int i=0;i<60;i++){
                     if(await view.ExecuteScriptAsync("document.getElementById('themeDialog').open")=="true")break;
                     await Task.Delay(60);
                 }
-                if(await view.ExecuteScriptAsync("document.querySelectorAll('#themeParts [data-part]').length===6")!="true")
-                    throw new IOException("Не открылась тема «Полярная ночь»");
+                if(await view.ExecuteScriptAsync("(()=>{const ids=[...document.querySelectorAll('#themeParts [data-part]')].map(t=>t.dataset.part);return ids.length===8 && ['background/normal','background/win','background/loss','layout/normal','layout/win','layout/loss','widgets/clock','widgets/date'].every(id=>ids.includes(id))})()")!="true")
+                    throw new IOException("Не открылась тема «Лунный хранитель»");
                 await view.ExecuteScriptAsync("document.getElementById('closeTheme').click()");
                 await Task.Delay(220);
                 using(var shot=File.Create(testReport+".themes.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
@@ -751,6 +779,7 @@ internal sealed class Studio : Form {
     void OpenWindow(){if(testReport==null)ShowInTaskbar=true;Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(testReport==null)Activate();}
     static void OpenUrl(string url){Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
     async Task CheckUpdate(){
+        if(LocalEdition){MessageBox.Show(this,"Это отдельная локальная сборка. Обновления стандартной версии устанавливаются отдельно.",WindowTitle);return;}
         if(!updates.Enabled)return;
         updates.Enabled=false;
         try{

@@ -1,0 +1,29 @@
+.inspector.editingWidgets>:is(.tabs,#framing,#sources,#colors){display:none!important}
+#widgetArt{position:absolute;display:block;height:auto;pointer-events:none;user-select:none;z-index:2;border-radius:1cqw}
+#widgetArt.editable{pointer-events:auto;cursor:grab;touch-action:none}
+#widgetArt.editable:is(:hover,:focus-visible,.moving){outline:1.5px solid var(--accent);outline-offset:3px}
+#widgetArt.moving{cursor:grabbing}
+.frame.plain #widgetArt{visibility:hidden}
+.widgetList{display:grid;gap:7px;margin:12px 0 17px}
+#widgetPanel .switch{font-size:13px}
+#widgetPanel .switch small{font-size:12px}
+#widgetPanel .hint{font-size:12px;line-height:1.5;margin:8px 0 14px}
+#widgetLook,.widgetChannel{padding-top:14px;border-top:1px solid var(--line)}
+#widgetKit{margin:0 0 16px}
+.widgetStyle,.widgetStyle label{display:flex;align-items:center;justify-content:space-between}
+.widgetStyle{margin-bottom:13px}
+.widgetStyle label{gap:10px;font-size:12px;color:var(--mute)}
+#widgetTint{padding:0;border:0;background:none;width:30px;height:29px;cursor:pointer}
+#widgetTint::-webkit-color-swatch{border:none;border-radius:6px}
+.widgetDims{display:grid;grid-template-columns:1fr 1.3fr;gap:17px}
+.widgetDims .control{font-size:12px;gap:5px 3px;margin:0}
+.widgetDims .control input{width:100%;min-width:0}
+.widgetChannel .switch:has(:disabled){opacity:.58;cursor:default}
+@media(max-width:1260px){.widgetDims{gap:10px}.widgetDims .control{font-size:11px}}
+@media(max-height:760px){.widgetList{margin:8px 0 12px;gap:2px}.widgetStyle{margin-bottom:9px}#widgetLook,.widgetChannel{padding-top:10px}#widgetPanel .hint{margin:6px 0 11px}}
+#widgetModes{margin-top:13px}
+#widgetModes [aria-pressed=true]{color:var(--accent);background:var(--wash);border-color:var(--edge)}
+#widgetModes button{font-size:12px}
+.editingWidgets .test{margin-top:0}
+.widgetInfo p{margin:11px 0 0;line-height:1.55}.widgetInfo .map{color:var(--accent)}
+@media(max-height:840px){.editingWidgets .widgetList{gap:4px;margin:10px 0 14px}.editingWidgets .widgetStyle{margin-bottom:9px}.editingWidgets .test{padding-top:12px}.editingWidgets #widgetPanel .hint{margin-bottom:11px}}

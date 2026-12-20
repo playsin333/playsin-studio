@@ -1,5 +1,6 @@
 :root{--accent:#deb28d;--accent-ink:#291e16;--wash:#3b332d;--active-edge:#655141}
 body[data-tone=ice]{--accent:#9dc9de;--accent-ink:#13232c;--wash:#2a383f;--active-edge:#466475}
+body[data-tone=violet]{--accent:#c3acff;--accent-ink:#261e39;--wash:#332a44;--active-edge:#715b9c}
 body[data-tone=olive]{--accent:#b8ce9d;--accent-ink:#1b2815;--wash:#323c30;--active-edge:#54674a}
 body.low-motion *,body.low-motion *::after,body.low-motion *::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 body header .primary,.accent,.font-download{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
