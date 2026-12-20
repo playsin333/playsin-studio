@@ -19,9 +19,9 @@ export const preferencesMarkup=(ico,toggle)=>`
     <button id="openHistory">${ico('clock',19)}<span>История CFG<small>Последние команды и откат</small></span>${ico('next',16)}</button>
   </article>
   <article id="tryGuide" class="panel prefsGroup sceneGuide" tabindex="-1">
-    <div class="panelHead"><h2>Как примерить фон</h2>${ico('info',19)}</div>
-    <ol><li>Выбери в CS2 фон «Ancient · день». Для примерки оставь Steam открытым, а CS2 и FACEIT закрой.</li><li>Собери сцену в «Лобби», нажми «Примерить в CS2» и подтверди запуск с <code>-insecure</code>.</li><li>Оставайся в главном меню. Когда закроешь CS2, Studio вернёт исходный файл Ancient.</li></ol>
-    <div class="guideFooter"><p>Studio временно заменяет сцену. Риск блокировки исключить нельзя.</p><div>
+    <div class="panelHead"><h2>Как установить фон</h2>${ico('info',19)}</div>
+    <ol><li>Закрой CS2. В «Лобби» выбери фон и нажми «Установить фон».</li><li>Запусти CS2 через Steam. В настройках главного меню выбери «Ancient · день».</li><li>Чтобы сменить фон, закрой игру, выбери другой и нажми «Заменить фон». Кнопка «Убрать фон» вернёт оригинал.</li></ol>
+    <div class="guideFooter"><p>Studio меняет файл сцены меню. Совместимость с Premier и FACEIT не подтверждена. Возможны проблемы с подключением и риск блокировки.</p><div>
       <a target="_blank" rel="noopener noreferrer" href="https://help.steampowered.com/ru/faqs/view/22C0-03D0-AE4B-04E8">Поддержка Steam ↗</a>
       <a target="_blank" rel="noopener noreferrer" href="https://support.faceit.com/hc/en-us/articles/360015788779-What-is-deemed-to-be-a-cheat">Правила FACEIT ↗</a>
     </div></div>
@@ -47,10 +47,7 @@ export const checkMarkup=ico=>`
           <div><dt>Сцена в меню</dt><dd id="activeMap">…</dd></div>
           <div><dt>Дневной Ancient</dt><dd id="stock">…</dd></div>
           <div><dt>Файлы игры</dt><dd id="match">…</dd></div>
-          <div><dt>Steam</dt><dd id="steam">…</dd></div>
           <div><dt>CS2</dt><dd id="gameRunning">…</dd></div>
-          <div><dt>Процессы FACEIT</dt><dd id="faceit">…</dd></div>
-          <div id="widgetChannel" hidden><dt>Виджеты</dt><dd id="widgetNote"></dd></div>
         </dl>
         <div class="noticeLine">${ico('info',17)}<div id="reason"></div></div>
         <div class="checkActions"><button class="outline" id="restore" disabled>${ico('reset',17)}Восстановить Ancient</button>
@@ -66,15 +63,14 @@ export const checkMarkup=ico=>`
     </div>
     <div class="left">
       <article class="panel details fileHelp">
-        <h2>После примерки</h2>
-        <p>Обычная сцена возвращается после выхода из CS2. Строка «Дневной Ancient» покажет, что оригинал на месте.</p>
-        <p>Если сеанс прервался, закрой игру и нажми «Восстановить Ancient». Если копия недоступна, проверь целостность файлов в Steam.</p>
-        <button id="howPreview" class="link">Как примерить фон ${ico('next',15)}</button>
+        <h2>Как вернуть оригинал</h2>
+        <p>Закрой CS2 и нажми «Убрать фон» в лобби или «Восстановить Ancient» здесь. Studio проверит исходный файл и вернёт его на место.</p>
+        <p>Обновление или проверка файлов в Steam могут вернуть стандартную сцену. Если оригинал недоступен, проверь целостность файлов игры в Steam.</p>
+        <button id="howPreview" class="link">Как установить фон ${ico('next',15)}</button>
       </article>
       <article class="panel details fileHelp">
         <h2>Что входит в сцену</h2>
         <p>Фон и агент меняются в лобби CS2. Вместе с агентом исчезнут ник и звание. Скрывать карточки слева можно в окне редактора.</p>
-        <p>Для одних виджетов выбери «Фон CS2». Studio добавит временный CFG и оставит карту на месте.</p>
       </article>
     </div>
   </div>

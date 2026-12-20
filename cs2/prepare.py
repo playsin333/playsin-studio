@@ -28,7 +28,7 @@ movie = root / 'designer' / 'assets' / 'milana.webm'
 if scene.sha(movie) != (out / 'templates' / 'paris.sha256').read_text('ascii').strip():
     raise ValueError('Unexpected Paris Dust Loop')
 shutil.copy2(movie, out / 'visual' / scene.MOVIE)
-for module in ['session', 'scene', 'worker', 'presence', 'previews']:
+for module in ['session', 'scene', 'worker', 'previews']:
     shutil.copy2(root / 'cs2' / 'engine' / (module + '.py'), out)
 shutil.copy2(root / 'tools' / 'panorama.py', out)
 previews.pack(out)

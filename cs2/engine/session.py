@@ -1,9 +1,8 @@
-"""Temporary menu-only session, guarded by exact copies and a persistent recovery record."""
-from contextlib import contextmanager, nullcontext
+"""Persistent menu background installation. Game startup and exit are independent of Studio."""
+from contextlib import contextmanager
 import csv, ctypes, os, shutil, subprocess as sp, time, uuid
 from pathlib import Path
 import json
-import presence
 from scene import NAME, sha, check, write_json
 
 # The native bridge resolves Steam libraries. No user-supplied path is accepted from the UI.
@@ -30,16 +29,23 @@ def lock():
     api.CloseHandle.argtypes = [ctypes.c_void_p]
     handle = api.CreateMutexW(None, False, r'Local\PlaysinStudio.CS2.AncientDay')
     code = ctypes.get_last_error()
-    check(handle, 'Не удалось проверить состояние сеанса.')
+    check(handle, 'Не удалось проверить доступ к фону.')
     try:
-        check(code != 183, 'Локальный сеанс уже запущен. Дождись закрытия CS2.')
+        check(code != 183, 'Фон занят другой версией Studio. Дождись завершения её работы.')
         yield
     finally:
         api.CloseHandle(handle)
 
 
+LEGACY_CFG = 'gamestate_integration_playsin_studio_preview.cfg'
+
+
+def digest(value):
+    return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+
+
 class Menu:
-    def __init__(self, data, game=GAME, listing=processes, wait=time.sleep):
+    def __init__(self, data, game=GAME, listing=processes):
         self.game = game
         self.state = data / 'recovery'
         self.state.mkdir(parents=True, exist_ok=True)
@@ -47,178 +53,139 @@ class Menu:
         self.target = self.cs / 'maps' / NAME
         self.backup = self.state / 'Ancient.original.vpk'
         self.marker = self.state / 'session.json'
-        self.log = self.state / 'result.json'
         self.binary = game / 'bin/win64/cs2.exe'
         self.listing = listing
-        self.wait = wait
-
-    def snapshot(self):
-        names = self.listing()
-        installed = self.target.is_file() and self.binary.is_file() and (self.cs/'gameinfo.gi').is_file() and (self.cs/'steam.inf').is_file()
-        current = sha(self.target) if installed else None
-        version, compatible = '', False
-        if installed:
-            info = dict(line.split('=',1) for line in (self.cs/'steam.inf').read_text(encoding='utf-8-sig').splitlines() if '=' in line)
-            version = info.get('PatchVersion', '')
-            compatible = version == VERSION and info.get('ClientVersion') == BUILD and sha(self.cs/'gameinfo.gi') == CONFIG
-        marker = self.record()
-        original = current == STOCK
-        board = bool(marker and marker.get('widgetOnly') is True)
-        ours = bool(marker and current == marker.get('custom') and current and marker.get('original') == STOCK)
-        running = 'cs2.exe' in names
-        client = any(x.startswith('faceit') for x in names)
-        steam = 'steam.exe' in names
-        blocked = ''
-        if not installed:
-            blocked = 'Не удалось найти CS2 в библиотеках Steam.'
-        elif running:
-            blocked = 'Сначала закрой CS2.'
-        elif board:
-            blocked = 'Заверши сеанс виджетов и убери временный CFG.'
-        elif ours or marker:
-            blocked = 'Заверши восстановление дневного Ancient.'
-        elif not compatible or not original:
-            blocked = 'Версия или файлы CS2 изменились. Проверь совместимость перед примеркой.'
-        elif client:
-            blocked = 'Для примерки закрой FACEIT и его античит, затем повтори запуск.'
-        elif not steam:
-            blocked = 'Для примерки открой Steam и повтори запуск.'
-        if original:
-            label = 'Оригинал на месте'
-        elif ours:
-            label = 'Временная сцена'
-        elif not installed:
-            label = 'Игра не найдена'
-        else:
-            label = 'Файл изменился'
-        return dict(version=version, compatible=compatible, original=original, ours=ours,
-                    widgets=bool(marker and marker.get('widgetDigest')), widgetOnly=board,
-                    restore=bool(marker and (ours or original or board)), running=running, faceit=client,
-                    steam=steam, reason=blocked, label=label, session=bool(marker))
 
     def record(self):
         if not self.marker.exists():
-            return None
-        info = json.loads(self.marker.read_text(encoding='utf8'))
+            return {}
+        error = 'Повреждена запись установки. Проверь файлы CS2 в Steam.'
+        try:
+            info = json.loads(self.marker.read_text(encoding='utf8'))
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError(error) from exc
         check(isinstance(info, dict) and info.get('original') == STOCK and
-              len(info.get('custom', '')) == 64, 'Повреждена запись сеанса. Проверь файлы CS2 в Steam.')
+              digest(info.get('custom')) and info['custom'] != STOCK and
+              all(digest(info[k]) for k in ('previous', 'tag', 'previousTag', 'widgetDigest') if k in info),
+              error)
         return info
+
+    def version(self):
+        if not (self.binary.is_file() and (self.cs/'gameinfo.gi').is_file() and (self.cs/'steam.inf').is_file()):
+            return '', False
+        info = dict(line.split('=', 1) for line in (self.cs/'steam.inf').read_text(encoding='utf-8-sig').splitlines() if '=' in line)
+        version = info.get('PatchVersion', '')
+        return version, version == VERSION and info.get('ClientVersion') == BUILD and sha(self.cs/'gameinfo.gi') == CONFIG
+
+    def snapshot(self):
+        running = 'cs2.exe' in self.listing()
+        version, compatible = self.version()
+        current = sha(self.target) if self.target.is_file() else ''
+        info = self.record()
+        original = current == STOCK
+        ours = bool(current and not original and not info.get('widgetOnly') and current in (info.get('custom'), info.get('previous')))
+        tag = info.get('tag' if current == info.get('custom') else 'previousTag', '') if ours else ''
+        legacy = bool(info.get('widgetDigest') or info.get('widgetOnly'))
+        valid_copy = self.backup.is_file() and not self.backup.is_symlink() and sha(self.backup) == STOCK
+        reason = ''
+        if running:
+            reason = 'Закрой CS2, чтобы изменить фон.'
+        elif legacy:
+            reason = 'Заверши старую примерку кнопкой «Восстановить» в настройках.'
+        elif not current or not self.binary.is_file():
+            reason = 'Не удалось найти CS2 или файл дневного Ancient в библиотеке Steam.'
+        elif not original and not ours:
+            reason = 'Файл Ancient изменён вне Studio. Проверь целостность файлов в Steam.'
+        elif not compatible:
+            reason = 'Эта версия CS2 пока не поддерживается. Проверь обновления Studio.'
+        elif ours and not valid_copy:
+            reason = 'Оригинал не прошёл проверку. Восстанови файлы CS2 через Steam.'
+        label = ('Фон установлен' if ours else 'Оригинал на месте' if original else
+                 'Файл изменился' if current else 'Игра не найдена')
+        return dict(version=version, compatible=compatible, original=original, ours=ours,
+                    restore=bool((ours and valid_copy) or legacy), legacy=legacy, running=running,
+                    reason=reason, label=label, tag=tag, current=current)
+
+    def verify_path(self):
+        check(self.target.is_file() and not self.target.is_symlink() and not self.target.is_junction()
+              and not self.target.parent.is_symlink() and not self.target.parent.is_junction(),
+              'Путь к файлу Ancient изменился. Замена остановлена.')
 
     def replace(self, source, before, after):
         # Stage on the destination volume. Never edit a VPK in place, even if it is hard-linked.
-        check(self.target.exists() and not self.target.is_symlink() and not self.target.is_junction(),
-              'Путь к файлу Ancient изменился. Замена остановлена.')
+        self.verify_path()
         check(sha(source) == after, 'Проверка копии не прошла.')
         temp = self.target.with_name('playsin-' + uuid.uuid4().hex + '.tmp')
         try:
             shutil.copy2(source, temp)
-            check(sha(temp) == after and sha(self.target) == before, 'Файл изменился во время копирования.')
-            names = self.listing()
-            check('cs2.exe' not in names, 'CS2 запущена. Закрой её перед восстановлением.')
-            if before == STOCK:
-                check(not any(n.startswith('faceit') for n in names) and 'steam.exe' in names,
-                      'Состояние Steam или FACEIT изменилось. Запуск остановлен.')
-                check(self.snapshot()['compatible'], 'Игра обновилась во время проверки.')
-            check(sha(self.target) == before, 'Карта обновилась во время проверки.')
+            check(sha(temp) == after, 'Файл изменился во время копирования.')
+            check('cs2.exe' not in self.listing(), 'Закрой CS2, чтобы изменить фон.')
+            if after != STOCK:
+                check(self.version()[1], 'Игра обновилась во время проверки.')
+                check(self.backup.is_file() and sha(self.backup) == STOCK, 'Копия оригинала изменилась.')
+            self.verify_path()
+            check(sha(self.target) == before, 'Файл Ancient изменился во время проверки.')
             os.replace(temp, self.target)
             check(sha(self.target) == after, 'Не удалось подтвердить замену на диске.')
         finally:
             temp.unlink(missing_ok=True)
 
-    def install(self, scene, expected):
+    def save_original(self):
+        if self.backup.is_file() and not self.backup.is_symlink() and sha(self.backup) == STOCK:
+            return
+        check(not self.backup.is_symlink(), 'Неверный путь к резервной копии.')
+        temp = self.backup.with_suffix('.' + uuid.uuid4().hex + '.tmp')
+        try:
+            shutil.copy2(self.target, temp)
+            check(sha(temp) == STOCK, 'Проверка резервной копии не прошла.')
+            os.replace(temp, self.backup)
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def install(self, scene, expected, tag):
         status = self.snapshot()
         check(not status['reason'], status['reason'])
-        check(sha(scene) == expected and expected != STOCK, 'Собранная сцена изменилась. Собери заново.')
-        if not self.backup.exists():
-            temp = self.backup.with_suffix('.tmp')
-            try:
-                shutil.copy2(self.target, temp)
-                check(sha(temp) == STOCK, 'Проверка резервной копии не прошла.')
-                os.replace(temp, self.backup)
-            finally:
-                temp.unlink(missing_ok=True)
-        check(sha(self.backup) == STOCK, 'Резервная копия отличается от оригинала. Замена остановлена.')
-        write_json(self.marker, dict(original=STOCK, custom=expected, created=time.time()))
-        self.replace(scene, STOCK, expected)
+        check(digest(tag) and sha(scene) == expected and expected != STOCK, 'Собранная сцена изменилась. Собери заново.')
+        self.verify_path()
+        before = status['current']
+        if before == STOCK:
+            self.save_original()
+        check(self.backup.is_file() and sha(self.backup) == STOCK, 'Резервная копия отличается от оригинала.')
+        final = dict(original=STOCK, custom=expected, tag=tag, created=time.time())
+        if before != expected:
+            # Until the atomic swap completes, a restart can find either scene on disk.
+            pending = final.copy()
+            if before != STOCK:
+                pending['previous'] = before
+                if status['tag']:
+                    pending['previousTag'] = status['tag']
+            write_json(self.marker, pending)
+            self.replace(scene, before, expected)
+        if before != STOCK:
+            write_json(self.marker, final)
+
+    def clear_legacy(self, info):
+        # Only remove the exact, unchanged temporary file recorded by 2.1.0.
+        if 'widgetDigest' in info:
+            target = self.cs / 'cfg' / LEGACY_CFG
+            if target.exists() or target.is_symlink():
+                check(not target.parent.is_symlink() and not target.parent.is_junction() and
+                      target.is_file() and not target.is_symlink() and target.stat().st_size < 4096 and
+                      sha(target) == info['widgetDigest'], 'Временный CFG версии 2.1.0 изменён. Studio сохранила его на диске.')
+                target.unlink()
+            (self.state / 'presence.json').unlink(missing_ok=True)
 
     def restore(self):
+        check('cs2.exe' not in self.listing(), 'Закрой CS2, чтобы убрать фон.')
         info = self.record()
-        if info and info.get('widgetOnly') is True:
-            check('cs2.exe' not in self.listing(), 'Закрой CS2 перед завершением сеанса виджетов.')
-            presence.clear(self, info)
-            self.marker.unlink()
-            return
-        if info and info.get('widgetDigest'):
-            check('cs2.exe' not in self.listing(), 'Закрой CS2 перед восстановлением настроек виджетов.')
-            # Always give the map a chance to recover, even if a separate CFG was edited.
-            try:
-                if self.target.is_file() and sha(self.target) == info['custom']:
-                    check(self.backup.is_file() and sha(self.backup) == STOCK, 'Проверь целостность карты в Steam.')
-                    self.replace(self.backup, info['custom'], STOCK)
-            finally:
-                presence.clear(self, info)
-        check(self.target.is_file(), 'Не найден файл Ancient. Проверь целостность файлов в Steam.')
-        current = sha(self.target)
-        if current == STOCK:
-            if info:
-                self.marker.unlink()
-            return
-        check(info and current == info['custom'], 'Неизвестный файл Ancient. Проверь целостность файлов CS2 в Steam.')
-        check(self.backup.exists() and sha(self.backup) == STOCK,
-              'Нет проверенной копии. В Steam запусти проверку целостности файлов CS2.')
-        self.replace(self.backup, current, STOCK)
-        self.marker.unlink()
-
-    def run(self, scene, expected, launch=sp.run, info=lambda t:None, widgets=None, widget_only=False):
-        # This process is independent of the window. Closing Studio cannot cancel cleanup.
-        check(not self.marker.exists(), 'Есть незавершённый сеанс. Открой раздел «Проверка».')
-        try:
-            if widget_only:
-                check(widgets and scene is None and expected is None, 'Некорректный режим примерки виджетов.')
-                status = self.snapshot()
-                check(not status['reason'], status['reason'])
-                # This lane must never install, copy, or restore a VPK, even after a power loss.
-                write_json(self.marker, dict(original=STOCK, custom='0'*64, created=time.time(), widgetOnly=True))
-            else:
-                self.install(scene, expected)
-            with (presence.MenuSignal(self, widgets) if widgets else nullcontext()):
-                flags = ['-insecure', '-novid']
-                if widgets:
-                    flags += ['-windowed', '-noborder']
-                names = self.listing()
-                check('cs2.exe' not in names and 'steam.exe' in names and not any(p.startswith('faceit') for p in names),
-                      'Состояние CS2, Steam или FACEIT изменилось. Примерка отменена.')
-                info('started')
-                code = launch([str(self.binary), *flags], cwd=self.game).returncode
-            check(code == 0, 'CS2 завершилась с ошибкой. Проверь файлы в Steam, если это повторится.')
-        finally:
-            if self.marker.exists():
-                # The log lives on the profile drive, while the game can be on another
-                # volume. A failed status write must never prevent restoration.
-                try:
-                    info('waiting')
-                except OSError:
-                    pass
-                # A Steam hand-off may outlive the initial child. Never replace a live file.
-                quiet, errors = 0, 0
-                while quiet < 4:
-                    self.wait(1)
-                    try:
-                        quiet = 0 if 'cs2.exe' in self.listing() else quiet + 1
-                        errors = 0
-                    except (sp.SubprocessError, OSError, ValueError):
-                        quiet = 0
-                        errors += 1
-                        check(errors < 30, 'Не удалось проверить CS2. После выхода открой раздел «Проверка».')
-                for retry in range(60):
-                    try:
-                        self.restore()
-                        break
-                    except PermissionError:
-                        self.wait(1)
-                else:
-                    raise ValueError('Файл занят. Закрой CS2 и открой раздел «Проверка».')
-                try:
-                    info('restored')
-                except OSError:
-                    pass
+        if info.get('widgetOnly') is not True:
+            self.verify_path()
+            current = sha(self.target)
+            if current != STOCK:
+                check(current in (info.get('custom'), info.get('previous')),
+                      'Неизвестный файл Ancient. Проверь целостность файлов CS2 в Steam.')
+                check(self.backup.is_file() and not self.backup.is_symlink() and sha(self.backup) == STOCK,
+                      'Нет проверенной копии. В Steam запусти проверку целостности файлов CS2.')
+                self.replace(self.backup, current, STOCK)
+        self.clear_legacy(info)
+        self.marker.unlink(missing_ok=True)

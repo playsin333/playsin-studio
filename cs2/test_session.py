@@ -1,275 +1,267 @@
-"""Synthetic files only. No CS2 process or Steam library writes. Widget tests use loopback."""
+"""Synthetic files only. No connections, CS2 process or Steam library writes."""
 from pathlib import Path
-import tempfile, sys, unittest, types
+import tempfile, sys, unittest, json, os
 from unittest.mock import patch
 sys.path.insert(0,sys.argv.pop(1))
-import session, previews
-import http.client, json, re, presence, uuid
-from scene import sha, check, write_json
+import session, previews, worker, scene
+from scene import sha, write_json
 
-class Sim:
-    def __init__(self):
-        self.temp=tempfile.TemporaryDirectory()
-        self.base=Path(self.temp.name)
-        self.processes={'steam.exe'}
-        self.waited=0
-        self.menu=session.Menu(self.base/'profile',self.base/'fake-game',self.names,self.tick)
-        menu=self.menu
-        menu.target.parent.mkdir(parents=True)
-        menu.target.write_bytes(b'Verified original example')
-        menu.binary.parent.mkdir(parents=True)
-        menu.binary.write_bytes(b'not executable')
-        self.config=menu.cs/'gameinfo.gi'
-        self.config.write_bytes(b'test configuration')
-        (menu.cs/'steam.inf').write_text('PatchVersion='+session.VERSION+'\nClientVersion='+session.BUILD)
-        self.file=self.base/'custom.vpk'
-        self.file.write_bytes(b'example local scene')
-        self.tag=sha(self.file)
-        self.launches=0
-        self.stock=sha(menu.target)
-        self.conf=sha(self.config)
-    def tick(self,n):self.waited+=1
-    def names(self):return self.processes.copy()
-    def launch(self,args,**kw):
-        assert args==[str(self.menu.binary),'-insecure','-novid']
-        assert kw['cwd']==self.menu.game and self.menu.marker.is_file()
-        assert sha(self.menu.target)==self.tag
-        assert sha(self.menu.backup)==self.stock
-        self.launches+=1
-        return types.SimpleNamespace(returncode=0)
-    def run(self,**kwargs):self.menu.run(self.file,self.tag,**dict({'launch':self.launch},**kwargs))
 
 class TestSafety(unittest.TestCase):
     def setUp(self):
-        self.f=Sim()
-        self.m=self.f.menu
-        changes=patch.multiple(session, STOCK=self.f.stock, CONFIG=self.f.conf)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.data = self.root/'profile'
+        self.game = self.root/'fake-game'
+        self.processes = {'explorer.exe'}
+        self.m = self.reopen()
+        m = self.m
+        m.target.parent.mkdir(parents=True)
+        m.target.write_bytes(b'Verified original example')
+        self.original = m.target.read_bytes()
+        m.binary.parent.mkdir(parents=True)
+        m.binary.write_bytes(b'not executable')
+        self.config = m.cs/'gameinfo.gi'
+        self.config.write_bytes(b'test configuration')
+        self.info = m.cs/'steam.inf'
+        self.info.write_text('PatchVersion='+session.VERSION+'\nClientVersion='+session.BUILD)
+        self.a, self.b = self.root/'a.vpk', self.root/'b.vpk'
+        self.a.write_bytes(b'scene A')
+        self.b.write_bytes(b'scene B')
+        changes = patch.multiple(session, STOCK=sha(m.target), CONFIG=sha(self.config))
         changes.start()
         self.addCleanup(changes.stop)
-        self.addCleanup(self.f.temp.cleanup)
-    def original(self):
-        self.assertEqual(sha(self.m.target),self.f.stock)
+
+    def reopen(self):
+        return session.Menu(self.data, self.game, self.processes.copy)
+
+    def install(self, source=None):
+        source = source or self.a
+        self.m.install(source, sha(source), sha(source))
+
+    def restored(self):
+        self.assertEqual(self.m.target.read_bytes(), self.original)
         self.assertFalse(self.m.marker.exists())
         self.assertFalse(list(self.m.target.parent.glob('*.tmp')))
-    def test_good_session(self):
-        self.f.run()
-        self.assertEqual(self.f.launches,1)
-        self.assertEqual(self.f.waited,4)
-        self.original()
-    def test_game_running(self):
-        self.f.processes.add('cs2.exe')
-        with self.assertRaises(ValueError):self.f.run()
-        self.assertEqual(self.f.launches,0);self.original()
-    def test_faceit_running(self):
-        self.f.processes.add('faceitclient.exe')
-        with self.assertRaises(ValueError):self.f.run()
-        self.assertEqual(self.f.launches,0);self.original()
-    def test_no_steam(self):
-        self.f.processes.clear()
-        with self.assertRaises(ValueError):self.f.run()
-        self.original()
-    def test_faceit_started_during_copy(self):
-        count=0
-        def start_late():
-            nonlocal count
-            count+=1
-            if count>=2:self.f.processes.add('faceit.exe')
-            return self.f.names()
-        self.m.listing=start_late
-        with self.assertRaises(ValueError):self.f.run()
-        self.original()
-    def test_no_readable_process_list(self):
-        def fail():raise OSError('task list unavailable')
-        self.m.listing=fail
-        with self.assertRaises(OSError):self.f.run()
-        self.original()
-    def test_new_build(self):
-        (self.m.cs/'steam.inf').write_text('PatchVersion=1.99\nClientVersion=0')
-        with self.assertRaises(ValueError):self.f.run()
-        self.original()
-    def test_changed_gameinfo(self):
-        self.f.config.write_bytes(b'different')
-        with self.assertRaises(ValueError):self.f.run()
-        self.original()
-    def test_corrupted_output(self):
-        self.f.file.write_bytes(b'incorrect')
-        with self.assertRaises(ValueError):self.f.run()
-        self.original()
-    def test_damaged_backup(self):
-        self.m.backup.write_bytes(b'incorrect')
-        with self.assertRaises(ValueError):self.f.run()
-        self.original()
-    def test_damaged_original(self):
-        self.m.target.write_bytes(b'unknown')
-        with self.assertRaises(ValueError):self.f.run()
-        with self.assertRaises(ValueError):self.m.restore()
-        self.assertEqual(self.m.target.read_bytes(),b'unknown')
-    def test_fail_to_start(self):
-        def fail(*args,**kw):raise OSError('fake start failed')
-        with self.assertRaises(OSError):self.f.run(launch=fail)
-        self.original()
-    def test_nonzero_exit(self):
-        with self.assertRaises(ValueError):self.f.run(launch=lambda *a,**kw:types.SimpleNamespace(returncode=13))
-        self.original()
-    def test_handoff(self):
-        def late_exit(t):
-            self.f.tick(t)
-            if self.f.waited==2:self.f.processes.add('cs2.exe')
-            if self.f.waited==11:self.f.processes.remove('cs2.exe')
-        self.m.wait=late_exit
-        self.f.run()
-        self.assertEqual(self.f.waited,14);self.original()
-    def test_power_loss(self):
-        self.m.install(self.f.file,self.f.tag)
-        self.assertTrue(self.m.snapshot()['ours'])
-        with self.assertRaises(ValueError):self.f.run()
-        self.f.processes.add('cs2.exe')
-        with self.assertRaises(ValueError):self.m.restore()
-        self.f.processes.remove('cs2.exe')
-        self.m.restore();self.m.restore();self.original()
-    def test_update_during_session(self):
-        def update(*a,**kw):
-            self.m.target.write_bytes(b'NEW STEAM VERSION')
-            return types.SimpleNamespace(returncode=0)
-        with self.assertRaises(ValueError):self.f.run(launch=update)
-        self.assertEqual(self.m.target.read_bytes(),b'NEW STEAM VERSION')
-    def test_marker_before_copy(self):
-        write_json(self.m.marker,dict(original=self.f.stock,custom=self.f.tag))
-        self.m.restore();self.original()
-    def test_locked_file(self):
-        actual=self.m.restore
-        calls=[]
-        def locked():
-            calls.append(1)
-            if len(calls)<3:raise PermissionError('occupied')
-            actual()
-        self.m.restore=locked
-        self.f.run();self.original()
-        self.assertEqual(len(calls),3)
-    def test_two_instances(self):
+
+    def test_persistent_after_restart_and_game_exit(self):
+        with patch.object(session.sp,'Popen',side_effect=AssertionError('unexpected process')):
+            self.install()
+            for running in (True,False,True,False):
+                if running: self.processes.add('cs2.exe')
+                else: self.processes.remove('cs2.exe')
+                fresh = self.reopen()
+                state = fresh.snapshot()
+                self.assertEqual(state['running'],running)
+                self.assertTrue(state['ours'] and state['restore'])
+                self.assertEqual(state['tag'],sha(self.a))
+                self.assertEqual(sha(fresh.target),sha(self.a))
+                self.assertEqual(fresh.backup.read_bytes(),self.original)
+                self.assertFalse((fresh.cs/'cfg').exists())
+            fresh.restore()
+            self.restored()
+
+    def test_repeated_replacement_keeps_first_backup(self):
+        self.install()
+        stamp = self.m.backup.stat().st_mtime_ns
+        for source in (self.b,self.a,self.a,self.b):
+            self.m = self.reopen()
+            self.install(source)
+            self.assertEqual(sha(self.m.target),sha(source))
+            self.assertEqual(self.m.backup.stat().st_mtime_ns,stamp)
+            self.assertEqual(self.m.backup.read_bytes(),self.original)
+            self.assertNotIn('previous',self.m.record())
+        self.reopen().restore()
+        self.reopen().restore()
+        self.restored()
+
+    def test_no_steam_or_launcher_dependency(self):
+        for names in ({'explorer.exe'}, {'steam.exe','faceit.exe','faceitclient.exe'}):
+            self.processes.clear()
+            self.processes.update(names)
+            self.assertFalse(self.m.snapshot()['reason'])
+            self.install()
+            self.assertEqual(self.m.snapshot()['tag'],sha(self.a))
+            self.m.restore()
+            self.restored()
+
+    def test_live_game_blocks_all_writes(self):
+        self.processes.add('cs2.exe')
+        with self.assertRaises(ValueError): self.install()
+        self.restored()
+        self.processes.clear()
+        self.install()
+        self.processes.add('cs2.exe')
+        with self.assertRaises(ValueError): self.install(self.b)
+        with self.assertRaises(ValueError): self.m.restore()
+        self.assertEqual(sha(self.m.target),sha(self.a))
+
+    def test_game_opens_during_swap(self):
+        self.install()
+        with patch.object(self.m,'listing',side_effect=[{'steam.exe'},{'cs2.exe'}]):
+            with self.assertRaises(ValueError): self.install(self.b)
+        self.assertEqual(self.reopen().snapshot()['tag'],sha(self.a))
+        self.reopen().restore()
+        self.restored()
+
+    def test_failed_process_check(self):
+        with patch.object(self.m,'listing',side_effect=OSError):
+            with self.assertRaises(OSError): self.install()
+        self.restored()
+
+    def test_incompatible_build_cannot_install(self):
+        self.info.write_text('PatchVersion=unknown')
+        with self.assertRaises(ValueError): self.install()
+        self.restored()
+
+    def test_invalid_gameinfo_blocks_replacement_allows_manual_restore(self):
+        self.install()
+        self.config.write_bytes(b'changed')
+        with self.assertRaises(ValueError): self.install(self.b)
+        self.m.restore()
+        self.restored()
+
+    def test_wrong_output_digest(self):
+        with self.assertRaises(ValueError): self.m.install(self.a,sha(self.b),sha(self.a))
+        self.restored()
+
+    def test_damaged_or_missing_backup(self):
+        self.install()
+        self.m.backup.write_bytes(b'damaged')
+        for _ in range(2):
+            self.assertFalse(self.m.snapshot()['restore'])
+            with self.assertRaises(ValueError): self.m.restore()
+            with self.assertRaises(ValueError): self.install(self.b)
+            self.assertEqual(sha(self.m.target),sha(self.a))
+            self.m.backup.unlink(missing_ok=True)
+
+    def test_external_change_during_copy(self):
+        self.install()
+        def changed():
+            self.m.target.write_bytes(b'Steam update')
+            return {'steam.exe'}
+        checks = iter([lambda: {'steam.exe'},changed])
+        with patch.object(self.m,'listing',side_effect=lambda: next(checks)()):
+            with self.assertRaises(ValueError): self.install(self.b)
+        with self.assertRaises(ValueError): self.m.restore()
+        self.assertEqual(self.m.target.read_bytes(),b'Steam update')
+
+    def test_unknown_original_preserved(self):
+        self.m.target.write_bytes(b'unmanaged')
+        with self.assertRaises(ValueError): self.install()
+        with self.assertRaises(ValueError): self.m.restore()
+        self.assertEqual(self.m.target.read_bytes(),b'unmanaged')
+        self.assertFalse(self.m.backup.exists())
+
+    def test_steam_returns_the_original(self):
+        self.install()
+        self.m.target.write_bytes(self.original)
+        self.assertTrue(self.reopen().snapshot()['original'])
+        self.install(self.b)
+        self.m.restore()
+        self.restored()
+
+    def test_crash_before_first_swap(self):
+        with patch.object(self.m,'replace',side_effect=PermissionError):
+            with self.assertRaises(PermissionError): self.install()
+        self.assertTrue(self.reopen().snapshot()['original'])
+        self.install(self.b)
+        self.m.restore()
+        self.restored()
+
+    def test_locked_target_while_swapping(self):
+        self.install()
+        replace = os.replace
+        def lock(src,dst):
+            if dst == self.m.target: raise PermissionError()
+            replace(src,dst)
+        with patch.object(os,'replace',side_effect=lock):
+            with self.assertRaises(PermissionError): self.install(self.b)
+        self.assertEqual(self.reopen().snapshot()['tag'],sha(self.a))
+        self.reopen().restore()
+        self.restored()
+
+    def test_crash_after_swap_before_commit(self):
+        self.install()
+        def interrupted(path,data):
+            if 'previous' not in data: raise OSError('disk full')
+            write_json(path,data)
+        with patch.object(session,'write_json',side_effect=interrupted):
+            with self.assertRaises(OSError): self.install(self.b)
+        self.assertEqual(self.reopen().snapshot()['tag'],sha(self.b))
+        self.reopen().restore()
+        self.restored()
+
+    def test_damaged_record(self):
+        self.install()
+        for value in ('{', json.dumps(dict(custom='x'*64,original=session.STOCK)), '[]'):
+            self.m.marker.write_text(value)
+            with self.assertRaises(ValueError): self.install(self.b)
+            with self.assertRaises(ValueError): self.m.restore()
+            self.assertEqual(sha(self.m.target),sha(self.a))
+
+    def test_exclusive_lock(self):
         with session.lock():
             with self.assertRaises(ValueError):
-                with session.lock():pass
-    def test_log_io_failure(self):
-        def fail(*a):raise OSError('no disk space')
-        try:self.f.run(info=fail)
-        except OSError:pass
-        self.original()
-    def test_widget_channel(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
+                with session.lock(): self.fail()
+
+    def test_upgrade_from_previous_scene(self):
+        self.install()
+        write_json(self.m.marker,dict(original=session.STOCK,custom=sha(self.a)))
+        self.assertTrue(self.reopen().snapshot()['ours'])
+        self.install(self.b)
+        self.reopen().restore()
+        self.restored()
+
+    def legacy(self,only):
+        if not only: self.install()
+        cfg = self.m.cs/'cfg'/session.LEGACY_CFG
         cfg.parent.mkdir()
-        state=self.m.state/'presence.json'
-        ticket=uuid.uuid4().hex
-        def fake_game(args,**kw):
-            self.assertEqual(args[1:],['-insecure','-novid','-windowed','-noborder'])
-            self.assertTrue(self.m.snapshot()['widgets'])
-            text=cfg.read_text('ascii')
-            port=int(re.search(r'127\.0\.0\.1:(\d+)/menu',text)[1])
-            token=re.search(r'"token" "([a-f0-9]+)"',text)[1]
-            def post(msg):
-                conn=http.client.HTTPConnection('127.0.0.1',port=port,timeout=2)
-                try:
-                    conn.request('POST','/menu',json.dumps(msg))
-                    return conn.getresponse().status
-                finally:conn.close()
-            message=dict(provider=dict(appid=730),player=dict(activity='menu',name='never logged'))
-            self.assertEqual(post(message),403);self.assertFalse(state.exists())
-            message['auth']=dict(token=token)
-            self.assertEqual(post(message),200)
-            meta=json.loads(state.read_text())
-            self.assertEqual(set(meta),{'nonce','active','at'})
-            self.assertTrue(meta['active']);self.assertEqual(meta['nonce'],ticket)
-            self.assertEqual(post(dict(message,map=dict(name='any'))),200)
-            self.assertFalse(json.loads(state.read_text())['active'])
-            self.assertEqual(post(dict(message,player=dict(activity='playing'))),200)
-            self.assertFalse(json.loads(state.read_text())['active'])
-            return types.SimpleNamespace(returncode=0)
-        self.f.run(launch=fake_game,widgets=ticket)
-        self.original();self.assertFalse(cfg.exists());self.assertFalse(state.exists())
-    def test_widget_only(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir()
-        def fake_game(args,**kw):
-            self.assertEqual(args[1:],['-insecure','-novid','-windowed','-noborder'])
-            self.assertTrue(cfg.exists())
-            self.assertTrue(self.m.snapshot()['widgetOnly'])
-            self.assertTrue(self.m.snapshot()['original'])
-            self.assertFalse(self.m.backup.exists())
-            return types.SimpleNamespace(returncode=0)
-        with patch.object(self.m, 'install', side_effect=AssertionError('unexpected install')), patch.object(self.m, 'replace', side_effect=AssertionError('unexpected replacement')):
-            self.m.run(None,None,launch=fake_game,widget_only=True,widgets=uuid.uuid4().hex)
-        self.original();self.assertFalse(cfg.exists());self.assertFalse(self.m.backup.exists())
-    def test_widget_only_incomplete_request(self):
-        with self.assertRaises(ValueError):self.m.run(None,None,launch=self.f.launch,widget_only=True)
-        with self.assertRaises(ValueError):self.f.run(widgets=uuid.uuid4().hex,widget_only=True)
-        self.assertEqual(self.f.launches,0);self.original()
-    def test_widget_only_crash(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir()
-        write_json(self.m.marker,dict(original=self.f.stock,custom='0'*64,widgetOnly=True))
-        with presence.MenuSignal(self.m,uuid.uuid4().hex):self.assertTrue(cfg.is_file())
-        self.f.processes.add('cs2.exe')
-        with self.assertRaises(ValueError):self.m.restore()
-        self.assertTrue(cfg.exists())
-        self.f.processes.remove('cs2.exe')
-        self.m.target.write_bytes(b'update after reboot')
-        self.m.restore();self.assertFalse(cfg.exists())
-        self.assertEqual(self.m.target.read_bytes(),b'update after reboot')
-        self.assertFalse(self.m.marker.exists());self.assertFalse(self.m.backup.exists())
-    def test_widget_only_blocked(self):
-        self.f.processes.add('faceitservice.exe')
-        with self.assertRaises(ValueError):self.m.run(None,None,launch=self.f.launch,widgets=uuid.uuid4().hex,widget_only=True)
-        self.assertEqual(self.f.launches,0);self.original()
-        self.assertFalse(self.m.backup.exists())
-    def test_widget_no_implicit_cfg(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir()
-        with patch.object(presence, 'Loopback', side_effect=AssertionError('unexpected listener')):
-            self.f.run()
-        self.assertFalse(cfg.exists());self.original()
-    def test_widget_broken_backup(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir()
-        self.m.install(self.f.file,self.f.tag)
-        with presence.MenuSignal(self.m,uuid.uuid4().hex):self.assertTrue(cfg.is_file())
-        self.m.backup.write_bytes(b'bad')
-        with self.assertRaises(ValueError):self.m.restore()
+        cfg.write_bytes(b'previous temporary config')
+        write_json(self.m.marker,dict(original=session.STOCK, custom='0'*64 if only else sha(self.a),
+                                     widgetOnly=only, widgetDigest=sha(cfg)))
+        return cfg
+
+    def test_previous_cfg_only(self):
+        cfg = self.legacy(True)
+        self.assertTrue(self.m.snapshot()['legacy'])
+        with self.assertRaises(ValueError): self.install()
+        with patch.object(self.m,'replace',side_effect=AssertionError): self.m.restore()
         self.assertFalse(cfg.exists())
-        self.assertTrue(self.m.marker.exists())
-        self.assertEqual(sha(self.m.target),self.f.tag)
-    def test_widget_conflicting_cfg(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir();cfg.write_bytes(b'other profile')
-        with self.assertRaises(ValueError):self.f.run(widgets=uuid.uuid4().hex)
-        self.assertEqual(cfg.read_bytes(),b'other profile')
-        self.original()
-    def test_widget_power_loss(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir()
-        self.m.install(self.f.file,self.f.tag)
-        with presence.MenuSignal(self.m,uuid.uuid4().hex):self.assertTrue(cfg.is_file())
-        self.m.restore();self.assertFalse(cfg.exists());self.original()
-    def test_widget_modified_by_user(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir()
-        def edit(*a,**kw):
-            cfg.write_bytes(b'outside edit')
-            return types.SimpleNamespace(returncode=0)
-        with self.assertRaises(ValueError):self.f.run(launch=edit,widgets=uuid.uuid4().hex)
-        self.assertEqual(sha(self.m.target),self.f.stock)
-        self.assertEqual(cfg.read_bytes(),b'outside edit')
-    def test_widget_missing_activity(self):
-        self.assertFalse(presence.is_menu({}))
-        self.assertFalse(presence.is_menu(dict(provider=dict(appid=730),player=dict(activity='menu'),map={})))
-        self.assertFalse(presence.is_menu(dict(provider=dict(appid=730),player={})))
-        self.assertFalse(presence.is_menu(dict(provider=dict(appid=730),player=dict(activity='textinput'))))
-        self.assertFalse(presence.is_menu(dict(provider=dict(appid=570),player=dict(activity='menu'))))
-    def test_widget_failed_launch(self):
-        cfg=self.m.cs/'cfg'/presence.FILENAME
-        cfg.parent.mkdir()
-        def fail(*a,**kw):raise OSError()
-        with self.assertRaises(OSError):self.f.run(launch=fail,widgets=uuid.uuid4().hex)
-        self.assertFalse(cfg.exists());self.original()
+        self.restored()
+
+    def test_previous_cfg_and_background(self):
+        cfg = self.legacy(False)
+        self.m.restore()
+        self.assertFalse(cfg.exists())
+        self.restored()
+
+    def test_previous_user_edited_cfg_preserved(self):
+        cfg = self.legacy(False)
+        cfg.write_bytes(b'user edited')
+        with self.assertRaises(ValueError): self.m.restore()
+        self.assertEqual(cfg.read_bytes(),b'user edited')
+        self.assertEqual(self.m.target.read_bytes(),self.original)
+
+    def test_real_worker_cached_install_replace_restore(self):
+        cache = self.data/'scenes'
+        cache.mkdir()
+        with patch.object(session,'Menu',return_value=self.m):
+            for source,agent in ((self.a,False),(self.b,True)):
+                req = dict(id='paris',agent=agent,caption='Fixture')
+                tag = scene.scene_key('paris',scene.options(req))
+                (cache/(tag+'.vpk')).write_bytes(source.read_bytes())
+                write_json(cache/(tag+'.json'),dict(tag=tag,sha=sha(source)))
+                self.assertEqual(worker.manage(self.data,'ready',req)['tag'],tag)
+                self.assertTrue(worker.manage(self.data,'install',req)['ours'])
+                self.assertEqual(worker.manage(self.data,'status',{})['tag'],tag)
+                self.assertEqual(sha(self.m.target),sha(source))
+            for op in ('launch','session','launchWidgets','widgetPreview'):
+                with self.assertRaises(ValueError): worker.manage(self.data,op,{})
+            self.assertTrue(worker.manage(self.data,'restore',{})['original'])
+        self.restored()
+
 
 class TestPreviews(unittest.TestCase):
     def setUp(self):

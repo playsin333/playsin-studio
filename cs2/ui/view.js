@@ -1,4 +1,3 @@
-import {widgetsMarkup} from './widgets.js';
 const paths={
   pros:'M7 3h10v5c0 3.9-2.1 6-5 6S7 11.9 7 8Z M7 5H3v2c0 3 2 5 5.4 5 M17 5h4v2c0 3-2 5-5.4 5 M12 14v4 M7.5 21h9 M9 21v-3h6v3',
   aim:'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M12 1.8v6 M12 16.2v6 M1.8 12h6 M16.2 12h6 M12 12h.01',
@@ -9,7 +8,6 @@ const paths={
   sound:'M3 9h4l5-4v14l-5-4H3z M15.5 8.5a5 5 0 0 1 0 7 M18.5 5.5a9.25 9.25 0 0 1 0 13',
   settings:'M3 6h3 M10 6h11 M3 12h11 M18 12h3 M3 18h5 M12 18h9 M6 4h4v4H6z M14 10h4v4h-4z M8 16h4v4H8z',
   check:'M12 2.5 20 5v6c0 5-3.6 8.6-8 10.5C7.6 19.6 4 16 4 11V5Z M8.5 11.8l2.4 2.4 4.8-5.1',
-  widgets:'M3 3h7v10H3z M14 3h7v6h-7z M14 13h7v8h-7z M3 17h7v4H3z',
   search:'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15.5 15.5 21 21',
   star:'m12 2 3.1 6.3 6.9 1-5 4.8 1.2 6.9-6.2-3.2L5.8 21 7 14.1 2 9.3l6.9-1Z',
   users:'M3 20v-1a6 6 0 0 1 12 0v1 M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M17 4a3.5 3.5 0 0 1 0 6.5 M18 14a5 5 0 0 1 3.5 5v1',
@@ -37,10 +35,10 @@ const paths={
   alert:'M12 3l10 17H2z M12 9v4 M12 16h.01'
 };
 export const ico=(key,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
-export const groupNames={lobby:'Лобби CS2',widgets:'Виджеты лобби',pros:'Про-игроки',video:'Видео и FPS',camera:'Мышь и оружие',aim:'Прицел',hud:'Интерфейс и радар',sound:'Звук'};
+export const groupNames={lobby:'Лобби CS2',pros:'Про-игроки',video:'Видео и FPS',camera:'Мышь и оружие',aim:'Прицел',hud:'Интерфейс и радар',sound:'Звук'};
 const nav=(key,label)=>`<button type="button" data-section="${key}" aria-label="${label}" title="${label}">${ico(key,19)}<span>${label}</span></button>`;
 export const csMenu=`<div class="rail-pages" id="csPages" aria-label="Разделы CS2" hidden>
-  <div class="rail-group">Главное меню</div>${nav('lobby','Лобби')}${nav('widgets','Виджеты')}
+  <div class="rail-group">Главное меню</div>${nav('lobby','Лобби')}
   <div class="rail-group">Настройки игры</div>${nav('pros','Про-игроки')}${nav('aim','Прицел')}${nav('camera','Мышь и оружие')}${nav('video','Видео и FPS')}${nav('hud','HUD и радар')}${nav('sound','Звук')}
 </div>`;
 const mini=(key,icon,title)=>`<button class="icon" id="${key}" title="${title}" aria-label="${title}">${ico(icon)}</button>`;
@@ -56,7 +54,6 @@ export const html=`
 <link href="cs2/catalog.css" rel="stylesheet">
 <link href="cs2/gameplay.css" rel="stylesheet">
 <link href="cs2/preferences.css" rel="stylesheet">
-<link href="cs2/widgets.css" rel="stylesheet">
 <link href="cs2/mixer.css" rel="stylesheet">
 <link href="cs2/controls.css" rel="stylesheet">
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -108,7 +105,6 @@ export const html=`
               <span>ИНВЕНТАРЬ</span><span>СНАРЯЖЕНИЕ</span><strong>ИГРАТЬ</strong><span>МАГАЗИН</span><span>НОВОСТИ</span>
             </div>
             <div class="chrome friends" aria-hidden="true">${ico('users')}${Array.from({length:10},(_,i)=>`<img src="${asset}avatar-${i+1}.png" alt="">`).join('')}${ico('clock')}</div>
-            <img id="widgetArt" draggable="false" alt="Виджеты лобби" title="Перетащи карточку или используй стрелки" hidden>
             <div class="ghost" hidden id="compareTag">Без коррекции</div>
           </div>
           <div class="fsbar">
@@ -124,10 +120,6 @@ export const html=`
           ${mini('full','fullscreen','На весь экран • F')}
         </div>
       </div>
-      <div id="widgetGuide" class="panel layers widgetInfo" hidden>
-        <div class="panelHead"><h2>Обычное меню CS2</h2><span class="map">${ico('shield',16)}Без замены карты</span></div>
-        <p>Здесь фон служит для расстановки. В игре останутся твоя сцена и агент. Виджеты появятся, когда CS2 на переднем плане и сообщает об открытом меню.</p>
-      </div>
       <div class="panel layers sceneLayers">
         <div class="panelHead"><h2>Сцена</h2><span class="map">${ico('cube',15)}Ancient · день</span></div>
         <div class="layerRow">
@@ -135,7 +127,7 @@ export const html=`
           ${toggle('cards','Карточки слева','Только в предпросмотре','cards')}
         </div>
       </div>
-      <div id="lobbyInfo" class="lobbyInfo">${ico('info',16)}<p>Нам неизвестны подтверждённые случаи блокировки за примерку фона в Playsin Studio. Полностью исключить риск нельзя. Используй на свой страх и риск.</p></div>
+      <div id="lobbyInfo" class="lobbyInfo">${ico('info',16)}<p>Фон сохраняется после выхода из CS2. Совместимость с Premier и FACEIT не подтверждена. Риск блокировки исключить нельзя.</p></div>
     </div>
     <div class="panel inspector">
       <div class="tabs">
@@ -170,12 +162,14 @@ export const html=`
         ${range('saturation','Насыщенность',0,150)}
         <p class="hint" id="colorHint">Цвет в CS2 показан приблизительно. Игра добавляет своё затемнение по краям.</p>
       </section>
-      ${widgetsMarkup(ico,range,toggle)}
       <div class="test">
         <div class="sceneState"><i id="buildLed"></i><div><strong id="stageTitle">Проверяю сцену…</strong><small id="stageText">Дневной Ancient</small></div></div>
         <progress id="progress" max="100" value="0" hidden></progress>
-        <button id="build" class="accent wide" disabled>Собрать сцену</button>
-        <button id="safety" class="subtle">Как работает примерка ${ico('next',13)}</button>
+        <div class="backgroundActions">
+          <button id="build" class="accent" disabled>Установить фон</button>
+          <button id="removeBackground" class="outline" hidden disabled>Убрать фон</button>
+        </div>
+        <button id="safety" class="subtle">Как установить фон ${ico('next',13)}</button>
       </div>
     </div>
   </section>

@@ -7,7 +7,7 @@ Get-ChildItem designer -Exclude README.md | Copy-Item -Destination "$OutputDirec
 $sourceUI = 'designer'
 $extras = @()
 if($Cs2Local -or $WithCs2){
-    $extras = @('/define:CS2_ENABLED', 'cs2\Cs2Local.cs', 'cs2\Graphics.cs','cs2\Recovery.cs','cs2\LobbyWidgets.cs')
+    $extras = @('/define:CS2_ENABLED', 'cs2\Cs2Local.cs', 'cs2\Graphics.cs','cs2\Recovery.cs')
     if($Cs2Local){ $extras += '/define:STUDIO_PRIVATE' }
     Copy-Item -LiteralPath 'cs2/README.md' -Destination "$OutputDirectory/CS2/README.md" -Force
     $sourceUI = "$OutputDirectory/www"

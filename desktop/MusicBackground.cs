@@ -204,28 +204,6 @@ internal sealed class MusicBackground : IDisposable {
         } finally { rendering.Release(); }
     }
 
-#if CS2_ENABLED
-    internal sealed class TrackSample : IDisposable {
-        internal string Title, Artist;
-        internal bool Playing;
-        internal Bitmap Cover;
-        internal double Progress;
-        public void Dispose(){if(Cover!=null)Cover.Dispose();}
-    }
-    // Keep the album art and metadata in memory, separate from the game's local signals.
-    internal async Task<TrackSample> CsTrack(){
-        if(!await rendering.WaitAsync(800))return null;
-        try{
-            if(disposed||candyOnly)return null;
-            await Refresh();
-            if(string.IsNullOrEmpty(title)||disposed)return null;
-            return new TrackSample{Title=title,Artist=artist,Playing=transport>0,
-                Cover=artwork==null?null:new Bitmap(artwork,136,136),
-                Progress=duration>0?Math.Min(1,Math.Max(0,Position()/duration)):0};
-        }finally{rendering.Release();}
-    }
-#endif
-
     static bool IsPlaying(GlobalSystemMediaTransportControlsSession session) {
         if(session==null)return false;
         try {

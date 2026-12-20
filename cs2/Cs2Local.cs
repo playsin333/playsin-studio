@@ -22,7 +22,6 @@ internal sealed partial class Studio {
     Rectangle csPrevious;
 
     void InitCs2(){
-        InitCsLayer();
         string media=Path.Combine(CsData,"media");
         Directory.CreateDirectory(media);
         if(testReport!=null){
@@ -204,7 +203,6 @@ internal sealed partial class Studio {
             id=Convert.ToInt32(packet["id"]);
             var command=(string)packet["command"];
             var value=packet["value"] as Dictionary<string,object>??new Dictionary<string,object>();
-            if(command=="widgetPreview"){CsPost(id,"ok",await WidgetSample(BoardOptions.Parse(value)));return;}
             if(command=="settings"){CsPost(id,"ok",await Task.Run(()=>CsReadSettings()));return;}
             if(command=="copies"){CsPost(id,"ok",await Task.Run(()=>CopyList()));return;}
             if(command=="copyCreate"){CsPost(id,"ok",await Task.Run(()=>CreateCopy()));return;}
@@ -238,11 +236,9 @@ internal sealed partial class Studio {
                 }
                 CsPost(id,"ok",true);return;
             }
-            bool stockWidgets=command=="launchWidgets";
-            if(stockWidgets)command="launch";
-            if(!new[]{"status","audit","repairAssets","list","ready","import","build","restore","launch"}.Contains(command))
+            if(!new[]{"status","audit","repairAssets","list","ready","import","build","restore","install"}.Contains(command))
                 throw new InvalidDataException("Неизвестная команда CS2.");
-            if(new[]{"import","build","launch","restore","repairAssets"}.Contains(command)){
+            if(new[]{"import","build","install","restore","repairAssets"}.Contains(command)){
                 if(csBusy)throw new InvalidOperationException("Сначала дождись завершения текущей операции.");
                 csBusy=locked=true;
             }
@@ -260,36 +256,16 @@ internal sealed partial class Studio {
                     CsPost(id,"ok",null);return;
                 }
             }
-            BoardOptions widgets=null;
-            if(command=="launch"){
-                if(value.ContainsKey("widgets"))widgets=BoardOptions.Parse(value["widgets"]);
-                value.Remove("widgets");
-                bool enabled=widgets!=null && widgets.Any && widgets.live;
-                if(stockWidgets && !enabled)throw new IOException("Сначала включи показ виджетов при примерке.");
-                if(stockWidgets)value.Clear();
-                value["widgetMode"]=enabled;
-                value["widgetOnly"]=stockWidgets;
-            }
-            if(command=="launch" || command=="restore"){
-                if(testReport!=null)throw new InvalidOperationException("Запуск игры и замена файлов отключены в проверке.");
-                var text=command=="restore"?"Завершить временный сеанс Studio? Если менялась карта, Studio вернёт проверенный оригинал. Если создавался временный CFG виджетов, Studio удалит его.":
-                    stockWidgets?"Открыть главное меню CS2 с виджетами?\n\nStudio запустит CS2 с -insecure для просмотра меню без матчей и FACEIT. Фон и файлы карт останутся прежними.":
-                    "Примерить фон в главном меню CS2?\n\nStudio временно заменит сцену «Ancient · день» и откроет CS2 с -insecure. Этот сеанс предназначен для просмотра меню без матчей и FACEIT.\n\nПосле выхода Studio вернёт оригинал. Если сеанс прервётся, открой «Настройки → CS2 → Файлы игры».";
-                if(widgets!=null && widgets.Any && widgets.live)
-                    text+="\n\nВиджеты Studio будут показаны отдельным окном поверх меню. Для этого сеанса добавятся -windowed -noborder и временный CFG Game State Integration. Игра отправит данные о меню, игроке и карте только на этот компьютер. Studio удалит свой CFG после выхода. Если игра запомнит оконный режим, его можно сменить в настройках видео.";
-                if(MessageBox.Show(this,text,"Примерка CS2",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+            if(command=="install" || command=="restore"){
+                if(testReport!=null)throw new InvalidOperationException("Замена файлов игры отключена в тестовом окне.");
+                var text=command=="restore"?"Вернуть оригинальную сцену «Ancient · день»?\n\nТвои фоны и настройки останутся в Studio.":
+                    "Применить фон к сцене «Ancient · день»?\n\nStudio сохранит оригинал. Фон останется после закрытия игры. Его можно заменить или убрать в разделе «Лобби».\n\nСовместимость с Premier и FACEIT не подтверждена. Возможны проблемы с подключением и риск блокировки.";
+                if(MessageBox.Show(this,text,"Фон CS2",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
                     CsPost(id,"ok",null);return;
                 }
             }
             string request=csSerializer.Serialize(value);
             var result=await Task.Run(()=>CsWorker(id,command,request));
-            if(command=="launch")StartCsLayer(widgets,result);
-            if(command=="restore")StopCsLayer();
-            if(command=="status"){
-                var facts=(Dictionary<string,object>)result;
-                if((bool)facts["faceit"]||!(bool)facts["session"])StopCsLayer();
-                facts["widgetActive"]=csLayer!=null&&csLayer.Visible;
-            }
             CsPost(id,"ok",result);
         }catch(Exception e){CsPost(id,"error",e.Message);}
         finally{if(locked)csBusy=false;}
@@ -380,22 +356,7 @@ internal sealed partial class Studio {
         await CsWait("shellFits()");
         await CsWait("cs('#lobbyInfo').getBoundingClientRect().bottom<=innerHeight+1 && cs('#safety').getBoundingClientRect().bottom<=innerHeight+1");
         await CsCapture("lobby");
-        VerifyWidgetWindow();
-        await view.ExecuteScriptAsync("hit('[data-section=widgets]');hit('#widgetReset')");
-        await CsWait("cs('#widgetLive').disabled && cs('#widgetArt').hidden && !cs('#widgetPanel').hidden");
-        await view.ExecuteScriptAsync("hit('#widgetKit');hit('#widgetTimer');cs('#widgetScale').value=124;cs('#widgetScale').dispatchEvent(new Event('input',{bubbles:true}))");
-        await CsWait("!cs('#widgetArt').hidden && cs('#widgetArt').naturalWidth>520 && cs('#widgetArt').naturalHeight>270 && !cs('#widgetLive').checked && cs('#widgetScaleValue').textContent==='124%'");
-        await view.ExecuteScriptAsync("cs('#widgetArt').focus();cs('#widgetArt').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,composed:true}));hit('#widgetLive')");
-        await CsWait("parseFloat(cs('#widgetArt').style.left)>16 && cs('#widgetLive').checked && cs('#widgetPolicy').textContent.includes('CFG') && !JSON.parse(localStorage['cs2.widgets.r2']).live");
-        await CsWait("!cs('#widgetGuide').hidden && cs('#stageTitle').textContent==='Только виджеты' && cs('.sceneLayers').hidden");
-        await CsCapture("widgets");
-        await view.ExecuteScriptAsync("hit('#widgetCustom')");
-        await CsWait("cs('#widgetGuide').hidden && cs('#widgetPolicy').textContent.includes('Ancient') && !cs('.sceneLayers').hidden");
-        await CsCapture("widgetscene");
-        await view.ExecuteScriptAsync("hit('#widgetStock')");
-        await CsWait("!cs('#widgetGuide').hidden && cs('#widgetStock').getAttribute('aria-pressed')==='true'");
-        await view.ExecuteScriptAsync("hit('#widgetReset');hit('[data-section=lobby]')");
-        await CsWait("cs('#widgetArt').hidden && cs('#widgetPanel').hidden && !cs('#widgetLive').checked && !cs('#sources').hidden");
+        await CsWait("!cs('[data-section=widgets]') && !cs('#widgetPanel') && cs('#removeBackground')?.hidden && !cs('#sources').hidden && cs('#safety').textContent.includes('установить')");
         await view.ExecuteScriptAsync("hit('#frameTab');hit('#mirror');cs('#caption').value='Париж · 100% Playsin';cs('#caption').dispatchEvent(new Event('input',{bubbles:true}));cs('#zoom').value=115;cs('#zoom').dispatchEvent(new Event('input',{bubbles:true}))");
         await CsWait("cs('#previewCaption').textContent.includes('Париж')&&cs('#video').style.transform.includes('scale')&&cs('#mirror').checked");
         await CsCapture("framing");
@@ -703,10 +664,7 @@ internal sealed partial class Studio {
         await CsWait("cs('#build').dataset.ready==='true' && shellFits()");
         await CsCapture("small");
         await CsWait("cs('.sections').scrollWidth<=cs('.sections').clientWidth && cs('[data-section=camera] span').getBoundingClientRect().right<=cs('[data-section=camera]').getBoundingClientRect().right");
-        await view.ExecuteScriptAsync("hit('[data-section=widgets]');hit('#widgetKit')");
-        await CsWait("cs('#widgetArt').naturalWidth>520 && !cs('#widgetArt').hidden && !cs('#widgetLive').checked");
-        await CsCapture("smallwidgets");
-        await view.ExecuteScriptAsync("hit('#widgetReset');hit('[data-section=hud]')");
+        await view.ExecuteScriptAsync("hit('[data-section=hud]')");
         await CsWait("cs('.scene-bg').naturalWidth===2560 && cs('.radarMap').naturalWidth===1024 && cs('#reticle svg g')");
         await CsWait("cs('#altRadar span').offsetWidth>0 && cs('.plateFoot').scrollWidth<=cs('.plateFoot').clientWidth");
         await CsWait("(()=>{const active=cs('#csPages [aria-current=page]').getBoundingClientRect(),box=cs('#csPages').getBoundingClientRect();return active.top>=box.top-1 && active.bottom<=box.bottom+1 && shellFits()})()");
@@ -741,7 +699,7 @@ internal sealed partial class Studio {
         await CsWait("cs('#prefsPage').offsetWidth>0&&prefsFit()&&cs('#prefsPage').scrollWidth<=cs('#prefsPage').clientWidth+1");
         await CsCapture("smallprefs");
         await view.ExecuteScriptAsync("askStudio('')");
-        await CsWait("cs('#toolFinder').open&&cs('#toolResults').children.length===9");
+        await CsWait("cs('#toolFinder').open&&cs('#toolResults').children.length===8 && !cs('#toolResults').textContent.includes('Виджеты')");
         await CsCapture("smallsearch");
         await view.ExecuteScriptAsync("keyCs('#toolQuery','Escape');hit('[data-prefs-tab=general]');hit('[data-tint=violet]');hit('#lessMotion');hit('[data-start=cs2]')");
         await view.ExecuteScriptAsync("hit('[data-section=lobby]')");
@@ -768,6 +726,6 @@ internal sealed partial class Studio {
         await view.ExecuteScriptAsync("hit('#savePower');hit('#toCs2')");
         await CsWait("cs('#video').paused&&cs('#library').children.length===2&&cs('.choice:first-child').getAttribute('aria-pressed')==='true'&&shellFits()");
         await CsWait("JSON.parse(localStorage['cs2.preview.r5']).savePower&&!JSON.parse(localStorage['cs2.interface.r2']).savePower&&JSON.parse(localStorage['studio.application.v1']).tone==='ice'");
-        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, 4 cached scenes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, two Dota themes applied, played and undone, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, 15 hidden widget compositions, menu expiration, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
+        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, 4 cached scenes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, two Dota themes applied, played and undone, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, manual background controls, no CS2 overlay, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
     }
 }

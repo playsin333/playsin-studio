@@ -42,7 +42,9 @@ function go(s){
   const answers=match(s);assert.ok(answers.length,s);
   record=[];answers[0][2]();return record;
 }
-assert.equal(match('').length,9);
+assert.equal(match('').length,8);
+assert.equal(match('кс2 виджеты').length,0);
+assert.deepEqual(go('убрать фон'),['lobby']);
 assert.deepEqual(go('лобби'),['lobby']);
 assert.deepEqual(go('мои темы'),['dota','themes']);
 assert.equal(match('').length,3);
@@ -54,7 +56,7 @@ assert.deepEqual(go('цвет акцента'),[['settings','general',undefined]
 assert.deepEqual(go('история cfg'),[['settings','cs2','cfg']]);
 assert.deepEqual(go('файлы игры'),[['settings','cs2','health']]);
 assert.deepEqual(go('мои копии'),[['settings','cs2','copies']]);
-assert.deepEqual(go('как примерить фон'),[['settings','guide',undefined]]);
+assert.deepEqual(go('как установить фон'),[['settings','guide',undefined]]);
 assert.deepEqual(go('настройки dota 2'),[['settings','dota',undefined]]);
 assert.equal(match('настройки').filter(([title])=>title==='Настройки').length,1);
 for(const [alias,id] of Object.entries({'кибернетическийковёр':null,донк:'donk',зиву:'zywoo',ропс:'ropz',монеси:'m0nesy',симпл:'s1mple',нико:'niko'})){
