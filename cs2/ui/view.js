@@ -92,19 +92,17 @@ export const html=`
             </div>
             <div class="shade" id="shade"></div>
             <div class="chrome model" id="model" hidden aria-hidden="true">
-              <img src="${asset}lobby-sas.png" alt="">
-              <div><b>Игрок</b><img src="${asset}avatar-6.png" alt=""><span>★</span></div>
+              <img src="${asset}lobby-agent.png" alt="">
+              <span class="playerName"><span>Игрок</span></span>
+              <div class="playerPicture"><img src="${asset}avatar-12.png" alt=""></div>
             </div>
-            <div class="chrome cards" id="cardsLayer" aria-hidden="true">
-              <div class="missionTile"><b>МИССИЯ</b><strong>УБИЙСТВ: 120</strong><i></i><span>Оружие: AUG.</span></div>
-              <div class="passTile"><span>★</span><strong>Арсенальный пропуск</strong><b>Откройте коллекции и награды</b></div>
-              <div class="gameTile"><strong>COUNTER-STRIKE <em>2</em></strong><img src="${asset}lobby-art.png" alt=""></div>
-              <div class="shopTile"><b>НОВОЕ · ПОПУЛЯРНОЕ</b><img src="${asset}map-ancient.png" alt=""><strong>Ancient</strong><span>◀　　　　　　　 ▶</span></div>
+            <img class="chrome cards" id="cardsLayer" src="${asset}lobby-cards.png" alt="">
+            <img class="chrome top" src="${asset}lobby-nav.png" alt="">
+            <div class="chrome friends" aria-hidden="true">
+              <img class="railCapture" src="${asset}lobby-rail.png" alt="">
+              ${[3,11,8,1,7,5,6,2,9,10,4].map((n,i)=>`<img class="friendAvatar" style="--row:${i}" src="${asset}avatar-${n}.png" alt="">`).join('')}
             </div>
-            <div class="chrome top" aria-hidden="true"><div>${ico('lobby')}${ico('video')}${ico('settings')}</div>
-              <span>ИНВЕНТАРЬ</span><span>СНАРЯЖЕНИЕ</span><strong>ИГРАТЬ</strong><span>МАГАЗИН</span><span>НОВОСТИ</span>
-            </div>
-            <div class="chrome friends" aria-hidden="true">${ico('users')}${Array.from({length:10},(_,i)=>`<img src="${asset}avatar-${i+1}.png" alt="">`).join('')}${ico('clock')}</div>
+            <img class="chrome gameOptions" src="${asset}lobby-settings.png" alt="">
             <div class="ghost" hidden id="compareTag">Без коррекции</div>
           </div>
           <div class="fsbar">

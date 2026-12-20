@@ -12,8 +12,9 @@ from scene import check, sha, write_json
 
 MAPS = 'mirage ancient dust2 inferno nuke anubis cache'.split()
 NAMES = [prefix+'-'+key+'.png' for key in MAPS for prefix in ('map', 'radar')]
-NAMES += ['ak.png', 'classic.png', 'lobby-art.png', 'lobby-sas.png']
-NAMES += [f'avatar-{idx}.png' for idx in range(1,11)]
+NAMES += ['ak.png', 'classic.png']
+NAMES += ['lobby-'+part+'.png' for part in ('nav', 'cards', 'rail', 'settings', 'agent')]
+NAMES += [f'avatar-{idx}.png' for idx in range(1,13)]
 NAMES += ['hud-'+name+'.svg' for name in 'ak47 glock knife smoke flash bomb vest clip ct t'.split()]
 STORE = 'previews.zip'
 INDEX = 'previews.json'

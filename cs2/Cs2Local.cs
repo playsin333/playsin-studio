@@ -346,6 +346,37 @@ internal sealed partial class Studio {
         await CsWait("cs('#dotaPrefs').offsetWidth>0&&cs('#dotaPages').offsetWidth>0&&prefsFit()");
         await view.ExecuteScriptAsync("hit('.sections [data-page=home]')");
     }
+    const string StudioLobbyTests=@"window.lobbyFits=()=>{
+          const frame=cs('#visual').getBoundingClientRect(), near=(a,b)=>Math.abs(a-b)<.12;
+          const placed=(s,x,y,w,h)=>{
+            const el=cs(s),r=el.getBoundingClientRect();
+            return el.hidden||(near(r.left-frame.left,frame.width*x/1920)&&near(r.top-frame.top,frame.height*y/1080)&&
+                   near(r.width,frame.width*w/1920)&&near(r.height,frame.height*h/1080));
+          };
+          return near(frame.width/frame.height,16/9)&&
+            placed('.chrome.top',0,0,1856,64)&&placed('#cardsLayer',16,78,256,986)&&
+            placed('.chrome.friends',1856,0,64,1080)&&placed('.gameOptions',1784,1024,32,32)&&
+            placed('#model',720,120,400,840)&&cs('.friends').querySelectorAll('.friendAvatar').length===11&&
+            !cs('.missionTile')&&!cs('.passTile')&&!cs('.shopTile')&&
+            [...cs('#visual').querySelectorAll('img.chrome,.chrome img')].every(i=>i.complete&&i.naturalWidth>0);
+        };";
+    // Exercise the same live layers at native size, independent of the test monitor and DPI.
+    async Task CaptureMenu(string label){
+        var dock=view.Dock;
+        var size=view.Size;
+        try{
+            view.Dock=DockStyle.None;
+            view.Size=new Size(1920,1080);
+            await view.ExecuteScriptAsync("cs('#cs2-root').style.setProperty('inset','0');cs('#screen').style.cssText='position:fixed;inset:0;width:100vw;height:100vh;z-index:5000'");
+            await CsWait("window.lobbyFits()&&Math.abs(cs('#visual').getBoundingClientRect().width-innerWidth)<1&&[.384,.665].every(x=>cs('#cs2-root').shadowRoot.elementFromPoint(innerWidth*x,innerHeight*.838)?.closest('#screen'))");
+            await CsCapture(label);
+            await view.ExecuteScriptAsync("cs('#screen').style.cssText='';cs('#cs2-root').style.removeProperty('inset')");
+        }finally{
+            view.Size=size;view.Dock=dock;
+        }
+        await Task.Delay(170);
+    }
+
     async Task VerifyCs2(){
         await CsWait("window.cs2TestReady && document.body.dataset.ready==='true'");
         await view.ExecuteScriptAsync(StudioTestSelectors+StudioShellTests);
@@ -355,7 +386,10 @@ internal sealed partial class Studio {
         await CsWait("document.querySelectorAll('.sections').length===1 && document.querySelectorAll('.rail-socials a').length===3 && cs('#findTool').offsetWidth>0");
         await CsWait("shellFits()");
         await CsWait("cs('#lobbyInfo').getBoundingClientRect().bottom<=innerHeight+1 && cs('#safety').getBoundingClientRect().bottom<=innerHeight+1");
+        await view.ExecuteScriptAsync(StudioLobbyTests);
+        await CsWait("lobbyFits() && cs('#cardsLayer').naturalWidth===256 && cs('.chrome.top').naturalWidth===1856 && cs('#model img').naturalHeight===840 && !cs('#build').disabled");
         await CsCapture("lobby");
+        await CaptureMenu("paris-menu");
         await CsWait("!cs('[data-section=widgets]') && !cs('#widgetPanel') && cs('#removeBackground')?.hidden && !cs('#sources').hidden && cs('#safety').textContent.includes('установить')");
         await view.ExecuteScriptAsync("hit('#frameTab');hit('#mirror');cs('#caption').value='Париж · 100% Playsin';cs('#caption').dispatchEvent(new Event('input',{bubbles:true}));cs('#zoom').value=115;cs('#zoom').dispatchEvent(new Event('input',{bubbles:true}))");
         await CsWait("cs('#previewCaption').textContent.includes('Париж')&&cs('#video').style.transform.includes('scale')&&cs('#mirror').checked");
@@ -364,13 +398,21 @@ internal sealed partial class Studio {
         await CsWait("cs('#build').dataset.ready==='true' && !cs('#mirror').checked && !cs('#previewCaption').textContent");
         await view.ExecuteScriptAsync("hit('#play');hit('.choice:nth-child(2)')");
         await CsWait("cs('#video').readyState>=2 && cs('#video').currentSrc.includes('cs2-media.local') && cs('#video').currentTime>0 && cs('#video').videoWidth===1600");
+        await CsWait("lobbyFits() && !cs('#build').disabled");
         await CsCapture("second");
+        await CaptureMenu("pinterest-menu");
         await CsWait("cs('.choice:nth-child(2)').textContent.includes('Pinterest')&&!cs('#library').textContent.includes('Discord')");
         await view.ExecuteScriptAsync("hit('#undo');hit('#redo');hit('.choice:first-child')");
         await CsWait("cs('#video').readyState>=2 && cs('#video').currentSrc.includes('Paris-Dust-Loop') && cs('#build').dataset.ready==='true'");
-        await view.ExecuteScriptAsync("hit('#agent');hit('#cards')");
+        await view.ExecuteScriptAsync("hit('#agent')");
+        await CsWait("!cs('#model').hidden && !cs('#cardsLayer').hidden && lobbyFits() && cs('#build').dataset.ready==='true'");
+        await CsCapture("agent-cards");
+        await CaptureMenu("agent-menu");
+        await view.ExecuteScriptAsync("hit('#cards')");
         await CsWait("!cs('#model').hidden && cs('#cardsLayer').hidden && cs('#build').dataset.ready==='true'");
+        await CsWait("lobbyFits()");
         await CsCapture("agent");
+        await CaptureMenu("agent-only-menu");
         await view.ExecuteScriptAsync("hit('#agent');hit('#cards');hit('#colorsTab');cs('#light').value='9';cs('#light').dispatchEvent(new Event('input',{bubbles:true}))");
         await CsWait("cs('#build').dataset.ready==='false'");
         await CsCapture("colors");
@@ -658,10 +700,11 @@ internal sealed partial class Studio {
             await CsWait("window.cs2TestReady && document.querySelector('#themeStatus')?.textContent.includes('отменено') && document.querySelector('#undoTheme').hidden");
             await CsWait("!document.querySelector('#back').style.backgroundImage.includes('"+preset+".webp') && !window.testStartupError");
         }
-        await view.ExecuteScriptAsync(StudioTestSelectors+StudioShellTests+"document.querySelector('#toCs2').click()");
+        await view.ExecuteScriptAsync(StudioTestSelectors+StudioShellTests+StudioLobbyTests+"document.querySelector('#toCs2').click()");
         await CsWait("!document.querySelector('#cs2-root').hidden");
         Size=new Size(1000,655);
         await CsWait("cs('#build').dataset.ready==='true' && shellFits()");
+        await CsWait("lobbyFits()");
         await CsCapture("small");
         await CsWait("cs('.sections').scrollWidth<=cs('.sections').clientWidth && cs('[data-section=camera] span').getBoundingClientRect().right<=cs('[data-section=camera]').getBoundingClientRect().right");
         await view.ExecuteScriptAsync("hit('[data-section=hud]')");
@@ -726,6 +769,6 @@ internal sealed partial class Studio {
         await view.ExecuteScriptAsync("hit('#savePower');hit('#toCs2')");
         await CsWait("cs('#video').paused&&cs('#library').children.length===2&&cs('.choice:first-child').getAttribute('aria-pressed')==='true'&&shellFits()");
         await CsWait("JSON.parse(localStorage['cs2.preview.r5']).savePower&&!JSON.parse(localStorage['cs2.interface.r2']).savePower&&JSON.parse(localStorage['studio.application.v1']).tone==='ice'");
-        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, 4 cached scenes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, two Dota themes applied, played and undone, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, manual background controls, no CS2 overlay, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
+        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, 4 cached scenes, captured lobby layers at three sizes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, two Dota themes applied, played and undone, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, manual background controls, no CS2 overlay, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
     }
 }
