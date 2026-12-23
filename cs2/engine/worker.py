@@ -1,6 +1,6 @@
 """Small JSON-lines bridge to the Windows editor. No free-form command execution."""
 from pathlib import Path
-import json, sys, subprocess as sp, shutil
+import json, os, sys, subprocess as sp, shutil
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scene
 import session
@@ -58,33 +58,60 @@ def manage(data, command, request):
         return audit(menu)
     if command == 'import':
         return scene.import_file(media, Path(request['path']), FFMPEG)
+    if command == 'stockPreview':
+        name = request.get('map')
+        scene.check(name in session.STOCK_MAPS, 'Неизвестная сцена.')
+        archive = menu.cs/'pak01_dir.vpk'
+        key = 'panorama/images/map_icons/screenshots/720p/' + name + '_png.vtex_c'
+        picture = media/('stock-' + name + '.png')
+        if not picture.is_file() or picture.stat().st_mtime < archive.stat().st_mtime:
+            import struct, tempfile
+            source = scene.items(archive, lambda x: x == key).get(key, b'')
+            scene.check(len(source) > 24, 'Нет снимка этой карты.')
+            png = source[struct.unpack_from('<I', source)[0]:]
+            scene.check(png.startswith(b'\x89PNG\r\n\x1a\n') and len(png) < 8 * 1024**2, 'Формат снимка изменился.')
+            with tempfile.TemporaryDirectory(dir=media) as tmp:
+                temp = Path(tmp)/'stock.png'
+                temp.write_bytes(png)
+                os.replace(temp, picture)
+        return dict(file=picture.name, revision=str(picture.stat().st_mtime_ns))
     if command == 'list':
         return dict(media=inventory(media))
-    if command == 'status':
-        return menu.snapshot()
+    if command in ('status', 'stockScene'):
+        folder = os.environ.get('PLAYSIN_CS2_PROFILE')
+        cfg = Path(folder) / 'cs2_machine_convars.vcfg' if folder else None
+        if command == 'stockScene':
+            with session.lock():
+                return session.scenery(menu, cfg, request)
+        status = menu.snapshot()
+        status['tools'] = session.has_tools(menu)
+        try:
+            status['scenery'] = session.scenery(menu, cfg)
+        except OSError:
+            status['scenery'] = dict(maps=[], selected='', token='')
+        return status
     if command == 'restore':
         with session.lock():
             menu.restore()
-            return menu.snapshot()
+            return manage(data, 'status', {})
     key = request.get('id', 'paris')
     opt = scene.options(request)
     tag = scene.scene_key(key, opt)
     if command == 'ready':
         existing = scene.prepared(HERE / 'ready', tag) or scene.prepared(data / 'scenes', tag)
         return dict(tag=tag, ready=bool(existing), size=existing.stat().st_size if existing else 0)
-    if command in ('build', 'install'):
-        if command == 'install':
-            status = menu.snapshot()
-            scene.check(not status['reason'], status['reason'])
-        dest = scene.build(data, key, opt, FFMPEG, progress)
-        if command == 'build':
-            return dict(tag=tag, size=dest.stat().st_size, ready=True, sha=scene.sha(dest))
-        receipt = json.loads(dest.with_suffix('.json').read_text(encoding='utf8'))
-        scene.check(receipt.get('tag') == tag, 'Сцена изменилась. Собери её заново.')
-        progress(99, 'Установка фона', scene.FRAME_COUNT)
+    if command == 'exportMovie':
+        return scene.export_movie(media, key, opt, FFMPEG, Path(request['output']), request['height'])
+    if command == 'workshop':
         with session.lock():
-            menu.install(dest, receipt['sha'], tag)
-            return menu.snapshot()
+            session.workshop_ready(menu)
+            dest = scene.build(data, key, opt, FFMPEG, progress)
+            receipt = json.loads(dest.with_suffix('.json').read_text(encoding='utf8'))
+            scene.check(receipt.get('tag') == tag, 'Сцена изменилась. Собери её заново.')
+            progress(98, 'Подготовка аддона', scene.FRAME_COUNT)
+            return session.workshop_scene(menu, dest, receipt.get('sha'))
+    if command == 'install':
+        raise ValueError('CS2 отклоняет замену Ancient. Используй штатную сцену игры.')
     raise ValueError('Неизвестная команда.')
 
 

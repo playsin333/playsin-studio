@@ -1,6 +1,6 @@
-"""Persistent menu background installation. Game startup and exit are independent of Studio."""
+"""Stock scenery, a local Workshop Tools project and recovery for legacy installations."""
 from contextlib import contextmanager
-import csv, ctypes, os, shutil, subprocess as sp, time, uuid
+import hashlib, re, csv, ctypes, os, shutil, subprocess as sp, time, uuid
 from pathlib import Path
 import json
 from scene import NAME, sha, check, write_json
@@ -42,6 +42,148 @@ LEGACY_CFG = 'gamestate_integration_playsin_studio_preview.cfg'
 
 def digest(value):
     return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+
+
+STOCK_MAPS = ('de_ancient', 'de_ancient_night', 'de_mirage', 'de_dust2', 'de_inferno',
+              'de_nuke', 'de_anubis', 'de_overpass', 'de_vertigo', 'de_train', 'de_cache',
+              'cs_italy', 'cs_office', 'ar_baggage')
+SCENE_ROW = re.compile(rb'(?m)^[ \t]*"ui_mainmenu_bkgnd_movie(?:_[0-9A-Fa-f]+)?(?:\$\d+)?"[ \t]+"([a-z0-9_]+)"[ \t]*\r?$')
+
+
+def scenery(menu, cfg, request=None):
+    """Update only the existing background field of a single, identified local profile."""
+    available = [k for k in STOCK_MAPS if (menu.cs/'maps'/(k+'_vanity.vpk')).is_file()]
+    if not cfg or not cfg.is_file() or cfg.is_symlink() or cfg.stat().st_size > 4000000:
+        if request is not None:
+            raise ValueError('Открой CS2 и выбери сцену в меню игры.')
+        return dict(maps=available, selected='', token='')
+    raw = cfg.read_bytes()
+    matches = list(SCENE_ROW.finditer(raw))
+    current = matches[0][1].decode('ascii') if len(matches) == 1 else ''
+    token = hashlib.sha256(os.fsencode(cfg) + b'\0' + raw).hexdigest() if current else ''
+    if request is None:
+        return dict(maps=available, selected=current, token=token)
+    name = request.get('map')
+    check(name in available, 'Сцена недоступна на этом компьютере.')
+    check(token and request.get('token') == token, 'Настройки изменились. Обнови данные из CS2.')
+    status = menu.snapshot()
+    check(status['original'] and status['compatible'] and not status['legacy'] and not status['running'],
+          status['reason'] or 'Сначала восстанови оригинальный Ancient.')
+    if name != current:
+        start, end = matches[0].span(1)
+        updated = raw[:start] + name.encode('ascii') + raw[end:]
+        backup = menu.state / ('scene-' + hashlib.sha256(os.fsencode(cfg)).hexdigest()[:16] + '.json')
+        write_json(backup, dict(before=current, after=name, token=token))
+        temp = cfg.with_name('playsin-' + uuid.uuid4().hex + '.tmp')
+        try:
+            with temp.open('xb') as f:
+                f.write(updated)
+                f.flush()
+                os.fsync(f.fileno())
+            check('cs2.exe' not in menu.listing(), 'Закрой CS2 перед сменой сцены.')
+            check(not cfg.is_symlink() and cfg.read_bytes() == raw and temp.read_bytes() == updated,
+                  'Файл настроек изменился. Обнови данные из CS2.')
+            os.replace(temp, cfg)
+            check(cfg.read_bytes() == updated, 'CS2 обновила параметры. Проверь сцену в игре.')
+        finally:
+            temp.unlink(missing_ok=True)
+    return scenery(menu, cfg)
+
+
+def scene_log(path, marker):
+    """Report only Ancient-specific failures in the latest run. Never return log text."""
+    result = dict(state='missing', signatures=0, world=0)
+    try:
+        with path.open('rb') as f:
+            size = os.fstat(f.fileno()).st_size
+            f.seek(max(0, size - 4 * 1024**2))
+            raw = f.read(4 * 1024**2).lower().replace(b'\\', b'/')
+        start = raw.rfind(b'[commandline]')
+        if start >= 0:
+            raw = raw[start:]
+        stale = marker.is_file() and path.stat().st_mtime < marker.stat().st_mtime
+    except FileNotFoundError:
+        return result
+    except OSError:
+        return dict(result, state='unavailable')
+    for line in raw.splitlines():
+        if b'getavailableaddonmaps' in line or b'trying fallback maps:' in line:
+            continue
+        if b'[filesystem]' in line and b'signature failed' in line and b'maps/de_ancient_vanity.vpk' in line:
+            result['signatures'] += 1
+        if b'[resourcesystem]' in line and b'maps/de_ancient_vanity/world.vrman_c' in line and b'error_fileopen' in line:
+            result['world'] += 1
+    result['state'] = ('stale' if stale else 'signature' if result['signatures'] else
+                       'world' if result['world'] else 'partial' if size > len(raw) and start < 0 else 'clear')
+    return result
+
+
+# Local Workshop project. The ordinary Steam client never mounts this by default.
+ADDON = 'playsin_studio_lobby'
+ADDON_INFO = b'"AddonInfo" { "maps" "de_ancient_vanity" }\r\n'
+
+
+def has_tools(menu):
+    tools = menu.binary.parent / 'tools'
+    return all((tools / file).is_file() for file in ('hammer.dll', 'cs2_workshop_manager.dll'))
+
+
+def workshop_ready(menu):
+    status = menu.snapshot()
+    check(status['original'] and status['compatible'] and not status['legacy'] and not status['running'],
+          status['reason'] or 'Сначала восстанови оригинальный Ancient в лобби.')
+    check(has_tools(menu), 'Установи Counter-Strike 2 Workshop Tools в Steam через свойства CS2 → Доп. контент.')
+    check('steam.exe' in menu.listing(), 'Открой Steam и повтори запуск.')
+
+
+def workshop_scene(menu, source, expected):
+    """Update only a Studio-owned add-on. Engine caches and original maps are left alone."""
+    workshop_ready(menu)
+    check(digest(expected) and sha(source) == expected, 'Сцена изменилась. Собери её заново.')
+    root = menu.game / 'csgo_addons'
+    content = menu.game.parent / 'content' / 'csgo_addons'
+    addon, project = root / ADDON, content / ADDON
+    maps = addon / 'maps'
+    target, info, marker = maps / NAME, addon / 'addoninfo.txt', addon / '.playsin-lobby.json'
+    conflict = 'Папка playsin_studio_lobby изменена или занята другим проектом. Studio сохранила его без изменений.'
+
+    def verify_paths():
+        for path in (root, content.parent, content, addon, project, maps, target, info, marker):
+            check(not path.is_symlink() and not path.is_junction(), conflict)
+
+    verify_paths()
+    check(root.is_dir() and content.is_dir(), 'Нет папок Workshop Tools. Проверь установку инструментов в Steam.')
+    if not addon.exists():
+        check(not project.exists(), conflict)
+        addon.mkdir()
+        info.write_bytes(ADDON_INFO)
+        write_json(marker, dict(owner=ADDON, current=''))
+    check(info.is_file() and info.stat().st_size == len(ADDON_INFO) and info.read_bytes() == ADDON_INFO
+          and marker.is_file() and marker.stat().st_size < 1024, conflict)
+    try:
+        record = json.loads(marker.read_text(encoding='utf8'))
+    except ValueError as exc:
+        raise ValueError(conflict) from exc
+    check(isinstance(record, dict) and record.get('owner') == ADDON, conflict)
+    project.mkdir(exist_ok=True)
+    maps.mkdir(exist_ok=True)
+    before = sha(target) if target.is_file() else ''
+    check(before in (record.get('current'), record.get('pending')), conflict)
+    if before != expected:
+        temp = maps / ('playsin-' + uuid.uuid4().hex + '.tmp')
+        try:
+            shutil.copyfile(source, temp)
+            check(sha(temp) == expected, 'Не удалось проверить копию сцены.')
+            workshop_ready(menu)
+            verify_paths()
+            check((sha(target) if target.is_file() else '') == before, conflict)
+            write_json(marker, dict(owner=ADDON, current=before, pending=expected))
+            os.replace(temp, target)
+            check(sha(target) == expected, 'Файл сцены изменился после записи.')
+        finally:
+            temp.unlink(missing_ok=True)
+    write_json(marker, dict(owner=ADDON, current=expected))
+    return dict(addon=ADDON, ready=True)
 
 
 class Menu:
@@ -104,7 +246,8 @@ class Menu:
                  'Файл изменился' if current else 'Игра не найдена')
         return dict(version=version, compatible=compatible, original=original, ours=ours,
                     restore=bool((ours and valid_copy) or legacy), legacy=legacy, running=running,
-                    reason=reason, label=label, tag=tag, current=current)
+                    reason=reason, label=label, tag=tag, current=current, backup=valid_copy,
+                    diagnostics=scene_log(self.cs / 'console.log', self.marker))
 
     def verify_path(self):
         check(self.target.is_file() and not self.target.is_symlink() and not self.target.is_junction()

@@ -24,7 +24,7 @@ h2{font-size:17px;font-weight:650;letter-spacing:-.32px}
 .stage{background:#181d22}.frame{width:100%;aspect-ratio:16/9;position:relative;background:#0b0d0f;isolation:isolate;overflow:hidden}
 .visual{position:absolute;inset:0;overflow:hidden;user-select:none;container-type:inline-size}
 .media,.media video,.media img,.shade,.chrome{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
-.media video,.media img{object-fit:cover}.media{filter:url(#grade);transform:scale(1.034)}
+.media video,.media img{object-fit:cover}.media{filter:url(#grade)}
 .shade{background:linear-gradient(to bottom,#060b137a,transparent 23%,transparent 84%,#05070b61)}
 /* Positions are in the 1920 × 1080 reference frame of the game.
    Only the media layer changes with framing and colour controls. */
@@ -77,6 +77,19 @@ input#position{flex:1}#position::-webkit-slider-thumb{width:11px;height:11px;bac
 .choice span{min-width:0;display:block;flex:1}.choice strong{display:block;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600;white-space:nowrap}
 .choice small{font-size:11px;color:#a6b7c3;margin-top:3px}
 .choice>svg{color:var(--accent)}.hint{font-size:12px;margin-bottom:14px}
+.inspector .tabs button{padding:0 3px;gap:4px}
+#gamePane .personal{margin:18px 0}
+#stockImage{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stockMode #media,.stockMode .player>:not(#stockLabel,#full){display:none}
+#stockLabel{flex:1}
+#lobbyPage :is(#stockMap,#movieQuality){background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-size:5px 5px;background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-repeat:no-repeat;appearance:none;padding-right:28px;cursor:pointer}
+#lobbyPage .backgroundActions:has(#removeBackground:not([hidden])){flex-wrap:wrap}
+#lobbyPage .backgroundActions #removeBackground{color:var(--accent);border-color:var(--edge)}
+#lobbyPage .backgroundActions #build{flex-basis:130px}
+#stockMap,#movieQuality{width:100%;height:34px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit}
+#movieQuality{margin-bottom:10px;font-size:13px}
+#gamePane p{margin:12px 0}
+@media(max-width:1320px){.inspector .tabs button svg{display:none}}
 .test{margin-top:auto;border-top:1px solid var(--line);padding-top:17px}
 .test .subtle{display:flex;margin:7px auto 0}.sceneState{gap:10px;margin-bottom:14px}.sceneState>i{align-self:flex-start;margin-top:6px}
 .sceneState strong{display:block;font-size:13px;font-weight:600}.sceneState small{margin-top:2px}

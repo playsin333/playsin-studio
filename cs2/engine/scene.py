@@ -162,7 +162,7 @@ def lookup(opt):
     return out
 
 
-def filter_chain(opt, working=None):
+def filter_chain(opt, working=None, resolution=(1626,808)):
     # Interpolate monotonic control points before converting to RGBA.
     lut = lookup(opt)
     points = [0, 15, 25, 36, 50, 64, 90, 125, 165, 195, 225, 255]
@@ -193,8 +193,42 @@ def filter_chain(opt, working=None):
                   f"fontcolor=0x{opt['fontColor'][1:]}:fontsize={opt['fontSize']}:"
                   f"x=38+(w-text_w-76)*{opt['titleX']}/100:y=30+(h-text_h-60)*{opt['titleY']}/100:"
                   "shadowx=1:shadowy=3:shadowcolor=black@0.75"]
-    chain.append(f"scale=1626:808:flags=lanczos,format=rgb24,curves=interp=pchip:all='{pairs}',colorchannelmixer={mixer},format=rgba")
+    chain.append(f"scale={resolution[0]}:{resolution[1]}:flags=lanczos,format=rgb24,curves=interp=pchip:all='{pairs}',colorchannelmixer={mixer},format=rgba")
     return ','.join(chain)
+
+
+def export_movie(media, key, opt, ffmpeg, dest, height):
+    """Only save MP4 to a destination selected in the native save dialog."""
+    check(type(height) is int and height in (540, 720, 1080), 'Выбери качество видео.')
+    check(dest.is_absolute() and dest.suffix.lower() == '.mp4' and dest.parent.is_dir(),
+          'Выбери папку и имя файла MP4.')
+    target = dest.resolve()
+    check(not dest.is_symlink() and not target.is_relative_to(media.parent.resolve())
+          and not target.is_relative_to(ROOT.resolve()), 'Выбери папку вне рабочих файлов Studio.')
+    source, still = source_for(media, key)
+    width = height * 16 // 9
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix='playsin-') as tmp:
+        work = Path(tmp).resolve()
+        output = work / 'clip.mp4'
+        chain = filter_chain(opt, work, (width, height))
+        args = [str(ffmpeg), '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
+                '-threads', '4', '-filter_threads', '4']
+        if still:
+            args += ['-loop', '1', '-framerate', '25']
+        else:
+            args += ['-stream_loop', '-1']
+        args += ['-i', str(source.resolve()), '-map', '0:v:0', '-sn', '-an', '-dn', '-map_metadata', '-1',
+                 '-vf', 'fps=25,' + chain + ',setsar=1,format=yuv420p', '-frames:v', str(FRAME_COUNT),
+                 '-c:v', 'libx264', '-threads', '4', '-preset', 'veryfast', '-crf', '17',
+                 '-movflags', '+faststart', str(output)]
+        run = sp.run(args, cwd=work, capture_output=True, timeout=240)
+        check(run.returncode == 0, 'Не удалось создать видео. Проверь свободное место и доступ к папке.')
+        result = sp.run([str(ffmpeg.with_name('ffprobe.exe')), '-v', 'error', '-select_streams', 'v:0',
+                         '-show_entries', 'stream=width,height,nb_frames', '-of', 'csv=p=0', str(output)],
+                        capture_output=True, timeout=15)
+        check(result.stdout.strip() == f'{width},{height},{FRAME_COUNT}'.encode(), 'Проверка MP4 не прошла.')
+        os.replace(output, dest)
+    return dict(height=height, width=width, frames=FRAME_COUNT)
 
 
 def render(source, still, opt, ffmpeg, working, progress):

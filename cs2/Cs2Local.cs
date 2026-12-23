@@ -28,6 +28,8 @@ internal sealed partial class Studio {
             var video=Path.Combine(LatestCfgPath(),"cs2_video.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(VideoPath()));
             if(File.Exists(video))File.Copy(video,VideoPath(),true);
+            File.WriteAllText(Path.Combine(data,"fake-cfg","cs2_machine_convars.vcfg"),
+                "\"ui_mainmenu_bkgnd_movie_C2AEBB5E$13\" \"de_ancient\"\r\n");
         }
         if(!File.Exists(Path.Combine(CsRoot,"worker.py")))
             throw new IOException("Рядом с PlaysinStudio.exe нужна папка CS2 из архива Studio.");
@@ -64,6 +66,17 @@ internal sealed partial class Studio {
             StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
         };
         start.EnvironmentVariables["PLAYSIN_CS2_GAME"]=CsGameDirectory()??"";
+        if(testReport!=null)start.EnvironmentVariables["PLAYSIN_CS2_PROFILE"]=Path.Combine(data,"fake-cfg");
+        else {
+            // Do not guess which Steam account should receive a change on shared computers.
+            start.EnvironmentVariables.Remove("PLAYSIN_CS2_PROFILE");
+            try{
+                var users=Path.Combine(SteamDirectory(),"userdata");
+                var folders=Directory.GetDirectories(users).Select(dir=>Path.Combine(dir,@"730\local\cfg"))
+                    .Where(dir=>File.Exists(Path.Combine(dir,"cs2_machine_convars.vcfg"))).Take(2).ToArray();
+                if(folders.Length==1)start.EnvironmentVariables["PLAYSIN_CS2_PROFILE"]=folders[0];
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+        }
         using(var p=Process.Start(start)){
             var diagnostic=p.StandardError.ReadToEndAsync();
             var bytes=Encoding.UTF8.GetBytes(request);
@@ -236,9 +249,9 @@ internal sealed partial class Studio {
                 }
                 CsPost(id,"ok",true);return;
             }
-            if(!new[]{"status","audit","repairAssets","list","ready","import","build","restore","install"}.Contains(command))
+            if(!new[]{"status","audit","repairAssets","list","stockPreview","import","exportMovie","workshop","restore","stockScene"}.Contains(command))
                 throw new InvalidDataException("Неизвестная команда CS2.");
-            if(new[]{"import","build","install","restore","repairAssets"}.Contains(command)){
+            if(new[]{"import","exportMovie","workshop","stockScene","restore","repairAssets"}.Contains(command)){
                 if(csBusy)throw new InvalidOperationException("Сначала дождись завершения текущей операции.");
                 csBusy=locked=true;
             }
@@ -256,16 +269,45 @@ internal sealed partial class Studio {
                     CsPost(id,"ok",null);return;
                 }
             }
-            if(command=="install" || command=="restore"){
+            if(command=="exportMovie"){
+                if(testReport!=null)value["output"]=testReport+".mp4";
+                else using(var dialog=new SaveFileDialog{Title="Сохранить видео без интерфейса",FileName="Playsin.mp4",
+                         Filter="Видео MP4 (*.mp4)|*.mp4",OverwritePrompt=true,AddExtension=true}){
+                    if(dialog.ShowDialog(this)!=DialogResult.OK){CsPost(id,"ok",null);return;}
+                    if(!string.Equals(Path.GetExtension(dialog.FileName),".mp4",StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("Выбери расширение .mp4");
+                    value["output"]=dialog.FileName;
+                }
+            }
+            if(command=="workshop"){
+                if(testReport!=null)throw new IOException("Запуск игры отключён в тестовом окне.");
+                RequireClosed();
+                if(!File.Exists(Path.Combine(SteamDirectory(),"steam.exe")))throw new IOException("Открой Steam и повтори запуск.");
+            }
+            if(command=="stockScene"){
+                if(testReport!=null)throw new IOException("Настройки игры отключены в тестовом окне.");
+                RequireClosed();
+            }
+            if(command=="restore"){
                 if(testReport!=null)throw new InvalidOperationException("Замена файлов игры отключена в тестовом окне.");
-                var text=command=="restore"?"Вернуть оригинальную сцену «Ancient · день»?\n\nТвои фоны и настройки останутся в Studio.":
-                    "Применить фон к сцене «Ancient · день»?\n\nStudio сохранит оригинал. Фон останется после закрытия игры. Его можно заменить или убрать в разделе «Лобби».\n\nСовместимость с Premier и FACEIT не подтверждена. Возможны проблемы с подключением и риск блокировки.";
+                var text="Вернуть оригинальную сцену «Ancient · день»?\n\nТвои фоны и настройки останутся в Studio.";
                 if(MessageBox.Show(this,text,"Фон CS2",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
                     CsPost(id,"ok",null);return;
                 }
             }
             string request=csSerializer.Serialize(value);
             var result=await Task.Run(()=>CsWorker(id,command,request));
+            if(command=="workshop"){
+                var report=result as Dictionary<string,object>;
+                if(report==null || !object.Equals(report["addon"],"playsin_studio_lobby") || !object.Equals(report["ready"],true))
+                    throw new IOException("Не удалось проверить аддон Studio.");
+                RequireClosed();
+                // Fixed launch arguments only. Never change the user's Steam launch options.
+                using(var launcher=Process.Start(new ProcessStartInfo(Path.Combine(SteamDirectory(),"steam.exe"),
+                    "-applaunch 730 -tools -addon playsin_studio_lobby"){UseShellExecute=false,WorkingDirectory=SteamDirectory()})){
+                    if(launcher==null)throw new IOException("Не удалось запустить Workshop Tools через Steam.");
+                }
+            }
             CsPost(id,"ok",result);
         }catch(Exception e){CsPost(id,"error",e.Message);}
         finally{if(locked)csBusy=false;}
@@ -388,9 +430,23 @@ internal sealed partial class Studio {
         await CsWait("cs('#lobbyInfo').getBoundingClientRect().bottom<=innerHeight+1 && cs('#safety').getBoundingClientRect().bottom<=innerHeight+1");
         await view.ExecuteScriptAsync(StudioLobbyTests);
         await CsWait("lobbyFits() && cs('#cardsLayer').naturalWidth===256 && cs('.chrome.top').naturalWidth===1856 && cs('#model img').naturalHeight===840 && !cs('#build').disabled");
+        await CsWait("cs('#movieQuality').value==='workshop' && cs('#lobbyInfo').textContent.includes('FACEIT')");
         await CsCapture("lobby");
         await CaptureMenu("paris-menu");
-        await CsWait("!cs('[data-section=widgets]') && !cs('#widgetPanel') && cs('#removeBackground')?.hidden && !cs('#sources').hidden && cs('#safety').textContent.includes('установить')");
+        await view.ExecuteScriptAsync("hit('#gameTab')");
+        await CsWait("!cs('#gamePane').hidden && cs('#movieQuality').hidden && cs('#build').textContent.includes('сцену')");
+        await CsWait("!cs('#stockMap').options.length || (cs('#stockImage').complete && cs('#stockImage').naturalWidth>0) || cs('#stockLabel').textContent.includes('нет снимка')");
+        if(await view.ExecuteScriptAsync("!!cs('#stockMap').querySelector('[value=de_mirage]')")=="true"){
+            await view.ExecuteScriptAsync("cs('#stockMap').value='de_mirage';cs('#stockMap').dispatchEvent(new Event('change'))");
+            await CsWait("!cs('#stockImage').hidden && cs('#stockLabel').textContent.includes('Mirage') && cs('#stockImage').naturalWidth===1280");
+        }
+        await CsCapture("stock");
+        await view.ExecuteScriptAsync("hit('#sourceTab');cs('#movieQuality').value='540';cs('#movieQuality').dispatchEvent(new Event('change'));if(cs('#build').textContent.includes('MP4'))hit('#build')");
+        await CsWait("!cs('#build').disabled && cs('#feedback').textContent.includes('960×540')");
+        await view.ExecuteScriptAsync("cs('#movieQuality').value='workshop';cs('#movieQuality').dispatchEvent(new Event('change'))");
+        if(!File.Exists(testReport+".mp4"))throw new IOException("Нет тестового MP4");
+        await view.ExecuteScriptAsync("cs('#feedback').hidden=true");
+        await CsWait("!cs('[data-section=widgets]') && !cs('#widgetPanel') && cs('#removeBackground')?.hidden && !cs('#sources').hidden && cs('#safety').textContent.includes('мастерская') && cs('#movieQuality').value==='workshop' && (cs('#build').textContent.includes('мастерской')||cs('#build').textContent.includes('Как запустить'))");
         await view.ExecuteScriptAsync("hit('#frameTab');hit('#mirror');cs('#caption').value='Париж · 100% Playsin';cs('#caption').dispatchEvent(new Event('input',{bubbles:true}));cs('#zoom').value=115;cs('#zoom').dispatchEvent(new Event('input',{bubbles:true}))");
         await CsWait("cs('#previewCaption').textContent.includes('Париж')&&cs('#video').style.transform.includes('scale')&&cs('#mirror').checked");
         await CsCapture("framing");
@@ -414,7 +470,7 @@ internal sealed partial class Studio {
         await CsCapture("agent");
         await CaptureMenu("agent-only-menu");
         await view.ExecuteScriptAsync("hit('#agent');hit('#cards');hit('#colorsTab');cs('#light').value='9';cs('#light').dispatchEvent(new Event('input',{bubbles:true}))");
-        await CsWait("cs('#build').dataset.ready==='false'");
+        await CsWait("cs('#light').value==='9' && cs('#build').dataset.ready==='true'");
         await CsCapture("colors");
         await view.ExecuteScriptAsync("hit('#resetColor');hit('#linear')");
         await CsWait("cs('#linear').checked && cs('#strength').value==='0' && cs('#build').dataset.ready==='true'");
@@ -769,6 +825,6 @@ internal sealed partial class Studio {
         await view.ExecuteScriptAsync("hit('#savePower');hit('#toCs2')");
         await CsWait("cs('#video').paused&&cs('#library').children.length===2&&cs('.choice:first-child').getAttribute('aria-pressed')==='true'&&shellFits()");
         await CsWait("JSON.parse(localStorage['cs2.preview.r5']).savePower&&!JSON.parse(localStorage['cs2.interface.r2']).savePower&&JSON.parse(localStorage['studio.application.v1']).tone==='ice'");
-        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, 4 cached scenes, captured lobby layers at three sizes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, two Dota themes applied, played and undone, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, manual background controls, no CS2 overlay, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
+        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, Workshop Tools mode selector, stock scene selector and MP4 export, captured lobby layers at three sizes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, two Dota themes applied, played and undone, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, manual recovery, no CS2 overlay, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
     }
 }

@@ -61,7 +61,7 @@ export const html=`
 <feComponentTransfer id="tone">${channels('0 1')}</feComponentTransfer>
 <feColorMatrix id="sat" type="saturate" values="1"/>
 <feComponentTransfer id="engineTone">${channels('0 1')}</feComponentTransfer>
-<feColorMatrix id="engineSat" type="saturate" values="0.84"/>
+<feColorMatrix id="engineSat" type="saturate" values="1"/>
 </filter></defs></svg>
 <div class="studio">
 <main>
@@ -90,7 +90,7 @@ export const html=`
               <img id="photo" hidden alt="">
               <span id="previewCaption"></span>
             </div>
-            <div class="shade" id="shade"></div>
+            <img id="stockImage" hidden alt=""><div class="shade" id="shade"></div>
             <div class="chrome model" id="model" hidden aria-hidden="true">
               <img src="${asset}lobby-agent.png" alt="">
               <span class="playerName"><span>Игрок</span></span>
@@ -110,7 +110,7 @@ export const html=`
             <button id="fsClose">${ico('close',17)}Выйти</button>
           </div>
         </div>
-        <div class="player">
+        <div class="player"><span id="stockLabel" hidden></span>
           ${mini('play','pause','Пауза • Пробел')}
           <span id="time">0:00</span><input type="range" aria-label="Время" id="position" min="0" max="8000" step="40" value="0">
           <span id="duration">0:08</span><div class="separator"></div>
@@ -119,20 +119,27 @@ export const html=`
         </div>
       </div>
       <div class="panel layers sceneLayers">
-        <div class="panelHead"><h2>Сцена</h2><span class="map">${ico('cube',15)}Ancient · день</span></div>
+        <div class="panelHead"><h2>Вид лобби</h2><span class="map">${ico('cube',15)}16:9</span></div>
         <div class="layerRow">
-          ${toggle('agent','Агент','С ником и званием','agent')}
+          ${toggle('agent','Агент','В мастерской и Studio','agent')}
           ${toggle('cards','Карточки слева','Только в предпросмотре','cards')}
         </div>
       </div>
-      <div id="lobbyInfo" class="lobbyInfo">${ico('info',16)}<p>Фон сохраняется после выхода из CS2. Совместимость с Premier и FACEIT не подтверждена. Риск блокировки исключить нельзя.</p></div>
+      <div id="lobbyInfo" class="lobbyInfo">${ico('info',16)}<p>Свой фон работает только в Workshop Tools. Для Premier и FACEIT закрой мастерскую и запусти обычную CS2.</p></div>
     </div>
     <div class="panel inspector">
       <div class="tabs">
+        <button id="gameTab" aria-selected="false">CS2</button>
         <button id="sourceTab" aria-selected="true">${ico('lobby',16)}Фон</button>
         <button id="frameTab" aria-selected="false">${ico('fullscreen',15)}Кадр</button>
         <button id="colorsTab" aria-selected="false">${ico('tune',16)}Цвет</button>
       </div>
+      <section id="gamePane" hidden>
+        <h2>Сцена в игре</h2>
+        <label class="personal">Фон главного меню<select id="stockMap" aria-label="Штатная сцена CS2"></select></label>
+        <p class="hint">Закрой CS2, выбери карту и нажми «Применить сцену». Изменится только выбор сцены в профиле игры.</p>
+        <p class="hint">Слева снимок карты из файлов игры. В самом меню ракурс может отличаться. Агент и карточки меняются только в предпросмотре.</p>
+      </section>
       <section id="sources">
         <div class="panelHead"><h2>Мои фоны</h2><span id="count"></span></div>
         <div class="library" id="library"></div>
@@ -153,7 +160,7 @@ export const html=`
       <section id="colors" hidden>
         <div class="panelHead"><h2>Коррекция</h2><button class="link" id="resetColor">Сбросить</button></div>
         <div id="presets"><button data-preset="natural">Исходный</button><button data-preset="clear">Чистый</button><button data-preset="rich">Яркий</button></div>
-        ${toggle('linear','Ровный свет','Без свечения и автоэкспозиции · Тест')}
+        ${toggle('linear','Ровный свет','Сбросить компенсацию цвета')}
         ${range('strength','Убрать серость',0,100)}
         ${range('light','Экспозиция',-25,25)}
         ${range('contrast','Контраст',75,135)}
@@ -162,12 +169,12 @@ export const html=`
       </section>
       <div class="test">
         <div class="sceneState"><i id="buildLed"></i><div><strong id="stageTitle">Проверяю сцену…</strong><small id="stageText">Дневной Ancient</small></div></div>
-        <progress id="progress" max="100" value="0" hidden></progress>
+        <select id="movieQuality" aria-label="Как использовать фон"><option value="workshop" selected>CS2 · Workshop Tools</option><option value="540">Сохранить MP4 · 540p</option><option value="720">Сохранить MP4 · 720p</option><option value="1080">Сохранить MP4 · 1080p</option></select>
         <div class="backgroundActions">
-          <button id="build" class="accent" disabled>Установить фон</button>
-          <button id="removeBackground" class="outline" hidden disabled>Убрать фон</button>
+          <button id="build" class="accent" disabled>Открыть в мастерской</button>
+          <button id="removeBackground" class="outline" hidden disabled>Восстановить</button>
         </div>
-        <button id="safety" class="subtle">Как установить фон ${ico('next',13)}</button>
+        <button id="safety" class="subtle">Как выбрать сцену ${ico('next',13)}</button>
       </div>
     </div>
   </section>

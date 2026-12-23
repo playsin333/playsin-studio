@@ -45,6 +45,129 @@ class TestSafety(unittest.TestCase):
         self.assertFalse(self.m.marker.exists())
         self.assertFalse(list(self.m.target.parent.glob('*.tmp')))
 
+    def tools_setup(self):
+        self.processes.add('steam.exe')
+        tools = self.m.binary.parent / 'tools'
+        tools.mkdir()
+        for dll in ('hammer.dll','cs2_workshop_manager.dll'):
+            (tools / dll).touch()
+        (self.game / 'csgo_addons').mkdir()
+        (self.game.parent / 'content' / 'csgo_addons').mkdir(parents=True)
+        return self.game / 'csgo_addons' / session.ADDON
+
+    def test_workshop_reuse_replace_and_recover_pending(self):
+        folder = self.tools_setup()
+        with patch.object(session,'Menu',return_value=self.m), patch.object(scene,'build',return_value=self.a):
+            tag = scene.scene_key('paris', scene.options({}))
+            write_json(self.a.with_suffix('.json'), dict(tag=tag,sha=sha(self.a)))
+            self.assertTrue(worker.manage(self.data,'status',{})['tools'])
+            self.assertEqual(worker.manage(self.data,'workshop',{}),dict(addon=session.ADDON,ready=True))
+        target = folder/'maps'/scene.NAME
+        self.assertEqual(sha(target),sha(self.a))
+        self.assertEqual((folder/'addoninfo.txt').read_bytes(),session.ADDON_INFO)
+        self.assertTrue((self.game.parent/'content'/'csgo_addons'/session.ADDON).is_dir())
+        session.workshop_scene(self.m,self.a,sha(self.a))
+        write_json(folder/'.playsin-lobby.json',dict(owner=session.ADDON,current='',pending=sha(self.a)))
+        session.workshop_scene(self.m,self.b,sha(self.b))
+        self.assertEqual(sha(target),sha(self.b))
+        self.restored()
+
+    def test_workshop_rejects_bad_state_before_build(self):
+        with patch.object(session,'Menu',return_value=self.m), patch.object(scene,'build') as build:
+            self.assertFalse(worker.manage(self.data,'status',{})['tools'])
+            with self.assertRaises(ValueError):
+                worker.manage(self.data,'workshop',{})
+            folder = self.tools_setup()
+            self.processes.remove('steam.exe')
+            with self.assertRaises(ValueError):
+                worker.manage(self.data,'workshop',{})
+            self.processes.update({'steam.exe','cs2.exe'})
+            with self.assertRaises(ValueError):
+                worker.manage(self.data,'workshop',{})
+            self.processes.remove('cs2.exe')
+            self.install()
+            with self.assertRaises(ValueError):
+                worker.manage(self.data,'workshop',{})
+            build.assert_not_called()
+            self.assertFalse(folder.exists())
+
+    def test_workshop_foreign_project(self):
+        folder = self.tools_setup()
+        folder.mkdir()
+        (folder/'addoninfo.txt').write_bytes(b'other')
+        with self.assertRaises(ValueError):
+            session.workshop_scene(self.m,self.a,sha(self.a))
+        self.assertEqual((folder/'addoninfo.txt').read_bytes(),b'other')
+        self.assertFalse((folder/'maps').exists())
+        self.restored()
+
+    def test_workshop_preserves_edits(self):
+        folder = self.tools_setup()
+        session.workshop_scene(self.m,self.a,sha(self.a))
+        target = folder/'maps'/scene.NAME
+        target.write_bytes(b'edited map')
+        with self.assertRaises(ValueError):
+            session.workshop_scene(self.m,self.b,sha(self.b))
+        self.assertEqual(target.read_bytes(),b'edited map')
+        self.restored()
+
+    def test_workshop_game_started_during_copy(self):
+        folder = self.tools_setup()
+        session.workshop_scene(self.m,self.a,sha(self.a))
+        copy = session.shutil.copyfile
+        def start_game(*args):
+            copy(*args)
+            self.processes.add('cs2.exe')
+        with patch.object(session.shutil,'copyfile',side_effect=start_game), self.assertRaises(ValueError):
+            session.workshop_scene(self.m,self.b,sha(self.b))
+        self.assertEqual(sha(folder/'maps'/scene.NAME),sha(self.a))
+        self.assertFalse(list((folder/'maps').glob('*.tmp')))
+        self.restored()
+
+    def test_log_counters_are_scoped_and_private(self):
+        log = self.m.cs/'console.log'
+        self.assertEqual(self.m.snapshot()['diagnostics']['state'], 'missing')
+        self.install()
+        log.write_text('''[Filesystem] Signature failed for maps/de_ancient_vanity.vpk
+[CommandLine] -condebug
+GetAvailableAddonMaps failed trying fallback maps: de_ancient_vanity
+[Filesystem] Signature failed for maps/de_ancient_night_vanity.vpk
+[ResourceSystem] ERROR_FILEOPEN panorama/icon
+[Filesystem] Signature failed for D:\\Users\\Private\\csgo\\maps\\de_ancient_vanity.vpk (reason: 0)
+[ResourceSystem] Failed loading resource "maps/de_ancient_vanity/world.vrman_c" (ERROR_FILEOPEN: File not found)
+''', encoding='utf8')
+        self.assertEqual(self.m.snapshot()['diagnostics'],dict(state='signature',signatures=1,world=1))
+        os.utime(log,(1,1))
+        self.assertEqual(self.m.snapshot()['diagnostics']['state'],'stale')
+        with log.open('a') as f:
+            f.write('[CommandLine] next\n')
+        self.assertEqual(self.m.snapshot()['diagnostics'],dict(state='clear',signatures=0,world=0))
+
+    def test_stock_scene_rollback(self):
+        cfg=self.root/'cs2_machine_convars.vcfg'
+        raw=b'\xef\xbb\xbf"data"\r\n{\r\n\t"ui_mainmenu_bkgnd_movie_C2AEBB5E$13" "de_ancient"\r\n\t"other" "de_ancient"\r\n}\r\n'
+        cfg.write_bytes(raw)
+        (self.m.cs/'maps/de_mirage_vanity.vpk').write_bytes(b"fixture")
+        meta=session.scenery(self.m,cfg)
+        self.assertEqual(meta['selected'],'de_ancient')
+        for bad in ['../bad', 'de_inferno','de_mirage;quit']:
+            with self.assertRaises(ValueError):session.scenery(self.m,cfg,dict(meta,map=bad))
+        req=dict(meta,map='de_mirage')
+        self.processes.add('cs2.exe')
+        with self.assertRaises(ValueError):session.scenery(self.m,cfg,req)
+        self.processes.clear()
+        self.assertEqual(cfg.read_bytes(),raw)
+        changed=session.scenery(self.m,cfg,req)
+        self.assertEqual(changed['selected'],'de_mirage')
+        self.assertEqual(cfg.read_bytes(),raw.replace(b'de_ancient',b'de_mirage',1))
+        with self.assertRaises(ValueError):session.scenery(self.m,cfg,req)
+        session.scenery(self.m,cfg,dict(changed,map='de_ancient'))
+        self.assertEqual(cfg.read_bytes(),raw)
+        self.install()
+        with self.assertRaises(ValueError):session.scenery(self.m,cfg,req)
+        cfg.write_bytes(raw+raw)
+        self.assertFalse(session.scenery(self.m,cfg)['token'])
+
     def test_persistent_after_restart_and_game_exit(self):
         with patch.object(session.sp,'Popen',side_effect=AssertionError('unexpected process')):
             self.install()
@@ -244,7 +367,7 @@ class TestSafety(unittest.TestCase):
         self.assertEqual(cfg.read_bytes(),b'user edited')
         self.assertEqual(self.m.target.read_bytes(),self.original)
 
-    def test_real_worker_cached_install_replace_restore(self):
+    def test_worker_blocks_reinstallation_and_recovers_legacy(self):
         cache = self.data/'scenes'
         cache.mkdir()
         with patch.object(session,'Menu',return_value=self.m):
@@ -254,7 +377,10 @@ class TestSafety(unittest.TestCase):
                 (cache/(tag+'.vpk')).write_bytes(source.read_bytes())
                 write_json(cache/(tag+'.json'),dict(tag=tag,sha=sha(source)))
                 self.assertEqual(worker.manage(self.data,'ready',req)['tag'],tag)
-                self.assertTrue(worker.manage(self.data,'install',req)['ours'])
+                before=self.m.target.read_bytes()
+                with self.assertRaises(ValueError): worker.manage(self.data,'install',req)
+                self.assertEqual(self.m.target.read_bytes(),before)
+                self.m.install(source,sha(source),tag)
                 self.assertEqual(worker.manage(self.data,'status',{})['tag'],tag)
                 self.assertEqual(sha(self.m.target),sha(source))
             for op in ('launch','session','launchWidgets','widgetPreview'):

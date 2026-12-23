@@ -19,9 +19,14 @@ export const preferencesMarkup=(ico,toggle)=>`
     <button id="openHistory">${ico('clock',19)}<span>История CFG<small>Последние команды и откат</small></span>${ico('next',16)}</button>
   </article>
   <article id="tryGuide" class="panel prefsGroup sceneGuide" tabindex="-1">
-    <div class="panelHead"><h2>Как установить фон</h2>${ico('info',19)}</div>
-    <ol><li>Закрой CS2. В «Лобби» выбери фон и нажми «Установить фон».</li><li>Запусти CS2 через Steam. В настройках главного меню выбери «Ancient · день».</li><li>Чтобы сменить фон, закрой игру, выбери другой и нажми «Заменить фон». Кнопка «Убрать фон» вернёт оригинал.</li></ol>
-    <div class="guideFooter"><p>Studio меняет файл сцены меню. Совместимость с Premier и FACEIT не подтверждена. Возможны проблемы с подключением и риск блокировки.</p><div>
+    <div class="panelHead"><h2>Как открыть свой фон в CS2</h2>${ico('info',19)}</div>
+    <ol><li>В библиотеке Steam открой свойства Counter-Strike 2 → «Доп. контент». Отметь Counter-Strike 2 Workshop Tools и дождись загрузки.</li>
+    <li>Закрой CS2, оставь Steam открытым. В «Лобби → Фон» выбери ролик или фото, затем «CS2 · Workshop Tools» и «Открыть в мастерской».</li>
+    <li>В окне Counter-Strike 2 выбери сцену «Ancient · день». Если впереди Asset Browser, переключись на игру через Alt+Tab.</li></ol>
+    <p>Свой фон виден только в мастерской. Для Premier и FACEIT закрой CS2 и мастерскую, затем запусти обычную игру через Steam. Удалять инструменты не нужно.</p>
+    <h3>Обычная CS2</h3>
+    <p>Закрой игру, открой «Лобби → CS2» и нажми «Применить сцену» для выбранной карты. Если профилей Steam несколько, выбери карту в самой игре.</p>
+    <div class="guideFooter"><p>Если после старой установки меню стало чёрным, открой «Файлы игры» и восстанови Ancient.</p><div>
       <a target="_blank" rel="noopener noreferrer" href="https://help.steampowered.com/ru/faqs/view/22C0-03D0-AE4B-04E8">Поддержка Steam ↗</a>
       <a target="_blank" rel="noopener noreferrer" href="https://support.faceit.com/hc/en-us/articles/360015788779-What-is-deemed-to-be-a-cheat">Правила FACEIT ↗</a>
     </div></div>
@@ -47,6 +52,8 @@ export const checkMarkup=ico=>`
           <div><dt>Сцена в меню</dt><dd id="activeMap">…</dd></div>
           <div><dt>Дневной Ancient</dt><dd id="stock">…</dd></div>
           <div><dt>Файлы игры</dt><dd id="match">…</dd></div>
+          <div><dt>Копия Ancient</dt><dd id="backupResult">…</dd></div>
+          <div><dt>Журнал CS2</dt><dd id="logResult">…</dd></div>
           <div><dt>CS2</dt><dd id="gameRunning">…</dd></div>
         </dl>
         <div class="noticeLine">${ico('info',17)}<div id="reason"></div></div>
@@ -64,13 +71,13 @@ export const checkMarkup=ico=>`
     <div class="left">
       <article class="panel details fileHelp">
         <h2>Как вернуть оригинал</h2>
-        <p>Закрой CS2 и нажми «Убрать фон» в лобби или «Восстановить Ancient» здесь. Studio проверит исходный файл и вернёт его на место.</p>
+        <p>Закрой CS2 и нажми «Восстановить» в лобби или «Восстановить Ancient» здесь. Studio проверит исходный файл и вернёт его на место.</p>
         <p>Обновление или проверка файлов в Steam могут вернуть стандартную сцену. Если оригинал недоступен, проверь целостность файлов игры в Steam.</p>
-        <button id="howPreview" class="link">Как установить фон ${ico('next',15)}</button>
+        <button id="howPreview" class="link">Как выбрать сцену ${ico('next',15)}</button>
       </article>
       <article class="panel details fileHelp">
         <h2>Что входит в сцену</h2>
-        <p>Фон и агент меняются в лобби CS2. Вместе с агентом исчезнут ник и звание. Скрывать карточки слева можно в окне редактора.</p>
+        <p>Свой фон открывается только в Workshop Tools. В обычной CS2 доступны штатные сцены. Экспорт MP4 сохраняет ролик без агента и панелей меню.</p>
       </article>
     </div>
   </div>
