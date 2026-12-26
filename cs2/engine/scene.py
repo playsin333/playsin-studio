@@ -1,7 +1,7 @@
 """Bake an eight-second, 25-fps menu scene from local media. No game I/O."""
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-import hashlib, json, os, re, shutil, struct, subprocess as sp, sys, tempfile, uuid
+import base64, hashlib, json, math, os, re, shutil, struct, subprocess as sp, sys, tempfile, uuid
 
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = {
@@ -76,15 +76,15 @@ def options(data):
     return result
 
 
-def import_file(media, source, ffmpeg):
+def input_options():
+    return ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-format_whitelist', DEMUXERS,
+            '-max_pixels', '40000000']
+
+
+def inspect_source(source, ffmpeg):
     check(source.is_file() and source.suffix.lower() in EXTENSIONS, 'Выбери MP4, WebM, GIF, JPG, PNG или WebP.')
     check(0 < source.stat().st_size <= 512 * 1024**2, 'Размер файла должен быть от 1 байта до 512 МБ.')
-    token = sha(source)
-    entry = media / (token + '.json')
-    if entry.exists():
-        return describe(media, token)
-    inputs = ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-format_whitelist', DEMUXERS,
-              '-max_pixels', '40000000']
+    inputs = input_options()
     probe = sp.run([str(ffmpeg.with_name('ffprobe.exe')), *inputs, '-select_streams', 'v:0',
                     '-show_entries', 'stream=width,height,codec_name,duration:format=duration',
                     '-of', 'json', str(source)], capture_output=True, timeout=16)
@@ -95,32 +95,120 @@ def import_file(media, source, ffmpeg):
     width, height = track.get('width', 0), track.get('height', 0)
     check(0 < width * height <= 40000000 and max(width, height) <= 12000, 'Слишком большое разрешение.')
     static = source.suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}
-    ext = '.png' if static else '.mp4'
-    # Centre-crop before scaling. Avoid huge intermediate frames from tall portraits.
-    filters = "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',scale=1600:900:flags=lanczos,setsar=1"
-    output = media / (token + ext)
-    temp = media / ('working-' + uuid.uuid4().hex + ext)
-    args = [str(ffmpeg), '-nostdin', *inputs, '-threads', '4']
+    duration = 0
     if not static:
+        for section in (track, info.get('format', {})):
+            try:
+                seconds = float(section['duration'])
+                if math.isfinite(seconds) and 0 < seconds < 2**31:
+                    duration = round(seconds * 1000)
+                    break
+            except (TypeError, ValueError, KeyError):
+                pass
+        # MediaRecorder and live WebM files can omit duration. Read packet
+        # timestamps without decoding the entire recording or creating a copy.
+        if not duration:
+            try:
+                scan = sp.run([str(ffmpeg), '-nostdin', *inputs, '-nostats', '-progress', 'pipe:1',
+                               '-i', str(source), '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'],
+                              capture_output=True, timeout=16)
+                end = re.findall(rb'(?m)^out_time_us=(\d+)\r?$', scan.stdout)
+                if scan.returncode == 0 and end:
+                    duration = int(end[-1]) // 1000
+            except sp.TimeoutExpired:
+                pass
+    return dict(name=source.name, width=width, height=height, still=static, durationMs=duration)
+
+
+def clip_limit(info):
+    duration = info['durationMs']
+    if info['still'] or not duration:
+        return 0
+    # A short source repeats. Its start can be moved anywhere in the first loop.
+    return max(0, duration - (8000 if duration > 8000 else 40)) // 40 * 40
+
+
+def check_start(info, start):
+    check(type(start) is int and 0 <= start <= clip_limit(info) and start % 40 == 0,
+          'Выбери начало фрагмента внутри ролика.')
+
+
+def encode_source(source, info, start, ffmpeg, dest, preview=False):
+    check_start(info, start)
+    static = info['still']
+    size = '480:270' if preview else '1600:900'
+    filters = "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',scale=" + size + ":flags=lanczos,setsar=1"
+    args = [str(ffmpeg), '-nostdin', *input_options(), '-threads', '4']
+    repeat = not static and info['durationMs'] <= 8000
+    if repeat:
         args += ['-stream_loop', '-1']
+    elif start and source.suffix.lower() != '.gif':
+        args += ['-ss', f'{start/1000:.3f}']
     args += ['-i', str(source), '-map', '0:v:0', '-sn', '-an', '-dn', '-map_metadata', '-1']
     if static:
         args += ['-vf', filters + ',format=rgb24', '-frames:v', '1', '-update', '1']
     else:
-        args += ['-vf', 'fps=25,' + filters + ',format=yuv420p', '-frames:v', str(FRAME_COUNT),
-                 '-c:v', 'libx264', '-threads', '5', '-preset', 'veryfast', '-crf', '12',
-                 '-movflags', '+faststart']
+        # GIF seeking and looping inputs use frame trimming instead of demuxer seeking.
+        trim = f'trim=start_frame={start//40},setpts=PTS-STARTPTS,' if start and (repeat or source.suffix.lower()=='.gif') else ''
+        args += ['-vf', 'fps=25,' + trim + filters + ',format=yuv420p,tpad=stop_mode=clone:stop=2',
+                 '-frames:v', str(FRAME_COUNT), '-c:v', 'libx264', '-threads', '5', '-preset', 'veryfast',
+                 '-crf', '22' if preview else '12', '-movflags', '+faststart']
+        if preview:
+            args += ['-maxrate', '580k', '-bufsize', '580k']
+    run = sp.run([*args, str(dest)], capture_output=True, timeout=60 if preview else 180)
+    check(run.returncode == 0 and dest.is_file() and dest.stat().st_size > 0,
+          'Не получилось подготовить фон. Попробуй другое изображение или видео.')
+    if not static:
+        frames = sp.run([str(ffmpeg.with_name('ffprobe.exe')), '-v', 'error', '-select_streams', 'v:0',
+                         '-show_entries', 'stream=nb_frames', '-of', 'csv=p=0', str(dest)],
+                        capture_output=True, timeout=10)
+        check(frames.stdout.strip() == b'200', 'Не получилось замкнуть ролик на 8 секунд. Выбери другое начало.')
+
+
+def dark_intro(clip, ffmpeg):
+    # Measure mean luma on the actual 16:9 crop. Ignore single flashes during a fade.
+    sample = sp.run([str(ffmpeg), '-nostdin', '-v', 'error', '-i', str(clip), '-an',
+                     '-vf', 'scale=32:18:flags=area,format=gray', '-frames:v', str(FRAME_COUNT),
+                     '-f', 'rawvideo', '-'], capture_output=True, timeout=15)
+    pixels = 32 * 18
+    if sample.returncode or len(sample.stdout) != pixels * FRAME_COUNT:
+        return None
+    light = [sum(sample.stdout[i:i+pixels]) > 22 * pixels for i in range(0, len(sample.stdout), pixels)]
+    first = next((i for i in range(len(light)-2) if all(light[i:i+3])), FRAME_COUNT)
+    return first * 40 if first >= 5 else 0
+
+
+def preview_clip(source, start, ffmpeg):
+    info = inspect_source(source, ffmpeg)
+    check(not info['still'], 'Для фото выбор фрагмента не нужен.')
+    with tempfile.TemporaryDirectory(prefix='studio-clip-') as tmp:
+        clip = Path(tmp) / 'preview.mp4'
+        encode_source(source, info, start, ffmpeg, clip, preview=True)
+        check(clip.stat().st_size <= 1200000, 'Выбери другой фрагмент для предпросмотра.')
+        return dict(video=base64.b64encode(clip.read_bytes()).decode('ascii'), darkMs=dark_intro(clip, ffmpeg))
+
+
+def import_file(media, source, ffmpeg, start=0):
+    info = inspect_source(source, ffmpeg)
+    check_start(info, start)
+    # Preserve IDs in projects made before the clip picker. Other cuts coexist.
+    original = sha(source)
+    token = hashlib.sha256(f'{original}:clip:{start}'.encode('ascii')).hexdigest() if start else original
+    entry = media / (token + '.json')
+    if entry.is_file():
+        try:
+            source_for(media, token)
+            return describe(media, token)
+        except (ValueError, KeyError, TypeError, OSError):
+            pass  # Rebuild a missing or damaged derivative from the selected source.
+    ext = '.png' if info['still'] else '.mp4'
+    output = media / (token + ext)
+    temp = media / ('working-' + uuid.uuid4().hex + ext)
     try:
-        run = sp.run([*args, str(temp)], capture_output=True, timeout=180)
-        check(run.returncode == 0 and temp.is_file() and temp.stat().st_size > 0,
-              'Не получилось подготовить фон. Попробуй другое изображение или видео.')
-        if not static:
-            frames = sp.run([str(ffmpeg.with_name('ffprobe.exe')), '-v', 'error', '-select_streams', 'v:0',
-                             '-show_entries', 'stream=nb_frames', '-of', 'csv=p=0', str(temp)],
-                             capture_output=True, timeout=10)
-            check(frames.stdout.strip() == b'200', 'Не получилось замкнуть ролик на 8 секунд.')
+        encode_source(source, info, start, ffmpeg, temp)
+        check(sha(source) == original, 'Исходный файл изменился. Выбери его заново.')
         os.replace(temp, output)
-        write_json(entry, dict(name=source.name, width=width, height=height, still=static, sha=sha(output)))
+        write_json(entry, dict(info, startMs=start, sha=sha(output)))
         return describe(media, token)
     finally:
         temp.unlink(missing_ok=True)
@@ -133,7 +221,8 @@ def describe(media, key):
     record = json.loads((media / (key + '.json')).read_text(encoding='utf8'))
     file = key + ('.png' if record['still'] else '.mp4')
     check((media / file).is_file(), 'Нет файла фона. Выбери его заново.')
-    return dict(id=key, file=file, **{k: record[k] for k in ('name', 'width', 'height', 'still')})
+    return dict(id=key, file=file, startMs=record.get('startMs', 0),
+                **{k: record[k] for k in ('name', 'width', 'height', 'still')})
 
 
 def source_for(media, key):

@@ -131,8 +131,14 @@ export function extras({q,all,rpc,notify,navigate,update,current,loaded,draw,rer
     q('#openPicture').onclick=()=>{proVideo=true;navigate('video')};
     q('#sim').innerHTML=playerCard(p);
   }
-  async function readVideo(){
-    vid=await rpc('video');draft={};mode=-1;
+  async function readVideo(reset=false){
+    if(!reset&&Object.keys(draft).length)return vid;
+    const before=draft;
+    const latest=await rpc('video');
+    // Keep an edited draft tied to its original token. The native bridge refuses stale saves.
+    if(!reset&&(before!==draft||Object.keys(draft).length))return vid;
+    vid=latest;
+    if(reset){draft={};mode=-1}
     return vid;
   }
   const freq=()=>vid?.values?Math.round(vid.values.refreshrate_numerator/Math.max(1,vid.values.refreshrate_denominator))||144:144;

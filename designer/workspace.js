@@ -61,8 +61,8 @@ export function bindWorkspace({current,first,openScene}){
   function refresh(){
     const {name,theme}=current();
     const isFirst=first();
+    $('homeFirstImage').hidden=true;$('homeMirror').hidden=false;
     if(!isFirst){
-      $('homeFirstImage').hidden=true;$('homeMirror').hidden=false;
       const label=name+' · '+theme.replace(/\.(webm|mp4|png|jpe?g|gif|webp)$/i,'');
       $('homeSceneKind').textContent=label;
       $('homeSceneKind').title=label;

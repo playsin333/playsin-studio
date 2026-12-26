@@ -38,7 +38,7 @@ export async function bindSounds(storage){
     if(token!==paintToken)return;
     const ctx=wave.getContext('2d'),mid=wave.height/2;
     ctx.clearRect(0,0,wave.width,wave.height);
-    ctx.fillStyle=getComputedStyle(document.body).getPropertyValue('--accent').trim()||'#66e4bc';
+    ctx.fillStyle=getComputedStyle(document.body).getPropertyValue('--accent').trim()||'#f5f5f5';
     const bars=150,step=wave.width/bars;
     for(let i=0;i<bars;i++){
       const end=Math.floor((i+1)*pcm.length/bars);

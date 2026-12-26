@@ -56,7 +56,7 @@ function safeSettings(input,includePrivate){
     }
   }
   if(includePrivate)out.prior=integer(input.prior,0,999999999)?input.prior:0;
-  out.tone=['copper','ice','olive','violet'].includes(input.tone)?input.tone:'graphite';
+  out.tone=['mint','copper','ice','olive','violet'].includes(input.tone)?input.tone:'graphite';
   out.widgets=widgetConfig(input);delete out.widgets.clock;
   out.matchFilter=input.matchFilter==='ranked'?'ranked':'all';
   if(includePrivate){
@@ -293,6 +293,9 @@ export async function decodeProject(file){
 
 export function bindProjectTransfer({storage,project,features}){
   const $=id=>document.getElementById(id),feedback=$('transferStatus');
+  const home=document.createElement('output');home.className='home-transfer';home.setAttribute('role','status');
+  document.querySelector('[data-content=home] .page-heading').after(home);
+  new MutationObserver(()=>{home.textContent=feedback.textContent}).observe(feedback,{childList:true,characterData:true,subtree:true});
   let pending=null,busy=false;
   const owned=k=>k==='scenes'||k==='features'||k==='portrait'||k==='heroPortraits'||k==='heroIcons'||k==='itemIcons'||k==='abilityIcons'||k==='abilityGifs'||k==='abilityAnimations'||k==='soundOverrides'||k==='hudOverlay'||k==='sceneLibraryIndex'||(typeof k==='string'&&k.startsWith('scene:'));
   // Read application-owned keys in a single IndexedDB transaction before any replacement.
@@ -317,6 +320,7 @@ export function bindProjectTransfer({storage,project,features}){
     const dialog=$('resetStudioDialog');
     try{
       await snapshot('readwrite',(store,map)=>{
+        store.delete('workspace:pending');
         if(restore){
           const entries=map.get(resetKey);
           if(!Array.isArray(entries))return;
@@ -358,8 +362,10 @@ export function bindProjectTransfer({storage,project,features}){
     previewParts(data,title);
   };
   $('backupProject').onclick=()=>run(async()=>{
+    const include=$('includeJournal').checked;
+    if(document.body.dataset.page==='home'&&include&&!confirm('В копию войдут журнал матчей и история лавки. Сохранить с историей?'))return;
     feedback.textContent='Подготовка копии…';
-    const blob=await encodeProject(await readProject(),$('includeJournal').checked);
+    const blob=await encodeProject(await readProject(),include);
     const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download='Dota-Studio-'+new Date().toISOString().slice(0,10)+'.dotastudio';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),60000);feedback.textContent='Копия подготовлена для сохранения.';
   });
@@ -378,7 +384,7 @@ export function bindProjectTransfer({storage,project,features}){
     if(!pending)return;
     const next=pending;
     await snapshot('readwrite',(s,old)=>{
-      s.delete(resetKey);s.delete(themeUndoKey);s.put([...old],previous);
+      s.delete('workspace:pending');s.delete(resetKey);s.delete(themeUndoKey);s.put([...old],previous);
       for(const k of old.keys())s.delete(k);
       const f={...next.features};
       if(!next.withHistory){const current=old.get('features')||features;f.sessions=current.sessions||{};f.matches=current.matches||[];f.prior=current.prior||0}

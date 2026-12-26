@@ -4,6 +4,7 @@ import {legacyBanner,visibleMedia} from './workspace-model.js';
 import {createShell} from './studio-shell.js';
 import {settings} from './settings.js';
 import {preferences} from './preferences.js';
+import {pickClip,timecode} from './clip-picker.js';
 
 const host=document.createElement('div');
 host.id='cs2-root';
@@ -68,6 +69,12 @@ function load(){
   return init;
 }
 let state=load(),section='lobby',library=[],health=null,working='',dirty=false,comparing=false,previewId='';
+let saved=false,onlyStars=false;
+const stars=new Set();
+try{
+  const ids=JSON.parse(localStorage.getItem('cs2.mediaStars')||'[]');
+  if(Array.isArray(ids))for(const id of ids)if(id==='paris'||/^[a-f0-9]{64}$/.test(id))stars.add(id);
+}catch{}
 let statusCheck=null,statusError='';
 const undo=[],redo=[];
 const scene=()=>{const {cards,...data}=state;return data};
@@ -87,9 +94,18 @@ playing=previousRate!=='still';
 const lobbyVisible=()=>section==='lobby'&&!host.hidden&&(!document.hidden||!prefs.get().savePower);
 
 function save(){
-  localStorage.setItem(storeKey,JSON.stringify(state));
+  try{localStorage.setItem(storeKey,JSON.stringify(state));saved=true}
+  catch{saved=false}
+  saveLabel();
   q('#undo').disabled=!undo.length||!!working;
   q('#redo').disabled=!redo.length||!!working;
+}
+function saveLabel(){
+  const game=!q('#gamePane').hidden,sc=health?.scenery;
+  const label=q('#saved');
+  label.textContent=game?(sc?.selected&&sc.selected===q('#stockMap').value?'Выбрано в CS2':'Только предпросмотр'):
+    saved?'Сохранено в Studio':'Черновик не сохранён';
+  label.classList.toggle('unsaved',!game&&!saved);
 }
 function modify(change,coalesce=false){
   if(working)return;
@@ -165,6 +181,7 @@ function paintState(changed){
   if(library.length&&previewId!==state.id)preview();
   for(const b of all('.choice')){
     const yes=b.dataset.media===state.id;b.setAttribute('aria-pressed',String(yes));
+    b.querySelector('.choiceOpen').setAttribute('aria-pressed',String(yes));
     b.querySelector('svg').style.visibility=yes?'visible':'hidden';
   }
   color();save();
@@ -200,7 +217,7 @@ q('#compare').onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();
 q('#compare').onkeyup=resetCompare;
 window.addEventListener('blur',resetCompare);
 
-const sourceUrl=m=>(m.id==='paris'?'https://cs2-studio.local/':'https://cs2-media.local/')+encodeURIComponent(m.file);
+const sourceUrl=m=>(m.id==='paris'?'https://cs2-studio.local/':'https://cs2-media.local/')+encodeURIComponent(m.file)+(m.revision?'?v='+m.revision:'');
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function timer(){
   if(movie.hidden)return;
@@ -217,7 +234,7 @@ function transport(){
 function syncPlayback(){
   clearInterval(slowTick);slowTick=0;
   transport();
-  if(!playing||!q('#gamePane').hidden||!lobbyVisible()||movie.hidden||!movie.getAttribute('src')||
+  if(!playing||q('#clipPicker').open||!q('#gamePane').hidden||!lobbyVisible()||movie.hidden||!movie.getAttribute('src')||
       (prefs.get().savePower&&background)){
     movie.pause();return;
   }
@@ -249,22 +266,52 @@ function preview(){
   playing=prefs.get().playRate!=='still';syncPlayback();
   for(const id of ['time','position','duration','play'])q('#'+id).hidden=m.still;
   q('.separator').style.marginLeft=m.still?'auto':'0';
-  q('#mediaHint').textContent=m.still?'Фото заполняет кадр 16:9. Лишнее обрезается по центру.':'Цикл 8 с · 25 кадров/с · Без звука. Короткие ролики повторяются, длинные обрезаются.';
+  q('#mediaHint').textContent=m.still?'Фото заполняет кадр 16:9. Лишнее обрезается по центру.':
+    'Цикл 8 с · 25 кадров/с · Без звука. Для другого фрагмента добавь исходный ролик ещё раз.';
 }
+function starFilter(active){
+  onlyStars=active;
+  const button=q('#onlyStars');
+  button.setAttribute('aria-pressed',String(active));button.textContent=active?'★ Избранное':'☆ Избранное';
+}
+q('#onlyStars').onclick=()=>{starFilter(!onlyStars);drawLibrary()};
 function drawLibrary(){
   const list=q('#library');list.replaceChildren();
-  q('#count').textContent=String(library.length);
-  for(const m of library){
-    const row=document.createElement('button');row.className='choice';row.dataset.media=m.id;row.title=m.name;
+  const items=onlyStars?library.filter(m=>stars.has(m.id)):library;
+  q('#count').textContent=String(items.length);
+  if(!items.length&&onlyStars)list.textContent='Нажми ☆ рядом с фоном, чтобы добавить его сюда.';
+  for(const m of items){
+    const row=document.createElement('div');row.className='choice';row.dataset.media=m.id;row.title=m.name;
+    const open=document.createElement('button');open.className='choiceOpen';open.disabled=!!working;
+    const selected=m.id===state.id;
+    row.setAttribute('aria-pressed',String(selected));open.setAttribute('aria-pressed',String(selected));
     const thumb=document.createElement(m.still?'img':'video');
     if(!m.still){thumb.muted=true;thumb.preload='metadata';thumb.playsInline=true}
     thumb.src=sourceUrl(m)+(m.still?'':'#t=0.1');thumb.setAttribute('aria-hidden','true');
     const words=document.createElement('span'),txt=document.createElement('strong'),meta=document.createElement('small');
     const names={'Paris-Dust-Loop.webm':'Paris Dust Loop','pinterest-reference-720.mp4':'Pinterest 720'};
     txt.textContent=names[m.name]||m.name.replace(/\.[^.]+$/,'');
-    meta.textContent=m.name.split('.').at(-1).toUpperCase()+' · '+m.width+' × '+m.height;
-    words.append(txt,meta);row.append(thumb,words);row.insertAdjacentHTML('beforeend',ico('tick',16));
-    row.onclick=()=>modify({id:m.id});list.append(row);
+    meta.textContent=m.startMs?'С '+timecode(m.startMs):m.name.split('.').at(-1).toUpperCase()+' · '+m.width+' × '+m.height;
+    words.append(txt,meta);open.append(thumb,words);open.insertAdjacentHTML('beforeend',ico('tick',15));
+    open.querySelector('svg').style.visibility=selected?'visible':'hidden';
+    const star=document.createElement('button');star.className='favoriteMedia';
+    function mark(){
+      const on=stars.has(m.id);
+      star.setAttribute('aria-pressed',String(on));star.textContent=on?'★':'☆';
+      star.title=on?'Убрать из избранного':'В избранное';
+      star.setAttribute('aria-label',star.title+' · '+m.name);
+    }
+    mark();
+    star.onclick=event=>{
+      event.stopPropagation();
+      const next=new Set(stars);
+      if(next.has(m.id))next.delete(m.id);else next.add(m.id);
+      try{localStorage.setItem('cs2.mediaStars',JSON.stringify([...next]))}
+      catch{notify('Не удалось сохранить избранное.',true);return}
+      if(next.has(m.id))stars.add(m.id);else stars.delete(m.id);
+      if(onlyStars)drawLibrary();else mark();
+    };
+    row.append(open,star);row.onclick=()=>modify({id:m.id});list.append(row);
   }
 }
 let stockRequest=0;
@@ -309,6 +356,7 @@ const mapNames={de_ancient:'Ancient · день',de_ancient_night:'Ancient · н
   de_inferno:'Inferno',de_nuke:'Nuke',de_anubis:'Anubis',de_overpass:'Overpass',de_vertigo:'Vertigo',
   de_train:'Train',de_cache:'Cache',cs_italy:'Italy',cs_office:'Office',ar_baggage:'Baggage'};
 function stage(){
+  saveLabel();
   const button=q('#build'),remove=q('#removeBackground'),sc=health?.scenery;
   const game=q('#gameTab').getAttribute('aria-selected')==='true';
   q('#gameTab').disabled=!!working;
@@ -316,17 +364,18 @@ function stage(){
   const workshop=!game&&q('#movieQuality').value==='workshop';
   const block=statusError||health?.reason||(restore?'Сначала восстанови Ancient.':
     !health?'Проверяю установку CS2…':!health.tools?'Установи Workshop Tools в Steam через свойства CS2 → Доп. контент.':'');
-  q('#lobbyInfo p').textContent=restore?'Старая установка может вызвать чёрный экран. Верни оригинал через «Восстановить».':
+  q('#lobbyInfo p').textContent=restore?'Старая установка может вызвать чёрный экран. Верни оригинал через «Восстановить». Экспорт MP4 доступен.':
     game?'Здесь можно выбрать штатную сцену для обычной CS2. Карты игры останутся без изменений.':
     workshop?'Свой фон работает только в Workshop Tools. Для Premier и FACEIT закрой мастерскую и запусти обычную CS2.':
     'MP4 сохраняет фон с подписью, без агента и панелей меню. Чтобы увидеть фон в CS2, выбери Workshop Tools.';
-  const title=restore?'Нужен оригинал Ancient':game?'Главное меню CS2':workshop?'Свой фон · Локальный режим':'Видео без интерфейса';
-  const help=restore?(health.reason||'CS2 может отклонить фон. Восстанови Ancient перед запуском.'):
+  const needsRestore=restore&&(game||workshop);
+  const title=needsRestore?'Нужен оригинал Ancient':game?'Главное меню CS2':workshop?'Свой фон · Workshop Tools':'Видео без интерфейса';
+  const help=needsRestore?(health.reason||'CS2 может отклонить фон. Восстанови Ancient перед запуском.'):
     game?(statusError||health?.reason||(!sc?.token?'Выбери сцену в CS2. Нужен один профиль с сохранённой сценой.':
       'Сейчас в игре · '+(mapNames[sc.selected]||'Другая сцена'))):workshop?(block||(sc?.selected==='de_ancient'?'Ancient · день выбран. Откроется окно CS2.':'В меню мастерской выбери «Ancient · день».')):'8 секунд · 25 кадров/с · Без звука';
   q('#stageTitle').textContent=working||title;
-  q('#stageText').textContent=working?'Настройки сохранены в Studio':help;
-  q('#buildLed').className=restore||workshop&&block||game&&(!sc?.token||health.reason)?'warn':'ok';
+  q('#stageText').textContent=working?'Дождись завершения операции':help;
+  q('#buildLed').className=needsRestore||workshop&&block||game&&(!sc?.token||health.reason)?'warn':'ok';
   const canSet=sc?.token&&sc.maps.includes(q('#stockMap').value)&&!health.reason&&!restore&&sc.selected!==q('#stockMap').value;
   button.dataset.ready=String(Boolean(library.length));
   button.disabled=!!working||(game?!canSet:!library.length);
@@ -341,7 +390,7 @@ function stage(){
 }
 function busy(value=''){
   working=value;
-  for(const el of all('#import,#agent,#cards,.choice,#colors button,#colors input,#framing input,#framing button'))el.disabled=!!working;
+  for(const el of all('#import,#agent,#cards,.choiceOpen,#colors button,#colors input,#framing input,#framing button'))el.disabled=!!working;
   for(const k of ['panX','panY'])q('#'+k).disabled=!!working||state.zoom===100;
   save();stage();
 }
@@ -362,7 +411,7 @@ function displayStatus(s){
   text('backupResult',s.backup?'Проверена':s.ours?'Требуется проверка':'Не требуется');
   const ready=s.original&&s.compatible&&!s.legacy;
   q('#healthLabel').classList.toggle('blocked',!ready);
-  q('.noticeLine').classList.toggle('positive',ready);
+  q('.noticeLine').classList.toggle('positive',ready&&!s.reason);
   text('healthLabel',ready?'Оригинал проверен':'Нужна проверка');
   q('#restore').innerHTML=ico('reset',17)+(s.legacy?'Восстановить':'Восстановить Ancient');
   text('stock',s.ours?'Старая сцена Studio':s.label);text('match',s.compatible?'Версия проверена':'Новая или неизвестная версия');
@@ -379,7 +428,7 @@ function status(show=false){
 async function readStatus(show){
   try{
     health=await rpc('status');statusError='';displayStatus(health);
-    if(show)notify(health.reason||health.label);
+    if(show)notify(health.reason||health.label,!!health.reason);
   }catch(e){
     health=null;statusError=e.message;q('#healthLabel').textContent='Нет данных';q('#healthLabel').classList.add('blocked');q('#brief').textContent='Нет данных CS2';q('#reason').textContent=e.message;
     q('#gameVersion').textContent='Нет данных';if(show)notify(e.message,true);
@@ -390,16 +439,29 @@ async function readStatus(show){
 q('#refresh').onclick=()=>{cfg.read();status(true);prefs.refresh()};
 q('#import').onclick=async()=>{
   if(working)return;
-  busy('Подготовка фона…');
+  busy('Проверяю файл…');
+  let pendingImport=true;
   try{
-    const media=await rpc('import');
+    const info=await rpc('chooseMedia');
+    if(!info)return;
+    movie.pause();
+    const startMs=info.still?0:await pickClip({q,rpc,paint,info});
+    if(startMs===null)return;
+    busy('Подготовка фона…');
+    const media=await rpc('import',{startMs});
+    pendingImport=false;
     if(media){
       if(media.id===legacyBanner)localStorage.setItem('cs2.userBanner',media.id);
+      media.revision=Date.now();
       library=[media,...library.filter(m=>m.id!==media.id)];
+      previewId='';starFilter(false);
       drawLibrary();busy();tab(false);modify({id:media.id});paintState(false);
       notify('Фон добавлен в личную библиотеку.');
     }
-  }catch(e){notify(e.message,true)}finally{busy()}
+  }catch(e){notify(e.message,true)}finally{
+    if(pendingImport)await rpc('cancelMedia').catch(()=>{});
+    busy();syncPlayback();
+  }
 };
 q('#movieQuality').onchange=stage;
 q('#stockMap').onchange=()=>{showMap();stage()};
@@ -504,6 +566,11 @@ const app=shell.connect({
   }
 });
 window.addEventListener('keydown',e=>{
+  if(q('#clipPicker').open){
+    e.stopImmediatePropagation();
+    if(e.ctrlKey&&e.code==='KeyK')e.preventDefault();
+    return;
+  }
   if(document.querySelector('dialog[open]')){
     if(e.ctrlKey&&e.code==='KeyK')e.preventDefault();
     return;

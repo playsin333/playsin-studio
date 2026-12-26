@@ -11,7 +11,7 @@
 | История матчей и изображения виджетов | [MatchHistory.cs](MatchHistory.cs), [MatchWidgetCache.cs](MatchWidgetCache.cs) |
 | Фоны из GridStudio и музыка Windows | [GridStudioBackground.cs](GridStudioBackground.cs), [MusicBackground.cs](MusicBackground.cs) |
 | Диктор и реплики героев | [AnnouncerSounds.cs](AnnouncerSounds.cs), [VoicePreview.cs](VoicePreview.cs) |
-| События и перевод | [CandyCounter.cs](CandyCounter.cs), [CandyBackground.cs](CandyBackground.cs), [CarnivalTranslation.cs](CarnivalTranslation.cs) |
+| События и перевод | [CandyCounter.cs](CandyCounter.cs), [CandyBackground.cs](CandyBackground.cs), [CarnivalTranslation.cs](CarnivalTranslation.cs), [CarnivalData.cs](CarnivalData.cs) |
 
 ## CS2
 

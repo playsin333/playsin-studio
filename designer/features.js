@@ -14,7 +14,7 @@ const catalog = [
   ['confirmationMeme','Фикс бесконечного подтверждения','Шуточный статус поиска','Масик, это мем. Пока Dota подтверждает игру, последнее слово за Габеном. Переключатель меняет только надпись.'],
   ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. После применения небольшой фоновый счётчик сохраняет крутки для вашего аккаунта Steam, даже когда Studio закрыта. При удалении сборки он отключается.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
-  ['carnivalTranslation','Русский перевод Балагана безумия','Тёмный карнавал · перевод BattlePass','Подсказки, предметы, раунды и субтитры на русском. Закройте Доту перед установкой. Для игры выберите русский интерфейс и русскую озвучку.'],
+  ['carnivalTranslation','Русский перевод Балагана безумия','Тёмный карнавал · перевод BattlePass','Studio дополнит русский текст вашей версии Dota подсказками и субтитрами из ZIP BattlePass для сборки 7026. Новые строки могут остаться на английском. Перед установкой закройте Dota. Выберите русский интерфейс и русскую озвучку.'],
   ['eventMapFix','Исправление карты события','Dark Carnival · второй акт','Восстанавливает разметку главного меню для карты Dark Carnival. Совместимо с вашим фоном. Для пакета только с исправлением отключите оформление лобби и остальные фишки.'],
   ['transparentLobby','Прозрачное лобби','Фон на вкладках, панель «Играть» и друзья',''],
   ['backgroundDim','Приглушить фон','Яркость фона лобби','Снижает яркость фона до 62%. Профиль, кнопки и виджеты сохраняют яркость.'],
@@ -94,17 +94,17 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   translation.append(message,install,remove,check,source);preview.after(translation);
   let translationState='unknown',busy=false,translationOpened=false;
   function showTranslation(error){
-    const owned=['installed','stale'].includes(translationState);
-    const descriptions={unknown:'Папку Dota можно выбрать при установке.',absent:'Перевод можно установить отдельно от оформления.',installed:'Перевод установлен.',stale:'Dota обновилась. Пересоберите перевод.',occupied:'Слот pak90 занят другим пакетом.'};
+    const owned=['installed','stale','partial'].includes(translationState);
+    const descriptions={unknown:'Папку Dota можно выбрать при установке.',absent:'Перевод можно установить отдельно от оформления.',installed:'Перевод установлен.',stale:'Игра или состав перевода изменились. Пересоберите перевод.',occupied:'Пакет pak90 или пакет события pak01 занят. Studio сохранит его без изменений.',partial:'Другой пакет мешает обновлению. Можно удалить только файлы перевода Studio.'};
     message.textContent=error||descriptions[translationState];
-    install.textContent=owned?'Обновить перевод':'Установить перевод';
-    install.disabled=busy||translationState==='occupied';remove.hidden=!owned;remove.disabled=check.disabled=busy;
+    install.textContent=owned?'Пересобрать перевод':'Установить перевод';
+    install.disabled=busy||['occupied','partial'].includes(translationState);remove.hidden=!owned;remove.disabled=check.disabled=busy;
   }
   function translationAction(action){
     if(busy)return;
     const host=window.chrome?.webview;
     if(!host){showTranslation('Откройте редактор в Playsin Studio для Windows.');return}
-    busy=true;showTranslation(action==='install'?'Собираем перевод из файлов Dota…':'Проверяем файлы…');
+    busy=true;showTranslation(action==='install'?'Проверяем ZIP BattlePass и собираем перевод для вашей Dota…':action==='remove'?'Удаляем перевод Studio…':'Проверяем файлы…');
     host.postMessage('carnival:'+action);
   }
   install.onclick=()=>translationAction('install');remove.onclick=()=>translationAction('remove');check.onclick=()=>translationAction('status');

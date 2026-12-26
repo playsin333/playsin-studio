@@ -17,19 +17,19 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("2.1.3.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.1.3")]
+[assembly: System.Reflection.AssemblyVersion("2.1.4.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.1.4")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed partial class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("2.1.3");
+    static readonly Version Current = new Version("2.1.4");
 #if STUDIO_PRIVATE
-    const string WindowTitle="Playsin Studio 2.1.3  ·  CS2 Local";
+    const string WindowTitle="Playsin Studio 2.1.4  ·  CS2 Local";
     const string ProfileName="PlaysinStudio-CS2";
     static readonly bool LocalEdition=true;
 #else
-    const string WindowTitle="Playsin Studio 2.1.3";
+    const string WindowTitle="Playsin Studio 2.1.4";
     const string ProfileName="DotaStudio";
     static readonly bool LocalEdition=false;
 #endif
@@ -42,6 +42,8 @@ internal sealed partial class Studio : Form {
     readonly string testReport;
     readonly ToolStripMenuItem updates = new ToolStripMenuItem("Проверить обновления");
     bool exiting;
+    string sessionFile;
+    bool trayTipShown;
     bool activatingUpdate;
     readonly CancellationTokenSource updateLifetime=new CancellationTokenSource();
     static string UserData {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),ProfileName);}}
@@ -137,7 +139,7 @@ internal sealed partial class Studio : Form {
         view.DefaultBackgroundColor=StudioMenuRenderer.Surface;
         if(startInTray){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         view.Dock=DockStyle.Fill;Controls.Add(view);Shown+=async(s,e)=>{if(startInTray)Hide();await Boot();};
-        FormClosing+=(s,e)=>{if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();tray.ShowBalloonTip(1800,"Playsin Studio","Редактор доступен в области уведомлений.",ToolTipIcon.Info);}};
+        FormClosing+=(s,e)=>{if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();if(!trayTipShown){trayTipShown=true;tray.ShowBalloonTip(1800,"Playsin Studio","Редактор доступен в области уведомлений.",ToolTipIcon.Info);}}};
     }
     // Keep the automated rendering pass away from the user's foreground window.
     protected override bool ShowWithoutActivation { get { return testReport!=null; } }
@@ -156,6 +158,42 @@ internal sealed partial class Studio : Form {
         int text=ColorTranslator.ToWin32(StudioMenuRenderer.Ink);
         DwmSetWindowAttribute(Handle,35,ref caption,4);
         DwmSetWindowAttribute(Handle,36,ref text,4);
+    }
+    async Task VerifyLocalThemes(){
+        await view.ExecuteScriptAsync(@"(async()=>{
+          const el=id=>document.getElementById(id);
+          const wait=async test=>{for(let i=0;i<260;i++){if(test())return;await new Promise(r=>setTimeout(r,30))}throw Error('timeout '+test+' '+el('themeSaveError').textContent+' '+el('themeStatus').textContent)};
+          try{
+            const {defaultLobbyScene}=await import('./lobby-layers.js');
+            const {encodeProject}=await import('./transfer.js');
+            const scenes={normal:defaultLobbyScene(),win:defaultLobbyScene(),loss:defaultLobbyScene()};
+            const icon=await (await fetch('assets/studio.png')).blob();
+            scenes.normal.mediaWidgets=[{id:crypto.randomUUID(),caption:'Fixture',media:new Blob([icon],{type:'image/png'}),visible:true,x:100,y:100,w:80,h:80}];
+            scenes.win.mediaWidgets=scenes.loss.mediaWidgets=scenes.normal.mediaWidgets;
+            const file=await encodeProject({features:{},scenes,library:[]},false);
+            const files=new DataTransfer();
+            files.items.add(new File([file],'Fixture.dotastudio',{type:'application/octet-stream'}));
+            el('themeFile').files=files.files;
+            el('themeFile').dispatchEvent(new Event('change'));
+            await wait(()=>el('themeDialog').open);
+            if(!el('themeScenePreview').querySelector('.theme-picture'))throw Error('missing media');
+            el('saveIncomingTheme').click();el('themeConfirmSave').click();
+            await wait(()=>!el('saveThemeDialog').open&&el('themeCatalog').children.length===1);
+            el('themeCatalog').querySelector('.library-star').click();
+            await wait(()=>el('themeCatalog').querySelector('.library-star').getAttribute('aria-pressed')==='true');
+            el('starLibrary').click();if(el('themeCatalog').firstChild.hidden)throw Error('missing favorite');
+            el('themeCatalog').querySelector('.theme-tile').click();await wait(()=>el('themeDialog').open);
+            el('closeTheme').click();
+            el('themeCatalog').querySelector('.library-star').click();
+            await wait(()=>!el('noStars').hidden);
+            el('myLibrary').click();
+            if(el('themeCatalog').firstChild.hidden)throw Error('missing local theme');
+            window.libraryTest='ok';
+          }catch(e){window.libraryTest=String(e)}
+        })()");
+        for(int i=0;i<180&&await view.ExecuteScriptAsync("window.libraryTest||null")=="null";i++)await Task.Delay(100);
+        string result=await view.ExecuteScriptAsync("window.libraryTest||window.testStartupError||null");
+        if(result!="\"ok\"")throw new IOException("Проверка локальных тем "+result);
     }
     async Task VerifyJournal(){
         // Exercise form submission and file import through their ordinary DOM entry points.
@@ -272,6 +310,7 @@ internal sealed partial class Studio : Form {
             view.CoreWebView2.WebMessageReceived+=async(s,e)=>{
                 if(e.Source!=Home)return;
                 var command=e.TryGetWebMessageAsString();
+                if(command=="studioDiagnostics"){await SaveStudioDiagnostics();return;}
 #if CS2_ENABLED
                 if(command.StartsWith("cs2:",StringComparison.Ordinal)){await Cs2Receive(command.Substring(4));return;}
 #endif
@@ -334,6 +373,17 @@ internal sealed partial class Studio : Form {
             };
             if(testReport!=null)await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(@"window.addEventListener('error',e=>{window.testStartupError=e.error?.stack||e.message});
                 window.addEventListener('unhandledrejection',e=>{window.testStartupError=e.reason?.stack||String(e.reason)})");
+            if(testReport==null){
+                sessionFile=Path.Combine(data,"editor-session.active");
+                try{
+                    bool interrupted=File.Exists(sessionFile);
+                    File.WriteAllText(sessionFile,DateTime.UtcNow.ToString("o"));
+                    if(interrupted)await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.studioInterrupted=true;");
+                    FormClosed+=(sender,eventArgs)=>{
+                        try{File.Delete(sessionFile);}catch(IOException){}catch(UnauthorizedAccessException){}
+                    };
+                }catch(IOException){}catch(UnauthorizedAccessException){}
+            }
             view.CoreWebView2.Navigate(Home);
 #if CS2_ENABLED
             if(testReport!=null && Environment.GetEnvironmentVariable("PLAYSIN_CS2_TEST")=="1"){
@@ -503,20 +553,12 @@ internal sealed partial class Studio : Form {
                     el('sampleReplay').click();el('sampleAccept').click();
                     if(title()!=='Матч принят')return false;
                     document.querySelector('[data-page=themes]').click();
-                    const tiles=document.querySelectorAll('.starter-themes [data-preset]');
-                    if(tiles.length!==3||!['torii','tide','cinder'].every(id=>[...tiles].some(tile=>tile.dataset.preset===id)))return false;
-                    document.querySelector('.starter-themes [data-preset=tide]').click();return true;
+                    return !document.querySelector('.starter-themes') && !!el('themeImport') && !!el('starLibrary') && !!el('compareHome');
                 })()");
-                if(prompts!="true")throw new IOException("Проверка принятия матча и готовых наборов");
-                for(int i=0;i<60;i++){
-                    if(await view.ExecuteScriptAsync("document.getElementById('themeDialog').open")=="true")break;
-                    await Task.Delay(60);
-                }
-                if(await view.ExecuteScriptAsync("(()=>{const ids=[...document.querySelectorAll('#themeParts [data-part]')].map(t=>t.dataset.part);return ids.length===8 && ['background/normal','background/win','background/loss','layout/normal','layout/win','layout/loss','widgets/clock','widgets/date'].every(id=>ids.includes(id))})()")!="true")
-                    throw new IOException("Не открылась тема «Лунный хранитель»");
-                await view.ExecuteScriptAsync("document.getElementById('closeTheme').click()");
+                if(prompts!="true")throw new IOException("Проверка принятия матча и личной коллекции");
                 await Task.Delay(220);
                 using(var shot=File.Create(testReport+".themes.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await VerifyLocalThemes();
                 await view.ExecuteScriptAsync("document.querySelector('[data-page=home]').click()");
                 var bexCheck=await view.ExecuteScriptAsync(@"(()=>{
                     const el=id=>document.getElementById(id);
@@ -673,7 +715,7 @@ internal sealed partial class Studio : Form {
                   q('#editMode').click();q('[data-layer=carnival]').click();
                   [...q('#props').querySelectorAll('button')].find(b=>b.textContent==='По центру').click();
                   const x=+q('#x').value,y=+q('#y').value;
-                  if(Math.abs(x-795)>1||Math.abs(y-423)>1)throw Error('Unexpected center '+x+','+y);
+                  if(Math.abs(x-795)>1||Math.abs(y-(1080-484)/2)>1)throw Error('Unexpected center '+x+','+y);
                   const nativeUrl=URL.createObjectURL.bind(URL);
                   URL.createObjectURL=blob=>{
                     if(blob.type==='application/zip'){
@@ -778,10 +820,15 @@ internal sealed partial class Studio : Form {
     void ExitStudio(){exiting=true;updateLifetime.Cancel();Close();}
     void OpenWindow(){if(testReport==null)ShowInTaskbar=true;Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(testReport==null)Activate();}
     static void OpenUrl(string url){Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
+    void UpdateProgress(string title,bool busy){
+        updates.Text=title;
+        if(!IsDisposed&&view.CoreWebView2!=null)
+            view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new{type="updateProgress",title,busy}));
+    }
     async Task CheckUpdate(){
         if(LocalEdition){MessageBox.Show(this,"Это отдельная локальная сборка. Обновления стандартной версии устанавливаются отдельно.",WindowTitle);return;}
         if(!updates.Enabled)return;
-        updates.Enabled=false;
+        updates.Enabled=false;UpdateProgress("Проверяем обновления…",true);
         try{
             using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(30)})
             using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(updateLifetime.Token)){
@@ -792,8 +839,8 @@ internal sealed partial class Studio : Form {
                 var asset=release.WindowsPackage();
                 string prompt="Скачать Studio "+release.Version+" ("+Math.Ceiling(asset.size/1048576d)+" МБ) и открыть её с вашим проектом?";
                 if(MessageBox.Show(prompt,"Обновить Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-                updates.Text="Загрузка обновления…";
-                var progress=new Progress<int>(p=>{if(!exiting)updates.Text="Обновление Studio · "+p+"%";});
+                UpdateProgress("Загрузка обновления…",true);
+                var progress=new Progress<int>(p=>{if(!exiting&&!updates.Enabled)UpdateProgress("Обновление Studio · "+p+"%",true);});
                 deadline.CancelAfter(TimeSpan.FromMinutes(8));
                 string exe=await StudioUpdates.Download(client,release,data,progress,deadline.Token);
                 if(exiting)return;
@@ -802,7 +849,7 @@ internal sealed partial class Studio : Form {
             }
         }catch(Exception e){
             if(!exiting)MessageBox.Show("Обновление не установлено. "+e.Message,"Обновления Playsin Studio");
-        }finally{if(!exiting){updates.Text="Проверить обновления";updates.Enabled=true;}}
+        }finally{if(!exiting){UpdateProgress("Проверить обновления",false);updates.Enabled=true;}}
     }
     async Task SendFontStatus(){
         int request=++fontStatusRequest;

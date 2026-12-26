@@ -1,15 +1,10 @@
 
-body[data-tone] #featurePage .starter-themes h2{color:#eaf0f6;font-weight:600;letter-spacing:-.02em;text-transform:none;font-size:19px;margin:24px 0 14px}
-#themesPage .starter-themes .themes-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-#themesPage .starter-themes .theme-tile{background:var(--panel);border:1px solid var(--rim);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;justify-content:stretch;white-space:normal}
-#themesPage .starter-themes .theme-tile:hover{border-color:var(--active-edge)}
 #themesPage .theme-card-wrap,#themesPage .theme-empty{border:1px solid var(--rim);border-radius:12px;background:var(--panel)}
 #themesPage .theme-empty{padding:24px}
 #themesPage .theme-legend{display:flex;flex-direction:column;flex:1}
 #themesPage .theme-blurb{flex:1;margin-bottom:8px;line-height:1.45}
 #themesPage .theme-preview-link{margin:8px 0 4px}
 #themesPage .theme-legend strong{font-size:18px}
-@media(max-width:720px){#themesPage .starter-themes .themes-grid{grid-template-columns:minmax(0,1fr)}}
 
 body[data-tone] #featurePage #heroIconTitle{margin:0;color:#f0f3f6;font-weight:600;letter-spacing:-.02em;text-transform:none;font-size:21px}
 #featurePage .dash-tabs button{border-radius:0}
@@ -80,7 +75,7 @@ body[data-tone] #featurePage .we-tools label{font-size:13px}
 /* Studio shell. Keep stage geometry and game assets in their own coordinate space. */
 :root{--rail:210px;color-scheme:dark;--panel:#1a1e23;--rim:#30363d;--quiet:#a3adb9}
 body{--surface:var(--panel);--line:var(--rim);--subtle:var(--quiet);--rule:var(--rim);--muted:var(--quiet);background:#101317;color:#f0f3f6;font-family:"Segoe UI Variable","Segoe UI",sans-serif}
-body[data-tone=graphite]{--accent:#66e4bc;--accent-ink:#0c2b23;--wash:#18342e;--active-edge:#346b58;--surface:var(--panel);--line:var(--rim);--rule:var(--rim);--subtle:var(--quiet);--muted:var(--quiet)}
+body[data-tone=mint]{--accent:#66e4bc;--accent-ink:#0c2b23;--wash:#18342e;--active-edge:#346b58;--surface:var(--panel);--line:var(--rim);--rule:var(--rim);--subtle:var(--quiet);--muted:var(--quiet)}
 body[data-tone] #featurePage,body[data-tone] #lobbyPage{background:#101317}
 body[data-tone] #featurePage{padding:clamp(20px,3vw,44px);scrollbar-width:thin}
 body[data-tone] #featurePage article{min-width:0}
@@ -231,3 +226,36 @@ body[data-tone] #featurePage .hero-heading #heroName{color:#f3f6f7;font-size:cla
 #props .wallpaper-shortcuts button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--accent)}
 #props .wallpaper-shortcuts [aria-pressed=true] span{color:var(--accent)}
 #props .wallpaper-shortcuts [aria-pressed=true]:after{content:"✓";position:absolute;top:5px;right:5px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font-weight:750;color:#0d2222;background:var(--accent)}
+
+/* Neutral editor chrome only. In-game previews, media and colour pickers retain their own colours. */
+body[data-tone=graphite]{
+  --accent:#f5f5f5;--accent-ink:#111;--wash:#2c2c2c;--active-edge:#616161;
+  --app-panel:#1a1a1a;--app-edge:#333;--app-ink:#f5f5f5;--app-muted:#b2b2b2;
+  --panel:var(--app-panel);--rim:var(--app-edge);--quiet:var(--app-muted);
+  --surface:var(--panel);--line:var(--rim);--rule:var(--rim);--subtle:var(--quiet);--muted:var(--quiet);
+  background:#101010;color:var(--app-ink)
+}
+body[data-tone=graphite] :is(#featurePage,#lobbyPage),
+body[data-tone=graphite] #lobbyPage .workspace{background:#101010}
+body[data-tone=graphite] .sections{background:#141414;border-color:var(--rim);filter:grayscale(1)}
+body[data-tone=graphite] :is(#featurePage,.lobby-tools,dialog) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select){
+  background-color:#121212;color:#eee;border-color:#404040
+}
+body[data-tone=graphite] #featurePage :is(.home-install,#homeContinue,#homeActions button,.page-heading button),
+body[data-tone=graphite] #lobbyPage :is(.lobby-tools,.inspect),
+body[data-tone=graphite] :is(.studio-pop,#saveThemeDialog,#themeDialog,#toolFinder){
+  background:var(--panel);border-color:var(--rim);color:var(--app-ink)
+}
+body[data-tone=graphite] #featurePage :is(#homeContinue,#homeActions button,.page-heading button):hover{
+  background:#222;border-color:var(--active-edge)
+}
+body[data-tone=graphite] #homeActions button svg.nav-symbol{color:var(--accent);background:var(--wash)}
+body[data-tone=graphite] #featurePage :is(#homeActions strong,.home-scene-caption,#homeStats button,.home-install h2,.home-tools h2){color:var(--app-ink)}
+body[data-tone=graphite] #featurePage :is(#homeInstallState,#homeActions small,.themes-heading p,.library-bar button[aria-pressed=false]){color:var(--quiet)}
+body[data-tone=graphite] #featurePage :is(#reviewHome,.project-action-buttons button:not(.primary,.accent),.theme-actions button:not(.accent)){
+  background:#252525;border-color:#404040;color:#eee
+}
+body[data-tone=graphite] #featurePage :is(#reviewHome,.project-action-buttons button:not(.primary,.accent),.theme-actions button:not(.accent)):hover{background:#303030}
+body[data-tone=graphite] #featurePage :is(.theme-empty,.theme-card-wrap,.shelf-grid section){background:#171717;border-color:var(--rim)}
+body[data-tone=graphite] #featurePage :is(.theme-empty h2,.theme-empty button,.theme-legend strong){color:var(--app-ink)}
+body[data-tone=graphite] #featurePage .theme-empty button{background:var(--wash);border-color:#444}

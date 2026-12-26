@@ -1,4 +1,5 @@
-import {starterThemes} from './starter-themes.js';
+import {activeCards} from './lobby-cards.js';
+import {bindComparison} from './comparison.js';
 import {desaturation} from './backdrop-contrast.js';
 import {applyParts,originalSample,portableTheme,projected,selectedChanges,themeKeys,themeParts,themeTransaction,themeUndoKey,undoParts} from './theme-parts.js';
 import {buildPanelSurface,createSkinPainter,placeGuild} from './panel-editor.js';
@@ -63,8 +64,8 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     if(video){n.muted=true;n.playsInline=true;n.preload='auto'}else n.alt='';
     n.src=url(blob);return n;
   }
-  function paintScene(values){
-    const slot=$('themeSlot').value,scene=values.scenes[slot],settings=values.features;
+  function paintScene(values,canvas=$('themeScenePreview'),slot=$('themeSlot').value,drawSkin=paintSkin){
+    const scene=values.scenes[slot],settings=values.features;
     canvas.classList.toggle('clear-social',scene.panelSkins?.profile?.transparent===true);
     canvas.classList.toggle('flat-search',scene.panelSkins?.search?.transparent===true);
     const fragment=document.createDocumentFragment();
@@ -74,7 +75,7 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     if(settings.backgroundMono||settings.backgroundDim)back.style.filter=(settings.backgroundMono?'grayscale('+desaturation(settings)/100+') ':'')+(settings.backgroundDim?'brightness(.62)':'');
     fragment.append(back);
     for(const id of ['nav','play','guild']){
-      const n=buildPanelSurface(id,'div');paintSkin(n,scene.panelSkins,settings.dashboardBackground===true);
+      const n=buildPanelSurface(id,'div');drawSkin(n,scene.panelSkins,settings.dashboardBackground===true);
       if(id==='guild')placeGuild(n,studioLayerRect(scene.studioLayers,'party'));
       fragment.append(n);
     }
@@ -85,10 +86,13 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     }
     const guild=fragment.querySelector('.guild-surface');fragment.append(guild);
     const chat=element('div','chat'),img=element('img');img.src='assets/chat.webp';img.alt='';chat.append(img);fragment.append(chat);
-    if(!settings.quietLobby)for(const [i,c] of scene.cards.entries()){
-      if(!c.visible)continue;
-      const n=element('img','theme-card');n.alt='';n.src='assets/ground-'+['patch','carnival','quartero-card'][i]+'.webp';
-      bounds(n,{x:c.x*19.2,y:c.y*10.8,w:c.w*19.2,h:c.w*19.2*234/330});fragment.append(n);
+    if(!settings.quietLobby)for(const card of activeCards(scene.cards)){
+      if(!card.visible)continue;
+      const n=element('img','theme-card');n.alt='';n.src=card.src;bounds(n,card);fragment.append(n);
+    }
+    for(const w of scene.mediaWidgets||[]){
+      if(!w.visible)continue;
+      const n=mediaNode(w.media,'theme-picture');n.alt=w.caption;bounds(n,w);fragment.append(n);
     }
     const widgets=element('div');paintWidgets(widgets,widgetEntries(settings,slot));fragment.append(widgets);
     canvas.replaceChildren(fragment);
@@ -127,6 +131,7 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     const next=projected(current,fields),tooMany=Object.values(next.abilityAnimations||{}).filter(Boolean).length>8;
     paintScene(original?current:next);samples();
     $('themeCompare').setAttribute('aria-pressed',original);
+    $('themeCompare').textContent=original?'После применения':'До применения';
     $('themeSelectAll').textContent=selected.size===all.length?'Снять всё':'Выбрать всё';
     $('themeSelection').textContent=tooMany?'В проекте получится больше восьми анимаций. Снимите часть иконок.':
       selected.size?'Выбрано '+selected.size+' из '+all.length+(ability&&conflicts&&!scope.checked?' · Сохранится текущий режим иконок проекта.':''):'Выберите компоненты для применения.';
@@ -171,18 +176,41 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     try{const {data,title,description,saved=false}=await source();if(token===request)await open(data,title,description,token,saved)}
     catch(err){if(token===request)report(err)}
   }
-  const suggestions=element('section','starter-themes');
-  const starters=element('div','themes-grid');
-  for(const entry of starterThemes()){
-    const tile=button('theme-tile','',()=>load(async()=>({...entry,saved:true}),'Открываем набор…'));
-    tile.dataset.preset=entry.preset;
-    const image=element('img');image.alt='';image.src='assets/'+entry.preset+'.webp';
-    const legend=element('span','theme-legend');
-    legend.append(element('strong','',entry.title),element('span','theme-blurb',entry.description),element('span','theme-preview-link','Примерить →'));
-    tile.append(image,legend);starters.append(tile);
+  let favoritesOnly=false;
+  function showFavorites(only){
+    favoritesOnly=only;
+    $('myLibrary').setAttribute('aria-pressed',String(!only));
+    $('starLibrary').setAttribute('aria-pressed',String(only));
+    const grid=$('themeCatalog');
+    let shown=0;
+    for(const card of grid.children){
+      card.hidden=only&&!card.querySelector('.library-star[aria-pressed=true]');
+      if(!card.hidden)shown++;
+    }
+    $('themesEmpty').hidden=only||grid.childElementCount>0;
+    $('noStars').hidden=!only||shown>0;
   }
-  suggestions.append(element('h2','','Готовые наборы'),starters,element('h2','','Моя коллекция'));
-  $('themesEmpty').before(suggestions);
+  $('myLibrary').onclick=()=>showFavorites(false);
+  $('starLibrary').onclick=()=>showFavorites(true);
+  function star(row){
+    const toggle=button('library-star',row.favorite?'★':'☆',async()=>{
+      toggle.disabled=true;
+      try{
+        await themeTransaction(storage,'readwrite',[indexKey],(store,data)=>{
+          const rows=data[indexKey]||[];
+          const current=rows.find(item=>item.key===row.key);
+          if(current){current.favorite=!current.favorite;store.put(rows,indexKey)}
+        });
+        await gallery();
+      }catch(err){report(err)}
+      finally{toggle.disabled=false}
+    });
+    toggle.setAttribute('aria-pressed',String(!!row.favorite));
+    toggle.title=(row.favorite?'Убрать из избранного · ':'В избранное · ')+row.title;
+    toggle.setAttribute('aria-label',toggle.title);
+    return toggle;
+  }
+  bindComparison({storage,paintScene,project,features,release});
   async function gallery(){
     const version=++paintId;
     try{
@@ -210,9 +238,9 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
           try{await themeTransaction(storage,'readwrite',[indexKey],(s,v)=>{s.put((v[indexKey]||[]).filter(r=>r.key!==row.key),indexKey);s.delete(row.key)});await gallery()}
           catch(e){report(e)}
         });
-        actions.append(remove);card.append(tile,actions);fragment.append(card);
+        actions.prepend(star(row));actions.append(remove);card.append(tile,actions);fragment.append(card);
       }
-      grid.replaceChildren(fragment);$('themesEmpty').hidden=rows.length>0;
+      grid.replaceChildren(fragment);showFavorites(favoritesOnly);
     }catch(err){report(err)}
   }
   async function undoState(){
@@ -240,7 +268,7 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
       const cover=await coverFor(data.scenes[saving?slot:$('scene').value||'normal']);
       const row={key:'theme:'+crypto.randomUUID(),title,description:$('themeNote').value.trim(),cover};
       await themeTransaction(storage,'readwrite',[indexKey],(s,v)=>{s.put(blob,row.key);s.put([row,...(v[indexKey]||[])],indexKey)});
-      saveDialog.close();if(dialog.open)dialog.close();saving=null;await gallery();$('themeStatus').textContent='Тема сохранена в вашей коллекции.';
+      saveDialog.close();if(dialog.open)dialog.close();saving=null;favoritesOnly=false;await gallery();$('themeStatus').textContent='Тема сохранена в вашей коллекции.';
       if(document.body.dataset.page==='home')document.querySelector('.sections [data-page=themes]').click();
       $('themeCatalog').scrollIntoView({block:'nearest'});
     }catch(err){$('themeSaveError').textContent=err.message}

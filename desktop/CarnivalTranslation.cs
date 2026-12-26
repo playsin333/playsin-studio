@@ -2,87 +2,100 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 
 internal static class CarnivalTranslation {
     internal const string Guide = "https://battlepass.ru/dota2/temnyy-karnaval/russkiy-perevod";
-    const string ScriptHash = "C1BE8273BA9E39B7C47DE4755FC78F08489642CC29A9DE15C936AE604A466A5F";
-    const string Slot = "pak90_dir.vpk";
+    internal const string Archive = Guide + "/dota-carnival-ru-pak.zip";
+    const string Empty = "-";
+
     static string Hash(string path) {
+        if (!File.Exists(path)) return Empty;
         using (var stream = File.OpenRead(path)) return MenuBackup.Hash(stream);
     }
 
     static string Stamp(string game) {
-        var index = new FileInfo(Path.Combine(game, "game/dota/pak01_dir.vpk"));
-        return index.Length + "-" + index.LastWriteTimeUtc.Ticks;
+        var index = new FileInfo(Path.Combine(game, CarnivalData.Index));
+        var addon = new FileInfo(Path.Combine(game, CarnivalData.AddonDir, CarnivalData.Addon));
+        return index.Length + "-" + index.LastWriteTimeUtc.Ticks + "-" +
+            (addon.Exists ? addon.Length + "-" + addon.LastWriteTimeUtc.Ticks : Empty) + "-" + CarnivalData.ZipHash;
     }
 
-    static string State(string dir, string manifest, string stamp) {
-        if (Directory.EnumerateFiles(dir, "pak90_*.vpk").Any(f => !Path.GetFileName(f).Equals(Slot, StringComparison.OrdinalIgnoreCase))
-            || File.Exists(Path.Combine(dir, "dc_ru_battlepass.txt"))) return "occupied";
-        string target = Path.Combine(dir, Slot);
-        if (!File.Exists(target)) return "absent";
-        if (!File.Exists(manifest)) return "occupied";
-        string hash = Hash(target);
-        foreach (string entry in File.ReadAllLines(manifest)) {
-            var fields = entry.Split(' ');
-            if (fields.Length == 2 && fields[0] == hash) return fields[1] == stamp ? "installed" : "stale";
-        }
-        return "occupied";
-    }
-
-    static async Task<string> Script(string cache) {
-        string path = Path.Combine(cache, ScriptHash + ".ps1");
-        if (File.Exists(path) && Hash(path) == ScriptHash) return path;
-        using (var client = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer() })) {
+    internal static async Task<byte[]> Download() {
+        using (var client = new HttpClient(new HttpClientHandler { UseCookies = false })) {
             client.Timeout = TimeSpan.FromSeconds(45);
             client.MaxResponseContentBufferSize = 1024 * 1024;
-            var bytes = await client.GetByteArrayAsync(Guide + "/dota-carnival-ru.ps1").ConfigureAwait(false);
-            using (var stream = new MemoryStream(bytes))
-                if (MenuBackup.Hash(stream) != ScriptHash) throw new IOException("Файл BattlePass изменился. Для установки нужна новая версия Studio.");
-            File.WriteAllBytes(path, bytes);
+            byte[] zip;
+            try { zip = await client.GetByteArrayAsync(Archive).ConfigureAwait(false); }
+            catch (TaskCanceledException ex) { throw new IOException("BattlePass не ответил за 45 секунд. Повторите попытку.", ex); }
+            catch (HttpRequestException ex) { throw new IOException("Не удалось скачать ZIP BattlePass. Проверьте подключение и повторите попытку.", ex); }
+            CarnivalData.Verify(zip);
+            return zip;
         }
-        return path;
     }
 
-    // One embedded-data VPK lets Windows replace the entire translation atomically.
-    static void WritePack(string stage, string output) {
-        string[] paths = { "resource/localization/dark_carnival_game_mode_russian.txt",
-                           "resource/subtitles/subtitles_event_dark_carnival_pve_russian.txt" };
-        using (var tree = new MemoryStream())
-        using (var data = new MemoryStream())
-        using (var writer = new BinaryWriter(tree)) {
-            writer.Write(Encoding.ASCII.GetBytes("txt\0"));
-            foreach (string path in paths) {
-                byte[] bytes = File.ReadAllBytes(Path.Combine(stage, path));
-                if (bytes.Length == 0) throw new IOException("Пустой файл перевода.");
-                uint crc = UInt32.MaxValue;
-                foreach (byte value in bytes) {
-                    crc ^= value;
-                    for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ ((crc & 1) == 1 ? 0xedb88320u : 0u);
-                }
-                writer.Write(Encoding.ASCII.GetBytes(path.Substring(0, path.LastIndexOf('/')) + "\0" + Path.GetFileNameWithoutExtension(path) + "\0"));
-                writer.Write(~crc); writer.Write((ushort)0); writer.Write((ushort)32767);
-                writer.Write((uint)data.Length); writer.Write((uint)bytes.Length); writer.Write((ushort)65535);
-                writer.Write((byte)0);
-                data.Write(bytes, 0, bytes.Length);
-            }
-            writer.Write((ushort)0);
-            using (var file = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var pack = new BinaryWriter(file)) {
-                pack.Write(0x55aa1234u); pack.Write(1u); pack.Write((uint)tree.Length);
-                tree.WriteTo(file); data.WriteTo(file); file.Flush(true);
-            }
-        }
+    static async Task<byte[]> Cached(string cache) {
+        string path = Path.Combine(cache, CarnivalData.ZipHash + ".zip");
+        if (File.Exists(path) && Hash(path) == CarnivalData.ZipHash) return File.ReadAllBytes(path);
+        var zip = await Download().ConfigureAwait(false);
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            File.WriteAllBytes(temp, zip);
+            if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+        } finally { File.Delete(temp); }
+        return zip;
     }
 
     static void ClosedGame() {
         var games = Process.GetProcessesByName("dota2");
         foreach (var process in games) process.Dispose();
         if (games.Length > 0) throw new IOException("Сначала закройте Dota 2.");
+    }
+
+    // Existing Studio versions track the main hash and game stamp. A third
+    // field now records the separate addon. Never claim an untracked package.
+    sealed class Slot {
+        internal readonly string PathName, Before;
+        internal readonly bool Owned, Conflict;
+        readonly string temp, backup;
+        bool applied;
+        internal Slot(string path, int field, string[] records) {
+            PathName = path;
+            Before = Hash(path);
+            Owned = Before != Empty && records.Any(record => record.Split(' ').ElementAtOrDefault(field) == Before);
+            string dir = Path.GetDirectoryName(path);
+            Conflict = (Before != Empty && !Owned) || Directory.Exists(path) ||
+                (Directory.Exists(dir) && (File.Exists(Path.Combine(dir, "dc_ru_battlepass.txt")) ||
+                    Directory.EnumerateFiles(dir, Path.GetFileName(path).Substring(0, 6) + "*.vpk")
+                        .Any(file => !String.Equals(Path.GetFileName(file), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))));
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            backup = temp + ".old";
+        }
+        internal string Stage(byte[] bytes) {
+            if (bytes == null) return Empty;
+            File.WriteAllBytes(temp, bytes);
+            return Hash(temp);
+        }
+        internal void Apply() {
+            if (Hash(PathName) != Before) throw new IOException("Пакет перевода изменился. Повторите проверку.");
+            if (File.Exists(temp)) {
+                if (Owned) File.Replace(temp, PathName, backup); else File.Move(temp, PathName);
+            } else if (Owned) File.Move(PathName, backup);
+            else return;
+            applied = true;
+        }
+        internal void Undo() {
+            if (!applied) return;
+            if (!Owned) File.Move(PathName, temp);
+            else if (!File.Exists(PathName)) File.Move(backup, PathName);
+            else File.Replace(backup, PathName, null);
+        }
+        internal void Clean(bool done) {
+            File.Delete(temp);
+            if (done) File.Delete(backup);
+        }
     }
 
     internal static async Task<string> Run(string game, string data, string action) {
@@ -92,41 +105,42 @@ internal static class CarnivalTranslation {
         using (var id = new MemoryStream(Encoding.UTF8.GetBytes(Path.GetFullPath(dir).ToUpperInvariant())))
             manifest = Path.Combine(cache, MenuBackup.Hash(id) + ".txt");
         using (var guard = new FileStream(manifest + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None)) {
-            string stamp = Stamp(game), state = State(dir, manifest, stamp);
-            if (action == "status") return state;
-            if (state == "occupied") throw new IOException("Слот pak90 занят другим пакетом. Studio сохранила его файлы.");
-            ClosedGame();
-            string target = Path.Combine(dir, Slot);
-            if (action == "remove") {
-                if (state != "absent") File.Delete(target);
-                File.Delete(manifest);
-                return "absent";
+            var previous = File.Exists(manifest) ? File.ReadAllLines(manifest) : new string[0];
+            string stamp = Stamp(game);
+            var main = new Slot(Path.Combine(dir, "pak90_dir.vpk"), 0, previous);
+            var addon = new Slot(Path.Combine(game, CarnivalData.AddonDir, "pak01_dir.vpk"), 2, previous);
+            bool conflict = main.Conflict || addon.Conflict, owns = main.Owned || addon.Owned;
+            if (action == "status") {
+                if (conflict) return owns ? "partial" : "occupied";
+                if (!owns) return "absent";
+                return previous.Contains(main.Before + " " + stamp + " " + addon.Before) ? "installed" : "stale";
             }
-            if (action != "install") throw new ArgumentException("Неизвестная команда.");
-            string script = await Script(cache).ConfigureAwait(false);
-            string stage = Directory.CreateDirectory(Path.Combine(cache, Guid.NewGuid().ToString("N"))).FullName;
-            string temp = Path.Combine(dir, "studio-" + Guid.NewGuid().ToString("N") + ".tmp");
+            bool remove = action == "remove";
+            if (!remove && action != "install") throw new ArgumentException("Неизвестная команда.");
+            if (conflict && !remove) throw new IOException("Пакет pak90 или пакет события pak01 занят. Studio сохранила его файлы.");
+            ClosedGame();
+            var packs = remove ? new byte[2][] : CarnivalData.Build(game, await Cached(cache).ConfigureAwait(false));
+            bool done = false;
             try {
-                string shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-                var start = new ProcessStartInfo(shell, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
-                    "\" -NoPause -DotaPath \"" + game + "\" -OutDir \"" + stage + "\"") { UseShellExecute = false, CreateNoWindow = true };
-                using (var process = Process.Start(start)) {
-                    if (!process.WaitForExit(120000)) { process.Kill(); process.WaitForExit(); throw new IOException("Сборка перевода превысила две минуты."); }
-                    if (process.ExitCode != 0) throw new IOException("BattlePass не смог собрать перевод из файлов этой версии Dota.");
-                }
-                WritePack(stage, temp);
+                string next = main.Stage(packs[0]) + " " + stamp + " " + addon.Stage(packs[1]);
                 ClosedGame();
-                if (Stamp(game) != stamp || State(dir, manifest, stamp) != state)
+                if (Stamp(game) != stamp || (!remove && (new Slot(main.PathName, 0, previous).Conflict ||
+                        new Slot(addon.PathName, 2, previous).Conflict)))
                     throw new IOException("Файлы игры изменились во время сборки. Проверьте состояние и повторите.");
-                string next = Hash(temp) + " " + stamp;
-                var previous = File.Exists(manifest) ? File.ReadAllLines(manifest) : new string[0];
-                MenuBackup.WriteAtomic(manifest, previous.Concat(new[]{next}).Distinct().ToArray());
-                if (state == "absent") File.Move(temp, target); else File.Replace(temp, target, null);
-                MenuBackup.WriteAtomic(manifest, new[]{next});
-                return "installed";
+                if (!remove) MenuBackup.WriteAtomic(manifest, previous.Concat(new[]{next}).Distinct().ToArray());
+                try {
+                    main.Apply();
+                    addon.Apply();
+                    if (remove) File.Delete(manifest); else MenuBackup.WriteAtomic(manifest, new[]{next});
+                    done = true;
+                } catch {
+                    try { addon.Undo(); } finally { main.Undo(); }
+                    throw;
+                }
+                return remove ? (conflict ? "occupied" : "absent") : "installed";
             } finally {
-                File.Delete(temp);
-                Directory.Delete(stage, true);
+                main.Clean(done);
+                addon.Clean(done);
             }
         }
     }

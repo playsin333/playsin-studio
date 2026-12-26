@@ -4,12 +4,18 @@ const designer=new URL('../designer/',import.meta.url);
 globalThis.fetch=async input=>new Response(await readFile(new URL(input,designer)));
 const {makePack}=await import('../designer/pack.js');
 const {wallpaperKey}=await import('../designer/lobby-presets.js');
-const {starterThemes}=await import('../designer/starter-themes.js');
+const {defaultLobbyScene}=await import('../designer/lobby-layers.js');
 const {portableTheme,themeParts}=await import('../designer/theme-parts.js');
 const {encodeProject,decodeProject}=await import('../designer/transfer.js');
 const {widgetEntries}=await import('../designer/widgets.js');
-const themes=starterThemes();
-assert.deepEqual(themes.map(x=>x.preset),['tide','cinder','torii']);
+// Compatibility fixtures for projects saved in versions up to 2.1.3.
+const themes=['tide','cinder','torii'].map(preset=>{
+  const scenes=Object.fromEntries(['normal','win','loss'].map(slot=>[slot,{...defaultLobbyScene(),preset}]));
+  if(preset!=='torii')for(const s of Object.values(scenes))for(const c of s.cards)c.visible=false;
+  return {preset,data:{scenes,features:{clock:true,widgets:{date:true}},library:[]}};
+});
+const source=await readFile(new URL('themes.js',designer),'utf8');
+assert.doesNotMatch(source,/starterThemes|starter-themes|Готовые наборы/);
 for(const {preset,data} of themes){
   for(const [suffix,signature] of [['webm','1a45dfa3'],['webp','52494646']]){
     const media=await readFile(new URL('../designer/assets/'+preset+'.'+suffix,import.meta.url));
@@ -44,4 +50,4 @@ for(const preset of ['aurora','sunset']){
   for(const slot of ['normal','win','loss'])assert.equal(restored.scenes[slot].preset,preset);
   assert.equal(wallpaperKey(preset),preset);
 }
-console.log('PASS three offline starter themes, preview and video assets, all scenes, widget placement portable projects and lossless exports of both new movies.');
+console.log('PASS legacy project backgrounds survive the removal of starter packs.');

@@ -13,7 +13,7 @@ body .sections button[aria-current=page] svg{color:var(--accent)}
 .setup-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,1fr);gap:14px}
 .setup-grid h2,.journal-title h2,#matchDialog h2,.collection h2{font-size:19px;font-weight:600;letter-spacing:-.025em;text-transform:none;color:#f4f0e9;margin:0 0 9px}
 .setup-grid>section,.recent-match,.metric,.collection{border:1px solid #3d434a;border-radius:12px;background:#21262c;padding:clamp(17px,2vw,28px)}
-.setup-grid .install-panel{grid-row:span 2;background:linear-gradient(120deg,#1f262ded,#202429c9 53%,#262a2fb3),url(assets/torii.webp) 65% center/cover;display:flex;flex-direction:column;justify-content:center}
+.setup-grid .install-panel{grid-row:span 2;background:linear-gradient(120deg,#1f262ded,#202429c9 53%,#262a2fb3),url(assets/neutral.webp) 65% center/cover;display:flex;flex-direction:column;justify-content:center}
 .device-icon{width:45px;height:45px;display:grid;place-items:center;margin:0 0 18px;border:1px solid var(--active-edge);border-radius:11px;font:32px/1 Georgia;color:var(--accent);background:var(--wash)}
 #featurePage .setup-grid p{font-size:13px;line-height:1.55;margin:0 0 16px;color:#c4cace}
 .slot-state{display:flex;align-items:center;gap:9px;margin:4px 0 18px;color:#d6d8da;font-size:13px}
@@ -29,7 +29,7 @@ button.accent:hover,header .primary:hover{background:color-mix(in srgb,var(--acc
 .dash-tabs button{background:none;border:0;border-radius:0;padding:8px 2px 10px;color:#adb4bb;border-bottom:2px solid transparent}
 .dash-tabs button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 .journal-toolbar{justify-content:space-between;margin:0 0 12px}
-.recent-match{background:linear-gradient(105deg,#1f252c 22%,#202830c9 58%,#292c3055),url(assets/torii.webp) right 60%/cover}
+.recent-match{background:linear-gradient(105deg,#1f252c 22%,#202830c9 58%,#292c3055),url(assets/neutral.webp) right 60%/cover}
 .recent-match h3{font-weight:600;font-size:clamp(24px,3vw,40px);letter-spacing:-.04em;margin:6px 0 10px;color:#f5efe6}.match-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;color:#d1cac0;font-size:12px}.match-score{font-size:16px;font-variant-numeric:tabular-nums}
 #featurePage .recent-match p{margin-bottom:0}.item-line{margin-top:12px}.item-line:empty{display:none}.item-line span{background:#1d2328c9;border:1px solid #4d5153;padding:4px 8px;border-radius:5px;font-size:12px}
 .stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 24px}

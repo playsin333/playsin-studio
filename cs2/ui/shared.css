@@ -225,3 +225,20 @@ body.studio-unified.icons-only .rail-pages{scrollbar-width:none;gap:2px}
   body.studio-unified:not(.low-motion) :is(#applicationPrefs,#dotaPrefs,#cs2-preferences,#toolFinder[open],#feedback:not([hidden])){animation:enter-section .16s ease-out}
   body.studio-unified:not(.low-motion) #featurePage>[data-content]:not([hidden]){animation:enter-rail .15s ease-out}
 }
+
+/* Both games share the same palette. The sample dots keep the colour they select. */
+body.studio-unified[data-tone=graphite]{
+  --app-panel:#1a1a1a;--app-edge:#333;--app-ink:#f5f5f5;--app-muted:#b2b2b2;
+  --wash:#2c2c2c;--active-edge:#616161;--accent-ink:#111
+}
+body.studio-unified[data-tone=graphite] .sections{background:#141414;border-color:var(--app-edge)}
+body.studio-unified[data-tone=graphite] :is(#featurePage,.appSegments,.game-switch){background:#101010}
+body.studio-unified[data-tone=graphite] #featurePage .appSwitch input:not(:checked){background:#464646}
+body.studio-unified[data-tone=graphite] .appSwitch input:checked:before{background:#151515}
+body.studio-unified[data-tone=graphite] #featurePage [data-content=settings] :is(.panel-actions,.appAbout) button:not(.accent){
+  background:#252525;color:#eee;border-color:#414141
+}
+body.studio-unified[data-tone=graphite] #featurePage [data-content=settings] :is(.panel-actions,.appAbout) button:not(.accent):not(:disabled):hover{background:#303030}
+
+body.studio-unified[data-tone=graphite] .appAbout img{filter:grayscale(1)}
+body.studio-unified[data-tone=graphite] .appSwitch input:not(:checked):before{background:#eee}

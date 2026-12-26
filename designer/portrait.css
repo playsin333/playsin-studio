@@ -1,5 +1,5 @@
 #featurePage #portraitEditor {
-  --p-accent:#66e4bc;
+  --p-accent:var(--accent,#f5f5f5);
   --p-panel:var(--panel,#1a1d1f);
   --p-line:var(--rim,#33393b);
   --p-muted:var(--quiet,#aab3b6);

@@ -69,7 +69,7 @@ export const html=`
   <header>
     <h1 id="pageTitle">Лобби CS2</h1>
     <div class="actions" id="lobbyActions">
-      <span class="saveState" id="saved">${ico('tick',15)} Сохранено</span>
+      <span class="saveState" id="saved" role="status"></span>
       <div class="history">${mini('undo','undo','Отменить • Ctrl+Z')}${mini('redo','redo','Повторить • Ctrl+Y')}</div>
       <button class="outline" id="import">${ico('plus')}Добавить фон</button>
     </div>
@@ -129,7 +129,7 @@ export const html=`
     </div>
     <div class="panel inspector">
       <div class="tabs">
-        <button id="gameTab" aria-selected="false">CS2</button>
+        <button id="gameTab" aria-selected="false" title="Штатные сцены обычной CS2">Карты</button>
         <button id="sourceTab" aria-selected="true">${ico('lobby',16)}Фон</button>
         <button id="frameTab" aria-selected="false">${ico('fullscreen',15)}Кадр</button>
         <button id="colorsTab" aria-selected="false">${ico('tune',16)}Цвет</button>
@@ -141,7 +141,7 @@ export const html=`
         <p class="hint">Слева снимок карты из файлов игры. В самом меню ракурс может отличаться. Агент и карточки меняются только в предпросмотре.</p>
       </section>
       <section id="sources">
-        <div class="panelHead"><h2>Мои фоны</h2><span id="count"></span></div>
+        <div class="panelHead"><h2>Мои фоны</h2><span id="count"></span><button id="onlyStars" class="link" aria-pressed="false">☆ Избранное</button></div>
         <div class="library" id="library"></div>
         <p class="hint" id="mediaHint">WebM, MP4, GIF и фото. Видео повторяется по кругу, без звука.</p>
       </section>
@@ -196,4 +196,28 @@ export const html=`
   </section>
  </div>
 </main>
+<dialog id="clipPicker" aria-labelledby="clipHeading">
+  <div class="panelHead"><h2 id="clipHeading">Выбери 8 секунд</h2><small id="clipDuration"></small></div>
+  <small id="clipName"></small>
+  <video id="clipMovie" playsinline controls muted loop aria-label="Предпросмотр 8 секунд"></video>
+  <div id="clipAdjust">
+    <div class="panelHead">
+      <label>Начало, с <input type="number" step="0.04" min="0" id="clipSeconds"></label>
+      <output id="clipFrom" for="clipStart clipSeconds"></output>
+    </div>
+    <div class="clipSeek">
+      <button id="clipBack" class="outline">−1 с</button>
+      <input id="clipStart" aria-label="Начало фрагмента" type="range" min="0" step="40" value="0">
+      <button id="clipForward" class="outline">+1 с</button>
+    </div>
+  </div>
+  <div class="clipAdvice">
+    <p id="clipNote" role="status"></p><button class="link" id="clipSkip" hidden></button>
+    <button class="link" id="clipRetry" hidden>Повторить</button>
+  </div>
+  <div class="clipButtons">
+    <button class="outline" id="clipCancel">Отмена</button>
+    <button class="accent" id="clipAccept" disabled>Добавить фрагмент</button>
+  </div>
+</dialog>
 </div>`;

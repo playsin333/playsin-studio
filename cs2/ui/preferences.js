@@ -25,7 +25,7 @@ export const preferencesMarkup=(ico,toggle)=>`
     <li>В окне Counter-Strike 2 выбери сцену «Ancient · день». Если впереди Asset Browser, переключись на игру через Alt+Tab.</li></ol>
     <p>Свой фон виден только в мастерской. Для Premier и FACEIT закрой CS2 и мастерскую, затем запусти обычную игру через Steam. Удалять инструменты не нужно.</p>
     <h3>Обычная CS2</h3>
-    <p>Закрой игру, открой «Лобби → CS2» и нажми «Применить сцену» для выбранной карты. Если профилей Steam несколько, выбери карту в самой игре.</p>
+    <p>Закрой игру, открой «Лобби → Карты» и нажми «Применить сцену» для выбранной карты. Если профилей Steam несколько, выбери карту в самой игре.</p>
     <div class="guideFooter"><p>Если после старой установки меню стало чёрным, открой «Файлы игры» и восстанови Ancient.</p><div>
       <a target="_blank" rel="noopener noreferrer" href="https://help.steampowered.com/ru/faqs/view/22C0-03D0-AE4B-04E8">Поддержка Steam ↗</a>
       <a target="_blank" rel="noopener noreferrer" href="https://support.faceit.com/hc/en-us/articles/360015788779-What-is-deemed-to-be-a-cheat">Правила FACEIT ↗</a>
@@ -162,7 +162,7 @@ export function preferences({q,all,rpc,notify,navigate,cfg,playback}){
         ['Шаблоны лобби',data.scenes===data.total,data.scenes+' из '+data.total],
         ['Предпросмотр',data.files===data.fileCount,data.files+' из '+data.fileCount],
         ['Инструменты',data.tools,data.tools?'На месте':'Нет файлов'],
-        ['Копия Ancient',data.backup!=='bad',data.backup==='missing'?'При запуске':data.backup==='ok'?'Проверена':'Повреждена']
+        ['Копия Ancient',data.backup!=='bad',data.backup==='missing'?'Нет старой копии':data.backup==='ok'?'Проверена':'Повреждена']
       ]){
         const row=document.createElement('div'),word=document.createElement('small'),value=document.createElement('b');
         word.textContent=title;value.textContent=brief;value.classList.toggle('bad',!ok);row.append(word,value);box.append(row);
@@ -171,7 +171,7 @@ export function preferences({q,all,rpc,notify,navigate,cfg,playback}){
       q('#missingAssets').hidden=!data.missing.length;
       q('#missingAssets').textContent=data.missing.join(' · ');
       q('#auditNote').textContent=!data.canRepair?'Копия изображений отсутствует или повреждена. Верни папку CS2 из комплекта Studio.':
-        data.missing.length?'Часть изображений отсутствует или отличается от оригинала. Их можно вернуть из локальной копии.':data.clean?'Файлы Studio проверены. '+(data.backup==='missing'?'Копия Ancient появится при первой примерке.':''):'Проверь комплектность сборки и резервную копию. До восстановления не запускай примерку.';
+        data.missing.length?'Часть изображений отсутствует или отличается от оригинала. Их можно вернуть из локальной копии.':data.clean?'Файлы Studio проверены. '+(data.backup==='missing'?'Мастерская не заменяет оригинал Ancient.':''):'Проверь комплектность сборки и резервную копию. До восстановления не запускай примерку.';
     }catch(e){q('#auditItems').replaceChildren();q('#auditNote').textContent=e.message}
     finally{auditing=false;q('#auditNow').disabled=false}
   }

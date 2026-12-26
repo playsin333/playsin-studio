@@ -123,15 +123,15 @@ export function settings({q,all,rpc,notify,paint,navigate}){
     return Object.fromEntries(keys().filter(key=>Object.hasOwn(source,key)).map(key=>[key,source[key]]))
   }
   async function read(reset=false){
+    const target=section;
     try{
-      const [data]=await Promise.all([rpc('settings'),extra.readVideo()]);
+      const [data]=await Promise.all([rpc('settings'),extra.readVideo(reset&&target==='video')]);
       loaded=data.values;originalMap=data.background;
       q('#activeMap').textContent=originalMap==='de_ancient'?'Ancient · день':originalMap||'Не определена';
       if(reset){
-        if(section==='video')extra.reset();
-        if(section==='sound')mix.reset();
-        if(section==='aim')aimKeys=[];
-        for(const key of here())delete changes[key];
+        if(target==='sound'&&section===target)mix.reset();
+        if(target==='aim')aimKeys=[];
+        for(const key of Object.keys(groups[target]||{}))delete changes[key];
         save();render(section);
         notify('Параметры раздела прочитаны из последнего профиля CS2.');
       }else if(section)render(section);

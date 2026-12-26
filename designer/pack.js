@@ -6,6 +6,7 @@ import {addImageDependencies,rewriteBlocks} from './resource-dependencies.js';
 import {loadMatchImages} from './match-card.js';
 import {liveLobbyFiles,appendCss} from './live-scenes.js';
 import {studioLayers} from './lobby-layers.js';
+import {activeCards} from './lobby-cards.js';
 import {panelResources,transparentHomeNav,homeLogoTexture} from './panel-skins.js';
 import {labelTables,tooltipNumbers} from './label-values.js';
 import {patchLanguage,selectedTranslations} from './english.js';
@@ -56,10 +57,9 @@ async function lobbyFiles(cards,movie,features,scene,clearNav,mediaRows){
     const refs=entries.flatMap(e=>(e.matchParts||[]).map(p=>p.resource).filter(Boolean));
     if(refs.length)layout=addImageDependencies(layout,[...new Set(refs)]);
   }
-  for(const [i,c] of cards.entries()){
-    const marker='DS_CARD_'+i+'_';
-    const width=Math.round(c.w*1920/100),height=Math.round(width*234/330);
-    const style='horizontal-align: left; vertical-align: top; x: '+Math.round(c.x*1920/100)+'px; y: '+Math.round(c.y*1080/100)+'px; width: '+width+'px; height: '+height+'px; visibility: '+(c.visible&&!features.quietLobby?'visible':'collapse')+';';
+  for(const c of activeCards(cards)){
+    const marker='DS_CARD_'+c.slot+'_';
+    const style='horizontal-align: left; vertical-align: top; x: '+c.x+'px; y: '+c.y+'px; width: '+c.w+'px; height: '+c.h+'px; visibility: '+(c.visible&&!features.quietLobby?'visible':'collapse')+';';
     writeSlot(layout,marker,marker.length+210,style);
   }
   const files=[...textures,['vxml_c','panorama/layout','dashboard_page_home',layout]];
@@ -101,7 +101,8 @@ export async function makePack(cards,movie,features={},options={}){
     files.push(['vxml_c','panorama/layout','dashboard',await bytes('modules/'+layout+'.vxml_c')]);
   }
   if(features.includeLobby!==false){
-    const skins=await panelResources(options.panelSkins,features.compactRanked);
+    // A clear nav is rendered by transparentHomeNav below. It has no texture.
+    const skins=await panelResources(clearNav?{...options.panelSkins,nav:null}:options.panelSkins,features.compactRanked);
     files.push(...skins.files);
     const style=await lobbyPositions(live?{}:options.studioLayers,skins.home);
     const nav=options.panelSkins?.nav;
@@ -257,7 +258,7 @@ export async function makePack(cards,movie,features={},options={}){
   return new Blob([local,central,ints([4,0x06054b50],[2,0],[2,0],[2,1],[2,1],[4,central.size],[4,local.size],[2,0])],{type:'application/zip'});
 }
 export async function movieFor(blob,loop=null,progress){
-  if(!blob)return (await fetch('assets/torii.webm')).blob();
+  if(!blob)return (await fetch('assets/neutral.webm')).blob();
   if(!loop&&await originalLobbyMovie(blob))return blob;
   const {encodeMovie}=await import('./encode-loop.js');
   return encodeMovie(blob,{width:1920,height:1080,bitrate:5500000,loop},progress);

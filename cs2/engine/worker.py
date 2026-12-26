@@ -56,8 +56,13 @@ def manage(data, command, request):
         return previews.repair(HERE, data)
     if command == 'audit':
         return audit(menu)
+    if command == 'chooseMedia':
+        info = scene.inspect_source(Path(request['path']), FFMPEG)
+        return dict(info, limitMs=scene.clip_limit(info))
+    if command == 'previewMedia':
+        return scene.preview_clip(Path(request['path']), request['startMs'], FFMPEG)
     if command == 'import':
-        return scene.import_file(media, Path(request['path']), FFMPEG)
+        return scene.import_file(media, Path(request['path']), FFMPEG, request.get('startMs', 0))
     if command == 'stockPreview':
         name = request.get('map')
         scene.check(name in session.STOCK_MAPS, 'Неизвестная сцена.')

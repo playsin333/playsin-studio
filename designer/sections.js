@@ -1,4 +1,5 @@
 import {musicSide,setMusicSide} from './music-widget.js';
+import {bindStudioTools} from './studio-tools.js';
 import {bindFeatures} from './features.js';
 import {bindHeroes} from './heroes.js';
 import {bindSounds} from './sounds.js';
@@ -86,5 +87,6 @@ export async function setupSections(storage,status,lobbyScene){
   await bindItems(storage);
   await bindSounds(storage);
   await bindHeroes(storage,settings,persist);
+  bindStudioTools();
   return settings;
 }

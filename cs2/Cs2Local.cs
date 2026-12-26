@@ -18,6 +18,7 @@ internal sealed partial class Studio {
     string CsRoot {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"CS2");}}
     string CsData {get{return Path.Combine(data,"CS2");}}
     bool csBusy, csFull;
+    FileInfo csImportSource;
     FormWindowState csPrevState;
     Rectangle csPrevious;
 
@@ -249,18 +250,30 @@ internal sealed partial class Studio {
                 }
                 CsPost(id,"ok",true);return;
             }
-            if(!new[]{"status","audit","repairAssets","list","stockPreview","import","exportMovie","workshop","restore","stockScene"}.Contains(command))
+            if(!new[]{"status","audit","repairAssets","list","stockPreview","chooseMedia","previewMedia","cancelMedia","import","exportMovie","workshop","restore","stockScene"}.Contains(command))
                 throw new InvalidDataException("Неизвестная команда CS2.");
-            if(new[]{"import","exportMovie","workshop","stockScene","restore","repairAssets"}.Contains(command)){
+            if(new[]{"chooseMedia","previewMedia","cancelMedia","import","exportMovie","workshop","stockScene","restore","repairAssets"}.Contains(command)){
                 if(csBusy)throw new InvalidOperationException("Сначала дождись завершения текущей операции.");
                 csBusy=locked=true;
             }
-            if(command=="import"){
-                using(var dialog=new OpenFileDialog{Title="Выбери фон CS2",CheckFileExists=true,Multiselect=false,
+            if(command=="cancelMedia"){csImportSource=null;CsPost(id,"ok",true);return;}
+            if(command=="chooseMedia"){
+                csImportSource=null;
+                if(testReport!=null)csImportSource=new FileInfo(Path.Combine(CsRoot,@"visual\Paris-Dust-Loop.webm"));
+                else using(var dialog=new OpenFileDialog{Title="Выбери фон CS2",CheckFileExists=true,Multiselect=false,
                      Filter="Фон CS2|*.webm;*.mp4;*.gif;*.jpg;*.jpeg;*.png;*.webp|Видео|*.webm;*.mp4;*.gif|Изображения|*.png;*.jpg;*.jpeg;*.webp"}){
-                    if(testReport!=null || dialog.ShowDialog(this)!=DialogResult.OK){CsPost(id,"ok",null);return;}
-                    value=new Dictionary<string,object>{{"path",dialog.FileName}};
+                    if(dialog.ShowDialog(this)!=DialogResult.OK){CsPost(id,"ok",null);return;}
+                    csImportSource=new FileInfo(dialog.FileName);
                 }
+                csImportSource.Refresh();
+                value=new Dictionary<string,object>{{"path",csImportSource.FullName}};
+            }
+            if(command=="previewMedia"||command=="import"){
+                if(csImportSource==null||(testReport!=null&&command=="import"))throw new IOException("Сначала выбери файл фона.");
+                var file=new FileInfo(csImportSource.FullName);
+                if(!file.Exists||file.Length!=csImportSource.Length||file.LastWriteTimeUtc!=csImportSource.LastWriteTimeUtc)
+                    throw new IOException("Файл изменился. Выбери его заново.");
+                value=new Dictionary<string,object>{{"path",file.FullName},{"startMs",value["startMs"]}};
             }
             if(command=="repairAssets"){
                 if(testReport!=null)throw new IOException("Запись в комплект приложения отключена в тестовом окне.");
@@ -297,6 +310,7 @@ internal sealed partial class Studio {
             }
             string request=csSerializer.Serialize(value);
             var result=await Task.Run(()=>CsWorker(id,command,request));
+            if(command=="import")csImportSource=null;
             if(command=="workshop"){
                 var report=result as Dictionary<string,object>;
                 if(report==null || !object.Equals(report["addon"],"playsin_studio_lobby") || !object.Equals(report["ready"],true))
@@ -433,6 +447,15 @@ internal sealed partial class Studio {
         await CsWait("cs('#movieQuality').value==='workshop' && cs('#lobbyInfo').textContent.includes('FACEIT')");
         await CsCapture("lobby");
         await CaptureMenu("paris-menu");
+        await view.ExecuteScriptAsync("hit('.choice:first-child .favoriteMedia');hit('#onlyStars')");
+        await CsWait("cs('#library').children.length===1 && cs('.favoriteMedia').getAttribute('aria-pressed')==='true'");
+        await view.ExecuteScriptAsync("hit('#onlyStars');hit('.choice:first-child .favoriteMedia');hit('#import')");
+        await CsWait("cs('#clipPicker').open && !cs('#clipAccept').disabled && cs('#clipMovie').readyState>=2 && cs('#clipMovie').videoWidth===480");
+        await view.ExecuteScriptAsync("hit('#clipForward')");
+        await CsWait("cs('#clipStart').value==='1000' && !cs('#clipAccept').disabled && cs('#clipMovie').readyState>=2");
+        await CsCapture("clip");
+        await view.ExecuteScriptAsync("hit('#clipCancel')");
+        await CsWait("!cs('#clipPicker').open && !cs('#import').disabled && cs('#library').children.length===2 && cs('#saved').textContent.includes('в Studio')");
         await view.ExecuteScriptAsync("hit('#gameTab')");
         await CsWait("!cs('#gamePane').hidden && cs('#movieQuality').hidden && cs('#build').textContent.includes('сцену')");
         await CsWait("!cs('#stockMap').options.length || (cs('#stockImage').complete && cs('#stockImage').naturalWidth>0) || cs('#stockLabel').textContent.includes('нет снимка')");
@@ -662,7 +685,12 @@ internal sealed partial class Studio {
         await view.ExecuteScriptAsync("hit('.sections [data-page=settings]');cs('#feedback').hidden=true");
         await CsWait("!cs('#applicationPrefs').hidden&&cs('#applicationPrefs').offsetWidth>0&&cs('#cs2-root').hidden&&cs('#csPages').offsetWidth>0");
         await CsWait("prefsFit()&&cs('[data-tint=graphite]').getAttribute('aria-pressed')==='true'");
+        await CsWait("cs('#toneLabel').textContent==='Чёрно-белая' && getComputedStyle(document.body).getPropertyValue('--accent').trim()==='#f5f5f5' && getComputedStyle(cs('#cs2-root')).getPropertyValue('--bg').trim()==='#101010'");
         await CsCapture("general");
+        await view.ExecuteScriptAsync("hit('[data-tint=mint]')");
+        await CsWait("document.body.dataset.tone==='mint' && cs('#toneLabel').textContent==='Мята' && getComputedStyle(document.body).getPropertyValue('--accent').trim()==='#66e4bc'");
+        await view.ExecuteScriptAsync("hit('[data-tint=graphite]')");
+        await CsWait("document.body.dataset.tone==='graphite' && cs('#toneLabel').textContent==='Чёрно-белая'");
         await view.ExecuteScriptAsync("hit('[data-prefs-tab=dota]')");
         await CsWait("cs('#dotaPrefs').offsetWidth>0&&cs('#installPath').offsetWidth>0");
         await CsCapture("dotaprefs");
@@ -735,27 +763,16 @@ internal sealed partial class Studio {
         await CsWait("(()=>{const b=document.querySelector('#toCs2'),r=b.getBoundingClientRect();return r.width>30 && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b})()");
         await CsCapture("dota");
         await view.ExecuteScriptAsync("document.querySelector('[data-page=themes]').click()");
-        await CsWait("document.querySelectorAll('.starter-themes [data-preset]').length===3&&!document.querySelector('.starter-themes [data-preset=aurora],.starter-themes [data-preset=sunset]')&&document.querySelector('.starter-themes [data-preset=tide] img').naturalWidth>0");
+        await CsWait("document.querySelector('#starLibrary') && document.querySelector('#myLibrary')");
         await CsCapture("themes");
-        foreach(string preset in new[]{"tide","cinder"}){
-            await view.ExecuteScriptAsync("document.querySelector('.starter-themes [data-preset="+preset+"]').click()");
-            await CsWait("document.querySelector('#themeDialog').open&&document.querySelector('.theme-back')?.src.includes('"+preset+".webp')&&document.querySelector('.theme-back').naturalWidth>0");
-            await CsCapture(preset);
-            await view.ExecuteScriptAsync("document.querySelector('#applyTheme').click()");
-            await CsWait("window.cs2TestReady && document.querySelector('#themeStatus')?.textContent.includes('Компоненты применены') && !document.querySelector('#undoTheme').hidden");
-            await view.ExecuteScriptAsync("document.querySelector('.sections [data-page=lobby]').click()");
-            await CsWait("document.querySelector('#back video')?.src.includes('/"+preset+".webm') && document.querySelector('#back video').videoWidth===1600 && document.querySelector('#back video').readyState>=2");
-            await CsWait("document.querySelector('[data-wallpaper="+preset+"]')?.getAttribute('aria-pressed')==='true'");
-            await CsCapture(preset+"edit");
-            var other=preset=="tide"?"cinder":"tide";
-            await view.ExecuteScriptAsync("document.querySelector('[data-wallpaper="+other+"]').click()");
-            await CsWait("document.querySelector('#back video')?.src.includes('/"+other+".webm') && document.querySelector('#back video').readyState>=2 && !document.querySelector('#undo').disabled");
-            await view.ExecuteScriptAsync("document.querySelector('#undo').click()");
-            await CsWait("document.querySelector('#back video')?.src.includes('/"+preset+".webm') && document.querySelector('#back video').readyState>=2");
-            await view.ExecuteScriptAsync("document.querySelector('.sections [data-page=themes]').click();document.querySelector('#undoTheme').click()");
-            await CsWait("window.cs2TestReady && document.querySelector('#themeStatus')?.textContent.includes('отменено') && document.querySelector('#undoTheme').hidden");
-            await CsWait("!document.querySelector('#back').style.backgroundImage.includes('"+preset+".webp') && !window.testStartupError");
-        }
+        await view.ExecuteScriptAsync("document.querySelector('#starLibrary').click()");
+        await CsWait("document.querySelector('#starLibrary').getAttribute('aria-pressed')==='true'");
+        await view.ExecuteScriptAsync("document.querySelector('#myLibrary').click()");
+        await CsWait("document.querySelector('#myLibrary').getAttribute('aria-pressed')==='true'");
+        await view.ExecuteScriptAsync("document.querySelector('[data-page=home]').click();document.querySelector('#compareHome').click()");
+        await CsWait("document.querySelector('#compareDialog').open && document.querySelectorAll('.compare-shot .theme-back').length===2");
+        await CsCapture("compare");
+        await view.ExecuteScriptAsync("document.querySelector('#compareClose').click()");
         await view.ExecuteScriptAsync(StudioTestSelectors+StudioShellTests+StudioLobbyTests+"document.querySelector('#toCs2').click()");
         await CsWait("!document.querySelector('#cs2-root').hidden");
         Size=new Size(1000,655);
@@ -825,6 +842,6 @@ internal sealed partial class Studio {
         await view.ExecuteScriptAsync("hit('#savePower');hit('#toCs2')");
         await CsWait("cs('#video').paused&&cs('#library').children.length===2&&cs('.choice:first-child').getAttribute('aria-pressed')==='true'&&shellFits()");
         await CsWait("JSON.parse(localStorage['cs2.preview.r5']).savePower&&!JSON.parse(localStorage['cs2.interface.r2']).savePower&&JSON.parse(localStorage['studio.application.v1']).tone==='ice'");
-        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, Workshop Tools mode selector, stock scene selector and MP4 export, captured lobby layers at three sizes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, two Dota themes applied, played and undone, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, manual recovery, no CS2 overlay, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
+        File.WriteAllText(testReport,"OK. Isolated CS2 local profile. 2 included backgrounds, Workshop Tools mode selector, stock scene selector and MP4 export, captured lobby layers at three sizes, tiles, character, text, framing, filters, 102 player exports, 10 quick picks, both rankings, player search and favorites, native pixel reticle and zoom, CFG history, video backup and byte-exact rollback, game switch, local library favorites, clip preview and side-by-side Dota comparison, 7 maps and radars, both in-game weapon frames, player counter, independent radar zoom and scoreboard, keyboard popup navigation, mixer gain and mute, separate mode CFG, offline audio signal, options, snapshot diff and byte-exact restore, damaged snapshot, stale video rejection, narrow layout, compact and 1 fps, manual recovery, no CS2 overlay, global search and shortcuts, shared accent, compact navigation, preferences, reduced motion, launch-page persistence, R4 settings migration and background fallback. No game launched.");
     }
 }

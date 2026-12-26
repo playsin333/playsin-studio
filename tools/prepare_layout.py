@@ -2,7 +2,7 @@
 import argparse
 from copy import deepcopy
 from pathlib import Path
-from panorama import items, blocks, background_tree, writekv, replace_laco, walk, pid, name, value, attribute
+from panorama import items, blocks, background_tree, writekv, replace_laco, walk, pid, name, value, attribute, attrs
 
 parser = argparse.ArgumentParser()
 parser.add_argument('vpk', type=Path)
@@ -10,7 +10,8 @@ args = parser.parse_args()
 home = 'panorama/layout/dashboard_page_home.vxml_c'
 news = 'panorama/layout/frontpage_contents.vxml_c'
 tabs = 'panorama/layout/events/dark_carnival/tabs_dark_carnival.vxml_c'
-files = items(args.vpk, lambda path: path in (home, news, tabs))
+shared = 'panorama/styles/frontpage_shared.vcss_c'
+files = items(args.vpk, lambda path: path in (home, news, tabs, shared))
 
 def read(key):
     data = dict(blocks(files[key]))[b'LaCo']
@@ -20,12 +21,20 @@ tree, template = read(home)
 page = next(n for n in walk(tree['m_AST']['m_pRoot']) if name(n) == 'DOTAHomePage')
 source = next(n for n in walk(read(news)[0]['m_AST']['m_pRoot']) if name(n) == 'DOTAFrontpageContents')
 panels = [deepcopy(n) for n in source['vecChildren'] if n['eType'] == value('PANEL')]
-assert len(panels) == 3
-from panorama import attrs
-# Keep the stable editor slots while following the current native banner layouts.
+# Serialized slots follow the editor, not the current order of panels in Dota.
+# Slot 2 (Quartero) stays in old projects but no longer exists on the home page.
 by_layout = {name(attrs(panel).get('layout', {})).rsplit('/', 1)[-1]:panel for panel in panels}
-panels = [by_layout['front_page_trove_of_terror_cell.vxml'], by_layout['front_page_cell_dark_carnival.vxml'],
-          next(panel for panel in panels if pid(panel) == 'QuarteroCell')]
+layouts = ['front_page_trove_of_terror_cell.vxml', 'front_page_cell_dark_carnival.vxml']
+if len(panels) != len(layouts) or set(by_layout) != set(layouts):
+    raise ValueError(f'Unrecognized front page. Check designer/lobby-cards.js before updating: {list(by_layout)}')
+panels = [by_layout[key] for key in layouts]
+css = b''.join(dict(blocks(files[shared]))[b'DATA'].split())
+if (b'.FrontpageCell{width:330px;height:234px;' not in css or b'.TallCell{height:484px;' not in css or
+        ['TallCell' in name(attrs(panel)['class']).split() for panel in panels] != [False, True]):
+    raise ValueError('Front page dimensions changed. Update designer/lobby-cards.js before regenerating.')
+if pid(panels[1]):
+    raise ValueError('The Carnival panel now has a native ID. Update ranked-panel.js before regenerating.')
+panels[1]['vecChildren'].append(attribute('id', 'PlaysinCarnivalCell'))
 today = next(n for n in page['vecChildren'] if pid(n) == 'TodayPages')
 today['vecChildren'] = [n for n in today['vecChildren'] if name(n) != 'style'] + [attribute('style','visibility: collapse;')]
 actions = [name(attrs(n).get('onactivate', {})) for n in walk(read(tabs)[0]['m_AST']['m_pRoot'])]

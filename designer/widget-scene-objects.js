@@ -1,10 +1,11 @@
+import {lobbyCards} from './lobby-cards.js';
 // The widget editor mirrors the same saved lobby scene. Only the drag preview is local.
 export function bindWidgetSceneObjects({inspect,rect,commit}){
   const host=document.getElementById('gameWidgets'),stage=host?.querySelector('.we-stage'),mirror=stage?.querySelector('[data-scene-mirror]');
   if(!mirror)return;
   let gesture=null;
-  const moveable=new Set(['music','patch','carnival','quartero','profile','party']);
-  const labels={music:'Сейчас играет',patch:'Trove of Terror',carnival:'Dark Carnival',quartero:'Квортеро',profile:'Профиль и друзья',party:'Группа',
+  const moveable=new Set(['music',...lobbyCards.map(c=>c.id),'profile','party']);
+  const labels={music:'Сейчас играет',...Object.fromEntries(lobbyCards.map(c=>[c.id,c.title])),profile:'Профиль и друзья',party:'Группа',
     nav:'Фон верхней навигации',guild:'Эмблема гильдии',play:'Фон кнопки Играть',chat:'Чат группы',background:'Фон сцены'};
   const help=document.createElement('p');help.className='we-stage-tip';help.textContent='Тяните виджеты, афиши, профиль и группу. Нажмите на другой элемент, чтобы открыть его свойства в Лобби.';host.querySelector('.we-tools').after(help);
   const widgetPane=host.querySelector('.we-inspector'),pane=document.createElement('section');

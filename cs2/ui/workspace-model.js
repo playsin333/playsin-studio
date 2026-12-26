@@ -1,5 +1,5 @@
 export const tones={
-  graphite:['Мята','#66e4bc'],ice:['Лёд','#87caff'],violet:['Сирень','#c3acff'],
+  graphite:['Чёрно-белая','#f5f5f5'],mint:['Мята','#66e4bc'],ice:['Лёд','#87caff'],violet:['Сирень','#c3acff'],
   copper:['Персик','#ffbc8f'],olive:['Шалфей','#b8ce9d']
 };
 const oldTints={mint:'graphite',blue:'ice',peach:'copper',violet:'violet'};

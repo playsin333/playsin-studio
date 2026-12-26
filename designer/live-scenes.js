@@ -6,6 +6,7 @@ import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js
 import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
 import {loadMatchImages} from './match-card.js';
 import {studioLayers,studioLayerRect} from './lobby-layers.js';
+import {activeCards} from './lobby-cards.js';
 import {rewriteBlocks,addImageDependencies} from './resource-dependencies.js';
 
 const encoder=new TextEncoder(),decoder=new TextDecoder();
@@ -29,9 +30,8 @@ export async function collectLiveScenes(storage,settings,project){
 }
 
 function cardRules(cards,scope,quiet){
-  return cards.map((c,i)=>{
-    const w=Math.round(c.w*19.2),h=Math.round(w*234/330);
-    return scope+' .DotaStudioCard'+i+'{horizontal-align:left;vertical-align:top;x:'+Math.round(c.x*19.2)+'px;y:'+Math.round(c.y*10.8)+'px;width:'+w+'px;height:'+h+'px;visibility:'+(c.visible&&!quiet?'visible':'collapse')+';}';
+  return activeCards(cards).map(c=>{
+    return scope+' .DotaStudioCard'+c.slot+'{horizontal-align:left;vertical-align:top;x:'+c.x+'px;y:'+c.y+'px;width:'+c.w+'px;height:'+c.h+'px;visibility:'+(c.visible&&!quiet?'visible':'collapse')+';}';
   }).join('');
 }
 

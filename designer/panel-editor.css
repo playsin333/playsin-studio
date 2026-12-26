@@ -1,8 +1,8 @@
-:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .skin-surface {
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview,.compare-shot) .skin-surface {
   display:block;position:absolute;padding:0;border:0;border-radius:0;min-width:0;min-height:0;margin:0;background:transparent;overflow:hidden;pointer-events:auto;line-height:0;
 }
-:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .native-bar.skin-surface {inset:0 0 auto;width:100%;height:7.22%}
-:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview) .play.skin-surface {left:auto;right:3.02%;top:auto;bottom:1.94%;width:17.19%;height:4.54%}
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview,.compare-shot) .native-bar.skin-surface {inset:0 0 auto;width:100%;height:7.22%}
+:is(#board,[data-scene-mirror],#ruleThumbnail,#themeScenePreview,.compare-shot) .play.skin-surface {left:auto;right:3.02%;top:auto;bottom:1.94%;width:17.19%;height:4.54%}
 .skin-surface .skin-stock,.skin-surface .skin-face,.skin-surface .skin-tone,.skin-surface .skin-art {
   display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;pointer-events:none;object-fit:fill;background-size:100% 100%;
 }

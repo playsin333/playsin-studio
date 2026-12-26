@@ -41,7 +41,7 @@ export function setupWidgetEditor(settings,persist,refresh){
     </div>
     <div class="we-desk">
       <div class="we-library"><h2>Каталог виджетов</h2>
-        <div class="we-filter"><label>Вид <select id="weScope"><option value="all">Весь каталог</option><option value="scene">В этой сцене</option></select></label></div>
+        <div class="we-filter"><label>Вид <select id="weScope"><option value="all">Весь каталог</option><option value="stars">Избранное</option><option value="scene">В этой сцене</option></select></label></div>
         <div id="weCatalog"></div><small id="weNoWidgets" hidden>В этой сцене пока нет виджетов.</small>
       </div>
       <div class="we-inspector">
@@ -161,6 +161,17 @@ export function setupWidgetEditor(settings,persist,refresh){
     card.append(element('b',null,'Сейчас играет'),element('small',null,'Музыка'));
     card.onclick=()=>select('music');catalog.append(card);buttons.set('music',card);
   }
+  const favoriteKey='studio.widgets.favorites';
+  let favorites=new Set();
+  try{favorites=new Set(JSON.parse(localStorage.getItem(favoriteKey)||'[]'))}catch{}
+  const star=element('button','we-star');
+  star.type='button';star.id='weStar';
+  $('weScope').closest('.we-filter').append(star);
+  star.onclick=()=>{
+    if(favorites.has(selected))favorites.delete(selected);else favorites.add(selected);
+    try{localStorage.setItem(favoriteKey,JSON.stringify([...favorites]))}catch{tell('Не удалось сохранить избранное.')}
+    draw();
+  };
   $('weAddType').onchange=e=>select(e.target.value);
   $('weAdd').onclick=()=>{
     select($('weAddType').value);
@@ -197,13 +208,18 @@ export function setupWidgetEditor(settings,persist,refresh){
     $('weAdd').disabled=visible.has(selected);
     $('weAdd').textContent=visible.has(selected)?'Уже на сцене':'Добавить на сцену';
     for(const [key,b] of buttons){
-      b.hidden=$('weScope').value==='scene'&&!visible.has(key);
+      b.hidden=$('weScope').value==='scene'&&!visible.has(key)||$('weScope').value==='stars'&&!favorites.has(key);
+      b.classList.toggle('is-favorite',favorites.has(key));
       b.setAttribute('aria-pressed',key===selected);
       b.dataset.enabled=visible.has(key);
       if(key==='music')continue;
       checks.get(key).checked=!!config[key];checks.get(key).hidden=key!==selected;
     }
-    $('weNoWidgets').hidden=!!visible.size||$('weScope').value!=='scene';
+    const starred=favorites.has(selected),name=selected==='music'?'Сейчас играет':widgetSpecs[selected][0];
+    star.setAttribute('aria-pressed',String(starred));star.textContent=starred?'★ В избранном':'☆ В избранное';
+    star.title=(starred?'Убрать из избранного · ':'В избранное · ')+name;star.ariaLabel=star.title;
+    $('weNoWidgets').hidden=[...buttons.values()].some(b=>!b.hidden);
+    $('weNoWidgets').textContent=$('weScope').value==='stars'?'Выберите виджет и нажмите «В избранное».':'В этой сцене пока нет виджетов.';
     normalPane.hidden=!!host.dataset.objectSelected||selected==='music';
     musicPane.hidden=!!host.dataset.objectSelected||selected!=='music';
     removeMusic.disabled=!musicEnabled();

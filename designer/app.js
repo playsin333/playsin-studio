@@ -12,6 +12,7 @@ import {bindLoadout} from './loadout.js';
 import {bindPanelEditor} from './panel-editor.js';
 import {panelSpec,skinState} from './panel-skins.js';
 import {defaultLobbyScene as defaults,layerAnchorHeight,studioLayerRect,studioLayers} from './lobby-layers.js';
+import {lobbyCards,activeCards,currentCards,cardRect,maxCardWidth} from './lobby-cards.js';
 import {applySceneWidgets,bindSceneRules,captureSceneWidgets,resolveJournalScene,withSceneWidgets} from './scene-rules.js';
 import {readAbilityMedia} from './heroes.js';
 import {readItemIcons} from './items.js';
@@ -30,7 +31,7 @@ const showInspector=show=>{inspector.hidden=!show;$('toggleProperties').setAttri
 $('closeprops').onclick=()=>{showInspector(false);$('toggleProperties').focus()};
 $('toggleProperties').onclick=()=>{if(!editing)setMode(true);else showInspector(inspector.hidden)};
 
-const catalog=[['patch','Trove of Terror'],['carnival','Dark Carnival'],['quartero','Квортеро']];
+const catalog=lobbyCards.map(c=>[c.id,c.title]);
 const social={profile:['Профиль и друзья','assets/profile-head.webp'],party:['Группа','assets/party-neutral.webp']};
 const project={normal:defaults(),win:defaults(),loss:defaults()};
 let active='normal',selection='background',snap=true,reference=false,drag=null,assetUrl=null,revision=0;
@@ -63,13 +64,16 @@ const db=await new Promise((resolve,reject)=>{
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
 });
 function storage(mode,action){
-  return new Promise((ok,fail)=>{const tx=db.transaction('project',mode);const req=action(tx.objectStore('project'));tx.oncomplete=()=>ok(req.result);tx.onabort=()=>fail(tx.error);});
+  return new Promise((ok,fail)=>{const tx=db.transaction('project',mode,mode==='readwrite'?{durability:'strict'}:{});const req=action(tx.objectStore('project'));tx.oncomplete=()=>ok(req.result);tx.onabort=()=>fail(tx.error);});
 }
+import {finishDraft,saveDraft,validDraft} from './resume.js';
+import {stageComparison} from './comparison.js';
+const recovered=validDraft(await finishDraft(storage).catch(()=>null));
 const saved=await storage('readonly',s=>s.get('scenes'));
 if(saved)for(const key of Object.keys(project)){
   const previous=saved[key];if(previous?.cards?.length!==3)continue;
   const oldDefaults=previous.cards.every((c,i)=>c.x===1558/19.2&&c.y===(i===2?600:100)/10.8&&c.w===330/19.2&&c.visible===(i===1));
-  project[key]={...previous,preset:previous.preset||'stock',cards:!previous.preset&&oldDefaults?defaults().cards:previous.cards};
+  project[key]={...previous,preset:previous.preset||'stock',cards:!previous.preset&&oldDefaults?defaults().cards:currentCards(previous.cards)};
 }
 const model=()=>project[active];
 const lastView=await storage('readonly',s=>s.get('workspaceView'));
@@ -88,7 +92,7 @@ function status(text){
 function save(withWidgets=false){
   rememberScene();document.dispatchEvent(new Event('studio-scene-change'));
   const current=++revision;
-  const written=storage('readwrite',s=>{if(withWidgets)s.put(features,'features');return s.put(project,'scenes')}).then(()=>{if(current===revision){
+  const written=saveDraft(storage,project,active,withWidgets?features:null).then(()=>{if(current===revision){
     const n=$('sceneSaveFeedback');n.textContent='Сохранено';clearTimeout(save.notice);
     save.notice=setTimeout(()=>{n.textContent=''},2200);
   }return true},()=>{status('Ошибка локального сохранения');return false});
@@ -136,8 +140,8 @@ const panelEditor=bindPanelEditor({board:$('board'),model,status,setSceneTranspa
 function layer(id,label,path){
   const item=btn(label,()=>{selection=id;showInspector(true);render();if(catalog.some(([key])=>key===id))focusLayer(id)});item.prepend(photo(path));item.setAttribute('aria-pressed',selection===id);return item;
 }
-const cardArt=id=>'assets/ground-'+(id==='quartero'?'quartero-card':id)+'.webp';
-const cardDestinations={patch:'Открывает карточку Trove of Terror.',carnival:'Открывает страницу события Dark Carnival.',quartero:'Открывает сезон Квортеро.'};
+const cardArt=id=>'assets/ground-'+id+'.webp';
+const cardDestinations={patch:'Открывает карточку Trove of Terror.',carnival:'Открывает магазин события Dark Carnival.'};
 function layers(){
   const pickerLayer=btn('Кнопка «Фон»',()=>inspectSceneObject('picker'));pickerLayer.setAttribute('aria-pressed',String(selection==='picker'));
   $('layerPicker').querySelector('summary').textContent='Слои · '+(widgetKey(selection)?widgetEntries(features,active).find(e=>e.key===widgetKey(selection))?.title||'Виджет':Object.fromEntries(catalog)[selection]||social[selection]?.[0]||panelSpec[selection]?.title||({music:'Сейчас играет',picker:'Кнопка фона',chat:'Чат группы',background:'Фон'})[selection]);
@@ -186,8 +190,7 @@ function rect(id,state=model()){
   if(widgetKey(id))return canvasWidgetRect(features,active,id);
   if(id==='music'&&!state.studioLayers?.music&&musicSide()==='left')return {...studioLayerRect(null,id),x:24};
   if(id==='picker'||id==='music'||social[id])return studioLayerRect(state.studioLayers,id);
-  const row=state.cards[catalog.findIndex(([key])=>key===id)];
-  return {x:row.x*19.2,y:row.y*10.8,w:row.w*19.2,h:row.w*19.2*156/220,visible:row.visible};
+  return activeCards(state.cards).find(card=>card.id===id);
 }
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 function setRect(id,r){
@@ -198,11 +201,16 @@ function setRect(id,r){
   }
   if(id.startsWith('media:')){Object.assign(rect(id),{x:r.x,y:r.y});return rect(id)}
   if(id==='picker'||id==='music'){model().studioLayers=studioLayers({...model().studioLayers,[id]:{x:r.x,y:r.y}});return rect(id)}
-  const state=model(),w=social[id]?r.w:clamp(Math.round(r.w),115,749);
-  const h=social[id]?r.h:w*156/220;
+  const state=model();
+  if(!social[id]){
+    const slot=catalog.findIndex(([key])=>key===id),card=cardRect(slot,r);
+    state.cards=currentCards(state.cards);
+    Object.assign(state.cards[slot],{x:card.x/19.2,y:card.y/10.8,w:card.w/19.2});
+    return card;
+  }
+  const {w,h}=r;
   const x=clamp(Math.round(r.x),0,Math.floor(1920-w)),y=clamp(Math.round(r.y),0,Math.floor(1080-layerAnchorHeight(id,h)));
-  if(social[id])state.studioLayers=studioLayers({...state.studioLayers,[id]:{x,y}});
-  else Object.assign(state.cards[catalog.findIndex(([key])=>id===key)],{x:x/19.2,y:y/10.8,w:w/19.2});
+  state.studioLayers=studioLayers({...state.studioLayers,[id]:{x,y}});
   return {x,y,w,h,visible:r.visible};
 }
 function moveObject(id,r){
@@ -354,26 +362,10 @@ function props(){
   if(selection==='background'){
     heading.textContent='Фон лобби';
     const reset=()=>{checkpoint();model().media=null;delete model().loop;render();save()};
-    const shortcuts=document.createElement('div');
-    shortcuts.className='wallpaper-shortcuts';
-    for(const preset of ['tide','cinder']){
-      const current=!model().media&&model().preset===preset;
-      const choice=btn('',()=>{
-        checkpoint();
-        const scene=model();
-        scene.media=null;scene.preset=current?'stock':preset;
-        delete scene.loop;render();save();
-        pane.querySelector('[data-wallpaper="'+preset+'"]')?.focus({preventScroll:true});
-      });
-      const label=document.createElement('span');
-      label.textContent=presetNames[preset];
-      choice.dataset.wallpaper=preset;
-      choice.setAttribute('aria-pressed',String(current));
-      choice.append(photo('assets/'+preset+'.webp'),label);
-      choice.title=current?'Убрать фон и вернуться к «Графиту»':'Поменять только фон текущей сцены';
-      shortcuts.append(choice);
-    }
-    pane.append(shortcuts);
+    backgroundShelf.mount(pane,model());
+    if(!model().media&&model().preset!=='stock')pane.append(btn('Вернуть стандартный фон',()=>{
+      checkpoint();model().preset='stock';delete model().loop;render();save();
+    }));
     const selected=model().media?.name===milanaFile&&model().media.type==='video/webm';
     const milana=btn('Фон Милана Стар ',async()=>{
       if(selected){reset();$('milanaBackground')?.focus();return}
@@ -436,7 +428,7 @@ function props(){
   const fields=document.createElement('div');fields.className='insfields';
   for(const [key,label] of [['x','X, px'],['y','Y, px'],...(!isSocial?[['w','Ширина, px']]:[])]){
     const l=document.createElement('label'),input=document.createElement('input');l.textContent=label;input.type='number';input.id=key;input.step='1';
-    input.min=key==='w'?115:0;input.max=key==='w'?749:key==='x'?Math.floor(1920-r.w):Math.floor(1080-layerAnchorHeight(id,r.h));
+    input.min=key==='w'?115:0;input.max=key==='w'?maxCardWidth(index):key==='x'?Math.floor(1920-r.w):Math.floor(1080-layerAnchorHeight(id,r.h));
     input.onchange=()=>{if(!Number.isFinite(input.valueAsNumber)){updateFields(r);return}checkpoint();setRect(id,{...rect(id),[key]:input.valueAsNumber});render();save()};
     l.append(input);fields.append(l);
   }
@@ -452,11 +444,11 @@ function props(){
   const reset=btn('По умолчанию',()=>{
     checkpoint();
     if(isSocial)delete model().studioLayers[id];
-    else model().cards[index]=stockCard;
+    else {model().cards=currentCards(model().cards);model().cards[index]=stockCard;}
     render();save();
   });
   reset.id='canvasResetLayer';reset.disabled=isSocial?!studioLayers(model().studioLayers)[id]:
-    ['x','y','w','visible'].every(key=>model().cards[index][key]===stockCard[key]);
+    ['x','y','w','visible'].every(key=>currentCards(model().cards)[index][key]===stockCard[key]);
   reset.title=isSocial?'Вернуть штатное положение':'Вернуть штатное положение, размер и видимость';
   pane.append(reset);
 }
@@ -621,6 +613,7 @@ async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,se
     const pack=await makePack(scene.cards,movie,modules,{mediaWidgets:scene.mediaWidgets,hudOverlay,portraitMovie,heroPortraitMovies,items,abilities,heroIcons,soundOverrides,live,scene:sceneName,studioLayers:scene.studioLayers,panelSkins:scene.panelSkins});
     const name=itemsOnly?'items':portraitOnly?'portrait':modules.includeLobby===false?'modules':live?'live':sceneName;
     const fileName=installToken?'Dota-Studio-'+(itemsOnly?'items':'project')+'-install-'+installToken+'.zip':'Dota-Studio-'+name+'.zip';
+    if(installToken&&!itemsOnly)stageComparison(installToken,scene,sceneName,modules,live);
     savePack(pack,fileName);
     if(!installToken)$('inspectBuilt').hidden=false;
     const completion=installToken?'Сборка готова к установке':'Архив подготовлен';
@@ -634,6 +627,13 @@ document.addEventListener('studio-portrait-export',async e=>{
   try{await exportPack(detail);detail.finish('ZIP портрета подготовлен. Применить его можно в настройках.')}
   catch(err){detail.finish(err.message,false);status('Ошибка сборки: '+err.message)}
 });
+import {makeBackgroundShelf} from './background-shelf.js';
+const backgroundShelf=makeBackgroundShelf({storage,status,apply(value){
+  checkpoint();const scene=model();
+  scene.media=value.media||null;scene.preset=value.preset||'stock';
+  if(value.loop)scene.loop=value.loop;else delete scene.loop;
+  selection='background';render();save();
+}});
 const widgetOverlay=document.createElement('div');widgetOverlay.className='widget-readout';widgetOverlay.id='lobbyWidgets';$('board').append(widgetOverlay);
 bindLoadout(storage);
 const features=await setupSections(storage,status,{model,setSceneTransparency});
@@ -700,3 +700,5 @@ bindScenes({storage,model:()=>({...model(),widgetSnapshot:captureSceneWidgets(fe
 bindSceneRules({storage,features,project,selectScene:selectRuleScene,buildScene:(slot,state)=>exportPack(null,false,null,{state,slot})});
 
 bindProjectTransfer({storage,project,features});
+import {resumeEditing} from './resume.js';
+resumeEditing({status,recovered});

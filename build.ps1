@@ -62,3 +62,13 @@ Copy-Item README.md $OutputDirectory -Force
 Copy-Item LICENSE $OutputDirectory -Force
 New-Item -ItemType Directory -Force "$OutputDirectory/docs" | Out-Null
 Copy-Item docs/* "$OutputDirectory/docs" -Recurse -Force
+# The Windows archive contains the runtime and guides. Source-only links belong to the repository.
+foreach($relative in 'README.md','docs/ASSETS.md','licenses/Assets.md'){
+    $file=(Resolve-Path -LiteralPath (Join-Path $OutputDirectory $relative)).Path
+    $markdown=[IO.File]::ReadAllText($file)
+    $markdown=$markdown -replace '\]\((?:\.\./)?((?:desktop|designer|tools)/[^)]+)\)','](https://github.com/playsin333/playsin-studio/blob/main/$1)'
+    if(!$WithCs2 -and !$Cs2Local){
+        $markdown=$markdown -replace '\]\(cs2/README.md\)','](https://github.com/playsin333/playsin-studio/blob/main/cs2/README.md)'
+    }
+    [IO.File]::WriteAllText($file,$markdown,[Text.UTF8Encoding]::new($false))
+}

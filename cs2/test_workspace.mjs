@@ -6,6 +6,10 @@ import {applicationOptions,tones,visibleMedia,legacyBanner} from './ui/workspace
 
 const defaults={tone:'graphite',compactUI:false,startPage:'last',lessMotion:false};
 assert.deepEqual(applicationOptions(null,null,'cs2'),defaults);
+assert.deepEqual(applicationOptions(null,null,'dota'),defaults);
+assert.deepEqual(tones[defaults.tone],['Чёрно-белая','#f5f5f5']);
+assert.equal(tones.mint[1],'#66e4bc');
+assert.equal(applicationOptions({tone:'mint'},null,'dota').tone,'mint');
 const prev={tint:'blue',compactUI:true,startPage:'cs2',playRate:'still'};
 assert.deepEqual(applicationOptions({},prev,'cs2','olive',true),{tone:'ice',compactUI:true,startPage:'cs2',lessMotion:true});
 assert.equal(applicationOptions({},prev,'dota','olive').tone,'olive');

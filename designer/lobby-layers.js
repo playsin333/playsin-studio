@@ -1,7 +1,8 @@
+import {defaultLobbyCards} from './lobby-cards.js';
 // Display coordinates in the 1920 × 1080 Panorama canvas.
 const bounds={music:{x:1556,y:838,w:340,h:116},picker:{x:908,y:66,w:104,h:42},profile:{x:32,y:100,w:366,h:889},party:{x:32,y:989,w:366,h:70}};
 export function defaultLobbyScene(){
-  return {media:null,preset:'stock',studioLayers:{},cards:[99,349,599].map(y=>({x:1532/19.2,y:y/10.8,w:330/19.2,visible:true}))};
+  return {media:null,preset:'stock',studioLayers:{},cards:defaultLobbyCards()};
 }
 // Keep the entire identity card visible, even when the empty friends list extends below the canvas.
 export const layerAnchorHeight=(key,height)=>key==='profile'?318:height;

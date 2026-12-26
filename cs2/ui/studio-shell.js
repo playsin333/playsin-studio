@@ -20,8 +20,8 @@ function mountPreferences(){
     <section class="appCard appLook">
       <h2>Интерфейс</h2>
       <div class="appColor">
-        <div><strong>Цвет акцента</strong><small>Один для Dota 2 и CS2</small></div>
-        <div class="appPalette" role="group" aria-label="Цвет акцента">
+        <div><strong>Тема Studio</strong><small id="toneLabel"></small></div>
+        <div class="appPalette" role="group" aria-label="Тема Studio">
           ${Object.entries(tones).map(([id,[label,color]])=>`<button type="button" title="${label}" aria-label="${label}" data-tint="${id}" style="--chip:${color}">${ico('tick',16)}</button>`).join('')}
         </div>
       </div>
@@ -82,7 +82,9 @@ function bindAppearance(){
   }
   narrow.addEventListener('change',layout);
   function paint(){
-    const color=tones[prefs.tone][1];
+    const [label,color]=tones[prefs.tone];
+    $('#toneLabel').textContent=label;
+    body.dataset.tone=prefs.tone;
     body.style.setProperty('--accent',color);
     body.classList.toggle('low-motion',prefs.lessMotion);
     layout();

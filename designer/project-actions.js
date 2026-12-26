@@ -40,12 +40,21 @@ export function bindProjectActions(build, notify) {
   backup.onclick = () => bridge?.postMessage('restoreBackup');
   bridge?.addEventListener('message',e => {
     const reply = e.data;
+    if(reply?.type==='updateProgress'){
+      for(const b of all('[data-native=updates]')){b.disabled=reply.busy;b.textContent=reply.title}
+      return;
+    }
     if (reply?.type === 'installStatus') {
       state = reply.state; slot = reply.slot || state; hasBackup = !!reply.hasBackup;
     } else if (reply?.type === 'fontStatus') {
       font = reply.state;
     } else if (reply?.type === 'projectInstall' && pending && reply.token === pending) {
       pending = null; feedback(reply.message); refresh();
+      if(reply.state==='installed'){
+        const check=document.createElement('button');check.type='button';check.textContent='Проверить установку';
+        check.onclick=()=>bridge.postMessage('inspectInstalled');
+        document.querySelector('.home-status [data-project-feedback]')?.append(check);
+      }
     } else if (reply?.type === 'projectRollback') {
       feedback(reply.message); refresh();
     } else if (reply?.type === 'itemInstall') {

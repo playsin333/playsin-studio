@@ -2,6 +2,7 @@ import {bindBackgroundChoices} from './background-choices.js';
 import {buildPanelSurface,createSkinPainter,placeGuild} from './panel-editor.js';
 import {arrangement,paintWidgets,widgetConfig,widgetEntries,widgetSpecs} from './widgets.js';
 import {studioLayerRect} from './lobby-layers.js';
+import {activeCards} from './lobby-cards.js';
 import {heroCatalog} from './abilities-pack.js';
 import {visibleMatches} from './match-feed.js';
 import {wallpaperKey} from './lobby-presets.js';
@@ -242,9 +243,9 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
         if(layer){const r=studioLayerRect(state.studioLayers,layer);Object.assign(clone.style,{position:'absolute',left:r.x/19.2+'%',top:r.y/10.8+'%',width:r.w/19.2+'%',height:r.h/10.8+'%',padding:0,border:0})}
         box.append(clone);
       }
-      for(const [i,c] of state.cards.entries()){
-        if(!c.visible)continue;const img=new Image();img.alt='';img.src='assets/ground-'+['patch','carnival','quartero-card'][i]+'.webp';
-        Object.assign(img.style,{position:'absolute',left:c.x+'%',top:c.y+'%',width:c.w+'%',height:c.w*156/220*16/9+'%',objectFit:'contain'});box.append(img);
+      if(!features.quietLobby)for(const card of activeCards(state.cards)){
+        if(!card.visible)continue;const img=new Image();img.alt='';img.src=card.src;
+        Object.assign(img.style,{position:'absolute',left:card.x/19.2+'%',top:card.y/10.8+'%',width:card.w/19.2+'%',height:card.h/10.8+'%',objectFit:'contain'});box.append(img);
       }
       const overlay=el('div'),slot=row?.scene||key;box.append(overlay);paintWidgets(overlay,widgetEntries(withSceneWidgets(features,slot,state.widgetSnapshot),slot));
       box.ariaLabel='Предпросмотр сцены «'+title(key)+'»';

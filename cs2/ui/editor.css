@@ -71,7 +71,12 @@ input#position{flex:1}#position::-webkit-slider-thumb{width:11px;height:11px;bac
 .tabs button[aria-selected=true] svg{color:var(--accent)}
 #count{font-size:12px;font-weight:500;color:var(--mute)}
 .library{margin:14px -3px 13px;padding:2px 3px;display:flex;flex-direction:column;gap:7px;overflow:auto;max-height:clamp(195px,32vh,385px)}
-.choice{padding:8px;border-radius:10px;justify-content:flex-start;text-align:left;width:100%;min-height:63px;gap:11px;border-color:#303942;background:#1e2429}
+.choice{display:flex;align-items:center;padding:6px;border-radius:10px;width:100%;min-height:63px;gap:4px;border:1px solid #303942;background:#1e2429}
+.choiceOpen{flex:1;min-width:0;padding:0;gap:8px;justify-content:flex-start;text-align:left}
+.choiceOpen svg,#onlyStars[aria-pressed=true],.favoriteMedia[aria-pressed=true]{color:var(--accent)}
+.favoriteMedia{color:var(--mute);font-size:20px;min-width:28px;padding:0}
+#onlyStars{margin-left:auto;color:var(--mute)}
+.saveState.unsaved{color:var(--warn)}
 .choice[aria-pressed=true]{border-color:color-mix(in srgb,var(--accent) 78%,transparent);background:var(--wash)}
 .choice img,.choice video{width:80px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;flex-shrink:0;background:#11171b}
 .choice span{min-width:0;display:block;flex:1}.choice strong{display:block;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600;white-space:nowrap}
@@ -126,6 +131,18 @@ progress{display:block;appearance:none;width:100%;height:5px;border:0;margin:0 0
 .backgroundActions{display:flex;gap:8px;align-items:stretch}
 .backgroundActions button{min-width:0;padding:0 10px;min-height:40px}
 .backgroundActions #build{flex:1}
+#clipPicker{color:var(--text);background:var(--surface);width:min(610px,94vw);max-height:94vh;padding:20px 22px;border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 90px #0009}
+#clipPicker::backdrop{background:#05080bbf;backdrop-filter:blur(4px)}
+#clipMovie{margin:12px auto;width:100%;max-height:42vh;aspect-ratio:16/9;display:block;border-radius:9px;background:#090e12}
+#clipName{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#clipSeconds{width:96px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);margin-left:7px}
+#clipFrom{font-variant-numeric:tabular-nums;color:var(--accent)}
+.clipSeek,.clipButtons,.clipAdvice{display:flex;align-items:center;gap:12px}
+.clipSeek{margin:8px 0}.clipSeek button{padding:0 10px;min-height:30px}
+.clipAdvice{min-height:42px;justify-content:space-between}
+#clipNote.dimIntro{color:var(--warn)}
+.clipButtons{justify-content:flex-end;margin-top:12px}
+@media(max-height:650px){#clipPicker{padding:12px 16px}#clipMovie{max-height:34vh;margin:7px auto}.clipButtons{margin-top:5px}}
 @media(max-width:1260px){.backgroundActions:has(#removeBackground:not([hidden])) button{font-size:12px;padding:0 7px}.backgroundActions:has(#removeBackground:not([hidden])) svg{display:none}}
 #safety:hover{background:transparent;color:var(--accent)}
 #safety svg{transition:transform .15s ease}
@@ -162,3 +179,17 @@ progress{display:block;appearance:none;width:100%;height:5px;border:0;margin:0 0
 }
 :host-context(.low-motion) *,:host-context(.low-motion) *:before,:host-context(.low-motion) *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+:host-context(body[data-tone=graphite]){
+  --bg:#101010;--surface:#1a1a1a;--inner:#252525;--line:#353535;
+  --text:#f5f5f5;--mute:#b8b8b8;--dim:#999;--tint:#2c2c2c;--edge:#606060
+}
+:host-context(body[data-tone=graphite]) :is(.tabs,#presets,.segments){background:#111}
+:host-context(body[data-tone=graphite]) :is(.tabs button[aria-selected=true],#presets button.active,.segments button.active){background:#303030}
+:host-context(body[data-tone=graphite]) :is(.switch input:not(:checked),.toggle input:not(:checked)){background-color:#444}
+
+:host-context(body[data-tone=graphite]) :is(.player,.outline,.choice:not([aria-pressed=true]),.config select){background:var(--surface);border-color:var(--line);color:var(--text)}
+:host-context(body[data-tone=graphite]) :is(.choice:not([aria-pressed=true]),.config select){background:var(--inner)}
+:host-context(body[data-tone=graphite]) .outline:hover:not(:disabled){background:#2a2a2a;border-color:#555}
+:host-context(body[data-tone=graphite]) :is(.player button,.choice small,.switch>svg){color:#ccc}
+:host-context(body[data-tone=graphite]) .switch input:not(:checked):before{background:#eee}

@@ -4,6 +4,7 @@ import {itemCatalog} from './items-pack.js';
 import {hudThemes,normaliseHudScale} from './hud-pack.js';
 import {soundEvents} from './sound-pack.js';
 import {defaultLobbyScene} from './lobby-layers.js';
+import {currentCards,lobbyCards} from './lobby-cards.js';
 import {arrangement,widgetConfig,widgetSpecs} from './widgets.js';
 
 export const sceneTitles={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
@@ -15,7 +16,7 @@ const itemIcons=new Map(itemCatalog.map(i=>[i.key,i.icon]));
 const slots=Object.keys(sceneTitles);
 const partGroups={background:'Фон лобби',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',hud:'Рамка HUD',portraits:'Портреты',heroIcons:'Иконки героев',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
 import {presetNames} from './lobby-presets.js';
-const panelNames={nav:'Верхняя панель',guild:'Гильдия',play:'Играть'};
+const panelNames={nav:'Верхняя панель',guild:'Гильдия',play:'Играть',profile:'Профиль',search:'Поиск',navLogo:'Логотип'};
 const field=(path,value)=>({path,value});
 
 export function themeParts(data){
@@ -32,9 +33,14 @@ export function themeParts(data){
     for(const [key,skin] of Object.entries(state.panelSkins||{})){
       add('panels',slot+'/'+key,title+' · '+panelNames[key],[field([...prefix,'panelSkins',key],skin)]);
     }
-    const cardsChanged=state.cards.some((c,i)=>Object.keys(stock.cards[i]).some(k=>c[k]!==stock.cards[i][k]));
+    if(state.mediaWidgets?.length){
+      add('widgets','media/'+slot,title+' · Картинки и GIF ('+state.mediaWidgets.length+')',
+        [field([...prefix,'mediaWidgets'],state.mediaWidgets)]);
+    }
+    const cards=currentCards(state.cards);
+    const cardsChanged=lobbyCards.some((_,i)=>Object.keys(stock.cards[i]).some(k=>cards[i][k]!==stock.cards[i][k]));
     if(cardsChanged||Object.keys(state.studioLayers||{}).length){
-      add('layout',slot,title,[field([...prefix,'cards'],state.cards),field([...prefix,'studioLayers'],state.studioLayers)]);
+      add('layout',slot,title,[field([...prefix,'cards'],cards),field([...prefix,'studioLayers'],state.studioLayers)]);
     }
   }
   for(const [key,[title]] of Object.entries(widgetSpecs)){

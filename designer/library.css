@@ -1,0 +1,43 @@
+/* Collections, comparison and the background shelf share the editor palette. */
+#themesPage [hidden],#weCatalog [hidden],#weNoWidgets[hidden],.home-transfer:empty{display:none!important}
+#themesPage .themes-heading{margin-bottom:18px}
+.library-bar,.compare-head,.shelf-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.library-bar{border-block:1px solid var(--rim,#333d46);padding:10px 0;margin-bottom:18px}
+.library-bar button{font-size:13px;background:transparent;border-color:transparent;padding:8px 13px;color:#b9c5cf}
+.library-bar button[aria-pressed=true],.library-bar button:hover{background:var(--wash);color:var(--accent);border-color:var(--active-edge)}
+#featurePage #compareHome{margin:0;padding:10px 13px;color:var(--accent);background:var(--wash);border-color:var(--active-edge);font-size:14px}
+#featurePage #compareHome:hover{filter:brightness(1.16)}
+#noStars,#compareInfo,.studio-pop p,.studio-pop output{color:#afbdcc;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.compare-head h2{flex:1;min-width:170px}
+.studio-pop output:not(:empty),.home-transfer:not(:empty){display:block;color:var(--accent);margin:10px 0;font-size:13px}
+#themesPage .theme-card-actions .library-star{font:22px/1 "Segoe UI Symbol",sans-serif;min-height:32px;padding:4px 8px}
+.library-star[aria-pressed=true],#themesPage .theme-card-actions .library-star[aria-pressed=true],.we-star[aria-pressed=true],.we-catalog-card.is-favorite b:before{color:#f7ce77}
+.we-catalog-card.is-favorite b:before{content:'★ ';font-size:11px}
+.we-star{font-size:12px;padding:5px 8px;white-space:nowrap;margin:4px 0}
+#weCatalog .we-catalog-card{overflow-wrap:anywhere;white-space:normal}
+#themeStatus{overflow-wrap:anywhere}
+.studio-pop{box-sizing:border-box;width:min(510px,94vw);max-height:91dvh;background:#191e25;color:#eff3f8;border:1px solid #3b4652;border-radius:16px;padding:22px;overflow:auto;box-shadow:0 24px 80px #0007}
+.studio-pop::backdrop{background:#070b10cf}
+.studio-pop h2{font-size:21px;letter-spacing:-.02em;color:inherit;margin:0;text-transform:none}
+.compare-head{justify-content:space-between}
+.compare-head button{font-size:20px;padding:4px 10px}
+#compareDialog{width:min(1370px,96vw)}
+.compare-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.compare-pair h3{margin:18px 0 10px;text-transform:none;letter-spacing:0;font:600 14px/1.4 "Segoe UI",sans-serif;color:#dbe5ed}
+.compare-pair section:last-child h3{color:var(--accent)}
+.compare-shot{aspect-ratio:16/9;position:relative;overflow:hidden;isolation:isolate;container-type:inline-size;border-radius:8px;background:#0e151b;pointer-events:none}
+.compare-shot .theme-back{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.compare-shot .theme-card{object-fit:fill}
+.theme-picture{z-index:4;object-fit:contain}
+#compareInfo{margin:15px 0 0}
+#backgroundShelf{width:min(850px,93vw)}
+.shelf-tools{margin:6px 0 10px}
+.shelf-tools button{flex:auto;font-size:12px;min-width:94px}
+.shelf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:18px}
+.shelf-grid section{border:1px solid var(--rim);background:#12171e;overflow:hidden;border-radius:10px}
+.shelf-grid button{display:block;width:100%;white-space:normal;overflow-wrap:anywhere;font-size:13px;text-align:left;background:none;border:0}
+.shelf-grid button:hover{background:var(--wash)}
+.shelf-grid button:last-child{font-size:12px;color:#aab8c5}
+.shelf-grid img{display:block;aspect-ratio:16/9;width:100%;object-fit:cover;border-radius:6px;margin-bottom:8px}
+.home-status [data-project-feedback] button{margin:4px 0;display:block;font-size:12px}
+@media(max-width:850px){.compare-pair{grid-template-columns:1fr}.library-bar button{padding:7px 10px}.studio-pop{padding:16px}}

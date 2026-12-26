@@ -16,7 +16,8 @@
         function updatePosters(open){
             var home=open && dashboard.BHasClass('OnHomePage');
             if(home && (!anchor || !anchor.IsValid()))
-                anchor=dashboard.FindChildTraverse('QuarteroCell') || dashboard.FindChildTraverse('DotaStudioCandyShop');
+                anchor=dashboard.FindChildTraverse('PlaysinCarnivalCell') ||
+                    dashboard.FindChildTraverse('QuarteroCell') || dashboard.FindChildTraverse('DotaStudioCandyShop');
             var group=home && anchor && anchor.GetParent(), next=[];
             if(group && group.IsValid()){
                 var scale=dashboard.actualuiscale_x || 1;

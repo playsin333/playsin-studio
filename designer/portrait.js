@@ -378,9 +378,9 @@ export async function bindPortrait(storage){
   };
   $('choosePortrait').onclick=$('emptyChoosePortrait').onclick=()=>$('portraitFile').click();
   $('samplePortrait').onclick=()=>add(async()=>{
-    const response=await fetch('assets/torii.webp',{mode:'same-origin'});
+    const response=await fetch('assets/neutral.webp',{mode:'same-origin'});
     if(!response.ok)throw Error('Не удалось открыть пример. Выберите свой файл.');
-    return new File([await response.blob()],'Тории.webp',{type:'image/webp'});
+    return new File([await response.blob()],'Графит.webp',{type:'image/webp'});
   });
   $('portraitFile').onchange=e=>{const file=e.target.files[0];e.target.value='';return add(file)};
   const drop=$('portraitDrop');
