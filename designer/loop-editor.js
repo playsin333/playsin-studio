@@ -1,4 +1,4 @@
-import {timelineSource,normaliseLoop,paintFrame,seconds} from './loop-media.js';
+import {timelineSource,normaliseLoop,paintFrame,seconds,isMoving} from './loop-media.js';
 
 export async function editLoop({source,loop,title,crop,save}){
   if(document.getElementById('loopEditor'))return;
@@ -8,13 +8,19 @@ export async function editLoop({source,loop,title,crop,save}){
   const q=selector=>dialog.querySelector(selector),canvas=q('canvas'),cursor=q('[data-cursor]');
   const start=q('[data-start]'),end=q('[data-end]'),status=q('[data-status]'),apply=q('[data-save]');
   const rail=q('.loop-rail'),play=q('[data-play]'),seam=q('[data-seam]');
+  const still=typeof source!=='string'&&!isMoving(source);
+  if(still){
+    q('#loopHeading').textContent='Просмотр фона';
+    q('fieldset').hidden=true;apply.hidden=true;
+  }
   canvas.width=crop?477:640;canvas.height=crop?435:360;q('.loop-source').textContent=title;
   let media=null,duration=0,point=0,raf=0,mode='',playingSince=0,painted=false,painting=false,pending=null,closed=false,saving=false;
   function stop(){
     mode='';cancelAnimationFrame(raf);raf=0;play.textContent='Воспроизвести';seam.textContent='Проверить стык';
   }
   dialog.addEventListener('close',()=>{closed=true;stop();media?.close();dialog.remove();},{once:true});
-  q('[data-close]').onclick=()=>dialog.close();
+  q('[data-close]').onclick=()=>{if(!saving)dialog.close()};
+  dialog.oncancel=e=>{if(saving)e.preventDefault()};
   function range(){return normaliseLoop({start:start.valueAsNumber,end:end.valueAsNumber},duration);}
   function showRange(){
     let chosen;
@@ -88,14 +94,20 @@ export async function editLoop({source,loop,title,crop,save}){
   play.onclick=()=>run('play');seam.onclick=()=>run('seam');
   q('[data-full]').onclick=()=>{stop();start.value='0';end.value=duration.toFixed(3);showRange();paint(0);};
   apply.onclick=async()=>{
-    if(saving)return;const r=showRange();if(!r)return;stop();saving=true;apply.disabled=true;
+    if(saving||still)return;const r=showRange();if(!r)return;stop();saving=true;apply.disabled=true;
+    q('fieldset').disabled=true;q('[data-close]').disabled=true;
     try{await save(r.start===0&&Math.abs(r.end-duration)<.0011?null:r);dialog.close();}
-    catch(e){saving=false;apply.disabled=false;status.textContent=e.message;}
+    catch(e){saving=false;apply.disabled=false;q('fieldset').disabled=false;q('[data-close]').disabled=false;status.textContent=e.message;}
   };
   try{
     const opened=await timelineSource(source);
     if(closed){opened.close();return;}
     media=opened;duration=media.duration;
+    if(still){
+      await paint(0);
+      if(painted){status.textContent='Изображение · кадр 16:9';q('[data-close]').focus()}
+      return;
+    }
     const r=normaliseLoop(loop,duration)||{start:0,end:duration};
     start.max=end.max=cursor.max=duration.toFixed(3);start.value=r.start.toFixed(3);end.value=r.end.toFixed(3);
     q('fieldset').disabled=false;showRange();await paint(r.start);

@@ -1,4 +1,4 @@
-import {desaturation} from './backdrop-contrast.js';
+import {brightness,desaturation} from './backdrop-contrast.js';
 import {validateMediaWidget} from './media-widgets.js';
 import {profileOptions} from './profile-options.js';
 import {backgroundKeys,pickerSettings} from './background-choices.js';
@@ -37,6 +37,7 @@ function safeSettings(input,includePrivate){
   out.personalAbilityIcons=input.personalAbilityIcons===true;
   for(const k of ['ownRank','statSite','autoAccept','accept','clock','english','lessMotion','eventMapFix','confirmationMeme','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
   out.backgroundDesaturation=desaturation(input);
+  out.backgroundBrightness=brightness(input);
   out.sceneRules=normaliseSceneRules(input.sceneRules);
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
   out.sceneRulesLive=input.sceneRulesLive===true;
@@ -140,7 +141,8 @@ export async function decodeProject(file){
   valid(header.length===44&&['DSTUDIO8',magic,'DSTUDIO6','DSTUDIO5','DSTUDIO4','DSTUDIO3','DSTUDIO2','DSTUDIO1'].includes(new TextDecoder().decode(header.slice(0,8))),'Это не поддерживаемый файл проекта Playsin Studio.');
   const size=new DataView(header.buffer).getUint32(8,true);valid(size>0&&size<=maxMeta&&44+size<=file.size);
   const bytes=await file.slice(44,44+size).arrayBuffer();
-  valid(hex(await hash(bytes))===hex(header.slice(12)),'Описание проекта повреждено.');
+  const manifestId=hex(await hash(bytes));
+  valid(manifestId===hex(header.slice(12)),'Описание проекта повреждено.');
   const meta=JSON.parse(new TextDecoder().decode(bytes));
   valid(isObject(meta)&&typeof meta.withHistory==='boolean'&&Array.isArray(meta.media)&&Array.isArray(meta.library)&&isObject(meta.scenes));
   const blobs=[];let offset=44+size;
@@ -200,7 +202,9 @@ export async function decodeProject(file){
     const key=row.key===undefined?'scene:'+crypto.randomUUID():row.key;
     valid(typeof key==='string'&&sceneKey.test(key)&&!libraryKeys.has(key),'Повреждён идентификатор сохранённой сцены.');
     libraryKeys.add(key);
-    library.push({key,name:row.name,time:row.time,origin:row.origin,state:await readScene(row.state)});
+    // The verified manifest covers the attachment digests. Reapplying this exact
+    // theme can reuse its own unedited snapshots without trusting a foreign key.
+    library.push({key,name:row.name,time:row.time,origin:row.origin,state:await readScene(row.state),themeSource:manifestId+'/'+key});
   }
   function unpackPortrait(p){
     valid(isObject(p)&&typeof p.enabled==='boolean'&&[p.x,p.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&Number.isFinite(p.zoom)&&p.zoom>=1&&p.zoom<=2&&p.attachment!=null,'Повреждены параметры портрета.');
@@ -358,7 +362,7 @@ export function bindProjectTransfer({storage,project,features}){
     finally{busy=false;buttons.forEach(id=>$(id).disabled=false)}
   }
   async function readProject(){
-    const map=await snapshot('readonly'),library=(map.get('sceneLibraryIndex')||[]).map(row=>({key:row.key,name:row.name,time:row.time,origin:row.scene,state:map.get(row.key)}));
+    const map=await snapshot('readonly'),library=(map.get('sceneLibraryIndex')||[]).map(row=>({key:row.key,name:row.name,time:row.time,origin:row.scene,state:map.get(row.key),themeSource:row.themeSource}));
     return {activeScene:map.get('workspaceView')?.scene||'normal',features:map.get('features')||features,scenes:map.get('scenes')||project,portrait:map.get('portrait'),heroPortraits:map.get('heroPortraits'),items:map.get('itemIcons'),heroIcons:map.get('heroIcons'),abilities:map.get('abilityIcons'),abilityGifs:map.get('abilityGifs'),abilityGifEdits:map.get('abilityGifEdits'),abilityAnimations:map.get('abilityAnimations'),soundOverrides:map.get('soundOverrides'),hudOverlay:map.get('hudOverlay'),library};
   }
   const previewParts=bindThemes({storage,project,features,decode:decodeProject,encode:encodeProject,readProject});
@@ -407,7 +411,7 @@ export function bindProjectTransfer({storage,project,features}){
       if(Object.keys(next.soundOverrides).length)s.put(next.soundOverrides,'soundOverrides');
       const index=next.library.map(row=>{
         const key=row.key;s.put(row.state,key);
-        return {key,name:row.name,time:row.time,scene:row.origin,media:row.state.media?.name||''};
+        return {key,name:row.name,time:row.time,scene:row.origin,media:row.state.media?.name||'',themeSource:row.themeSource};
       });s.put(index,'sceneLibraryIndex');
     });reload();
   });

@@ -8,6 +8,8 @@ using System.Web.Script.Serialization;
 internal sealed class ModProfileInfo {
     public string id,name,blocked;
     public int enabled,disabled;
+    public string[] files;
+    public bool menuUpdate;
 }
 
 // Only package identities and switch positions are stored. No VPKs, absolute
@@ -24,6 +26,7 @@ internal static class ModProfiles {
     static readonly StringComparer Equal=StringComparer.OrdinalIgnoreCase;
     static readonly char[] InvalidNameChars=Path.GetInvalidFileNameChars().Where(c=>c!=':').ToArray();
     const int MaxSize=2*1024*1024;
+    const string Menu="pak02_dir.vpk";
     const string Cancelled="Изменения отменены.";
     static string Name(string input){
         string s=(input??"").Trim();
@@ -88,23 +91,66 @@ internal static class ModProfiles {
         if(p==null)throw new IOException("Профиль изменён или удалён. Обновите список.");
         return p;
     }
+    // The slot name alone does not establish ownership. Accept only the
+    // verified Studio package from this installation, including a disabled one.
+    static InstalledMod StudioMenu(ILookup<string,InstalledMod> lookup){
+        var rows=lookup[Menu];
+        var m=rows.FirstOrDefault();
+        return m!=null&&!rows.Skip(1).Any()&&m.owner=="studio"&&String.IsNullOrEmpty(m.blocked)&&m.hash!=null?m:null;
+    }
+    static Entry OutdatedMenu(Profile profile,InstalledMod menu){
+        return menu==null?null:profile.entries.FirstOrDefault(e=>Equal.Equals(e.file,Menu)&&e.hash!=menu.hash);
+    }
     static string Blocked(Profile profile,ILookup<string,InstalledMod> lookup){
+        var outdated=OutdatedMenu(profile,StudioMenu(lookup));
         foreach(var e in profile.entries){
+            if(e==outdated)continue;
             var rows=lookup[e.file];
             var m=rows.FirstOrDefault();
             if(m==null)return "Нет файла "+e.file+". Верните мод или сохраните профиль заново.";
             if(!String.IsNullOrEmpty(m.blocked)||rows.Skip(1).Any())return "Переключение "+e.file+" недоступно. Проверьте пакет.";
             if(m.hash!=e.hash)return "Файл "+e.file+" изменён. Верните исходную версию или сохраните профиль заново.";
         }
-        return null;
+        return outdated==null?null:"Оформление pak02 изменилось. Обновите его в профиле или верните прежнюю сборку.";
     }
     internal static List<ModProfileInfo> List(string game,string data,List<InstalledMod> mods=null){
         if(String.IsNullOrEmpty(game))return new List<ModProfileInfo>();
         var profiles=Read(Contents(Storage(game,data)));
         if(profiles.Count==0)return new List<ModProfileInfo>();
         var lookup=(mods??PackInspection.InstalledMods(game,data)).ToLookup(m=>m.name,Equal);
+        var menu=StudioMenu(lookup);
         return profiles.Select(p=>new ModProfileInfo{id=p.id,name=p.name,enabled=p.entries.Count(e=>e.enabled.Value),
+            files=p.entries.Select(e=>e.file).ToArray(),menuUpdate=OutdatedMenu(p,menu)!=null,
             disabled=p.entries.Count(e=>!e.enabled.Value),blocked=Blocked(p,lookup)}).ToList();
+    }
+    internal static string UpdateMenu(string game,string data,string hash,string[] ids,Func<string,bool> confirm){
+        InstalledModsManager.Folder(game);
+        string file=Storage(game,data);
+        using(Lock(data))
+        using(InstalledModsManager.SlotLock(Menu,game,data)){
+            string before=Contents(file);
+            var profiles=Read(before);
+            var requested=new HashSet<string>(ids,Equal);
+            var chosen=profiles.Where(p=>requested.Contains(p.id)).ToList();
+            if(chosen.Count==0||chosen.Count!=ids.Length)
+                throw new IOException("Список профилей изменился. Выберите профили ещё раз.");
+            var menu=StudioMenu(PackInspection.InstalledMods(game,data).ToLookup(m=>m.name,Equal));
+            if(menu==null||menu.hash!=hash||chosen.Any(p=>OutdatedMenu(p,menu)==null))
+                throw new IOException("Оформление изменилось или не принадлежит Studio. Обновите список модов.");
+            string names=String.Join("\n",chosen.Take(10).Select(p=>"• "+p.name+" — pak02 "+(OutdatedMenu(p,menu).enabled.Value?"включён":"отключён")));
+            if(chosen.Count>10)names+="\nЕщё профилей — "+(chosen.Count-10)+".";
+            if(!confirm("Использовать текущее оформление Studio в выбранных профилях ("+chosen.Count+")?\n\n"+names+
+                "\n\nИзменится только привязка к "+Menu+". Все переключатели, остальные пакеты и файлы игры останутся как есть."))return Cancelled;
+            InstalledModsManager.Folder(game);
+            var latest=StudioMenu(PackInspection.InstalledMods(game,data).ToLookup(m=>m.name,Equal));
+            if(latest==null||latest.hash!=hash)throw new IOException("Пакет оформления изменился. Проверьте список ещё раз.");
+            foreach(var p in chosen){
+                OutdatedMenu(p,menu).hash=hash;
+                p.id=Guid.NewGuid().ToString("N");
+            }
+            Write(file,before,profiles);
+            return "Оформление обновлено в профилях — "+chosen.Count+". Настройки остальных модов сохранены.";
+        }
     }
     internal static string Save(string game,string data,string name,Func<string,bool> confirm){
         name=Name(name);
@@ -148,6 +194,11 @@ internal static class ModProfiles {
     static string Stamp(IEnumerable<InstalledMod> mods){
         return new JavaScriptSerializer().Serialize(mods.Select(m=>new{m.name,m.hash,m.enabled,m.owner,m.blocked}));
     }
+    static string Outside(Profile profile,List<InstalledMod> mods){
+        var included=new HashSet<string>(profile.entries.Select(e=>e.file),Equal);
+        var extra=mods.Where(m=>m.enabled&&!included.Contains(m.name)).Select(m=>m.name).ToArray();
+        return extra.Length==0?"":"Включены вне профиля ("+extra.Length+") — "+String.Join(", ",extra.Take(6))+(extra.Length>6?"…":".");
+    }
     static string Prompt(Profile profile,List<InstalledMod> changes,List<InstalledMod> mods,string folder){
         var lines=new List<string>{"Применить профиль «"+profile.name+"»?",folder,""};
         foreach(bool on in new[]{true,false}){
@@ -155,7 +206,11 @@ internal static class ModProfiles {
             if(names.Length>0)lines.Add((on?"Включить":"Отключить")+" ("+names.Length+") — "+String.Join(", ",names.Take(6))+(names.Length>6?"…":""));
         }
         if(changes.Any(m=>m.owner=="external"))lines.Add("Среди них есть сторонние пакеты.");
-        if(mods.Count>profile.entries.Length)lines.Add("Пакеты вне профиля останутся как есть.");
+        if(mods.Count>profile.entries.Length){
+            lines.Add("Пакеты вне профиля останутся как есть.");
+            var extra=Outside(profile,mods);
+            if(extra.Length>0)lines.Add(extra);
+        }
         if(changes.Any(m=>!m.enabled&&m.legacyCounter))lines.Add(PackInspection.LegacyCounterWarning);
         var overlaps=PackInspection.ProfileOverlaps(changes,folder);
         if(overlaps.Count>0){
@@ -193,7 +248,9 @@ internal static class ModProfiles {
                 // Disable first so competing variants are never both enabled during a switch.
                 var changes=mods.Where(m=>targets.ContainsKey(m.name)&&targets[m.name]!=m.enabled)
                     .OrderByDescending(m=>m.enabled).ToList();
-                if(changes.Count==0)return "Моды уже соответствуют профилю «"+profile.name+"».";
+                string extra=Outside(profile,mods);
+                if(changes.Count==0)return extra.Length==0?"Моды уже соответствуют профилю «"+profile.name+"».":
+                    "В самом профиле «"+profile.name+"» изменений нет. "+extra;
                 if(!confirm(Prompt(profile,changes,mods,folder)))return Cancelled;
                 requireClosed();
                 InstalledModsManager.Folder(game);
@@ -216,7 +273,7 @@ internal static class ModProfiles {
                     throw new IOException("Не удалось применить профиль. "+result+" "+ex.Message,ex);
                 }
                 if(changes.Any(m=>m.WasManagedCounter))MenuPack.StopLegacyCounter("Профиль применён.");
-                return "Профиль «"+profile.name+"» применён. Переключено пакетов — "+changes.Count+".";
+                return "Профиль «"+profile.name+"» применён. Переключено пакетов — "+changes.Count+"."+(extra.Length>0?" "+extra:"");
             }
         }
     }

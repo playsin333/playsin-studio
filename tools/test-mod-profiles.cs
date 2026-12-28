@@ -93,5 +93,59 @@ internal static partial class InstalledModTests {
         Same("pak90_dir.vpk",left);
         LegacyCandy.Stops=0;
         Console.WriteLine("PASS per-game profiles, protected packages, conflict forecasts, cancellation, rollback, stale and damaged profiles");
+
+        Fixture("profile-menu");
+        Put(Menu,left);Put(Heroes+Off,right);
+        File.WriteAllLines(marker,new[]{FileAt(Menu),Hash(left)});
+        ModProfiles.Save(game,data,"Первый",ok);
+        Change(Menu,true,left);Change(Heroes,false,right);
+        ModProfiles.Save(game,data,"Второй",ok);
+        ModProfiles.Save(game,data,"Третий",ok);
+        var savedProfiles=ModProfiles.List(game,data);
+        var one=savedProfiles.Single(p=>p.name=="Первый");
+        var two=savedProfiles.Single(p=>p.name=="Второй");
+        var three=savedProfiles.Single(p=>p.name=="Третий");
+        Put(Voice,extra);
+        Check(ModProfiles.Apply(game,data,two.id,closed,unexpected).Contains(Voice),"extra active package, no pending changes");
+        Check(!two.files.Contains(Voice)&&two.files.Length==2,"profile membership for UI");
+        string listFile=Directory.GetFiles(Path.Combine(data,"ModProfiles")).Single();
+        string initial=File.ReadAllText(listFile);
+        string ids=one.id+","+two.id;
+        Func<string,Func<string,bool>,string> update=(selection,action)=>InstalledModsManager.Execute(game,data,
+            "profileMenu:"+Hash(third)+":"+selection,null,closed,action,Never);
+        Put(Menu+Off,third);
+        Check(ModProfiles.List(game,data).All(p=>!p.menuUpdate&&p.blocked!=null),"unowned menu stays blocked");
+        Reject(()=>update(ids,unexpected),"foreign menu");
+        File.WriteAllLines(marker,new[]{FileAt(Menu),Hash(third)});
+        Check(ModProfiles.List(game,data).All(p=>p.menuUpdate&&p.blocked!=null),"new disabled Studio menu");
+        Reject(()=>update(one.id+","+one.id,unexpected),"duplicate IDs");
+        Reject(()=>update(one.id+","+Guid.NewGuid().ToString("N"),unexpected),"stale member of batch");
+        Reject(()=>ModProfiles.UpdateMenu(game,data,Hash(left),new[]{one.id},unexpected),"old hash");
+        using(MenuPack.LockSlot(marker))Reject(()=>update(ids,unexpected),"locked menu update");
+        Check(!InstalledModsManager.Completed(update(ids,prompt=>{
+            Check(prompt.Contains(one.name)&&prompt.Contains(two.name)&&!prompt.Contains(three.name)&&prompt.Contains(Menu),"update confirmation");
+            return false;
+        })),"cancel update");
+        Reject(()=>update(ids,prompt=>{Put(Menu+Off,left);return true;}),"replacement during update");
+        Put(Menu+Off,third);
+        Check(File.ReadAllText(listFile)==initial,"invalid updates are atomic");
+        Check(InstalledModsManager.Completed(update(ids,ok)),"refresh two associations");
+        var refreshed=ModProfiles.List(game,data);
+        one=refreshed.Single(p=>p.name==one.name);
+        two=refreshed.Single(p=>p.name==two.name);
+        Check(one.blocked==null&&two.blocked==null&&!one.menuUpdate&&!two.menuUpdate,"both profiles usable");
+        Check(refreshed.Single(p=>p.id==three.id).menuUpdate,"unselected profile unchanged");
+        Check(one.files.Length==2&&two.files.Length==2,"no extra packages added");
+        Reject(()=>update(ids,unexpected),"stale request after refresh");
+        Same(Menu+Off,third);Same(Heroes,right);Same(Voice,extra);
+        Check(ModProfiles.Apply(game,data,one.id,closed,prompt=>prompt.Contains(Voice)).Contains(Voice),"active outside still reported");
+        Same(Menu,third);Same(Heroes+Off,right);Same(Voice,extra);
+        ModProfiles.Apply(game,data,two.id,closed,ok);
+        Same(Menu+Off,third);Same(Heroes,right);Same(Voice,extra);
+        Put(Heroes,extra);
+        update(three.id,ok);
+        var stillBlocked=ModProfiles.List(game,data).Single(p=>p.name==three.name);
+        Check(!stillBlocked.menuUpdate&&stillBlocked.blocked.Contains(Heroes),"never trust changed unrelated package");
+        Console.WriteLine("PASS selected pak02 updates, ownership, cancellation, stale requests, extra active mods and independent switch positions");
     }
 }

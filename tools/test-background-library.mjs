@@ -78,6 +78,27 @@ function fixture(){
 }
 {
   const {db,update,writes,features}=fixture();
+  const loop={start:.2,end:1.75};
+  const updated=await update({trim:{key:b,time:rows[1].time,loop}});
+  const time=updated.rows[1].time;
+  assert(time>rows[1].time);
+  assert.deepEqual(updated.rows[1],{...rows[1],time});
+  assert.deepEqual(db.get(b).loop,loop);
+  assert.deepEqual(db.get(b).widgetSnapshot,state.widgetSnapshot);
+  assert.equal(await db.get(b).media.text(),'old');
+  assert.deepEqual(db.get('features'),features);
+  await assert.rejects(update({trim:{key:b,time:rows[1].time,loop:null}}),/изменился/);
+  await assert.rejects(update({trim:{key:b,time,loop:{start:3,end:2}}}));
+  await update({trim:{key:b,time,loop:null}});
+  assert.equal(db.get(b).loop,undefined);
+  assert.deepEqual(writes,[[b,index],[b,index]]);
+  features.backgroundDurations=db.get('features').backgroundDurations={[a]:3,[b]:4,normal:12};
+  await update({remove:[a],confirm:()=>true});
+  assert.deepEqual(features.backgroundDurations,{[b]:4,normal:12});
+  assert.deepEqual(db.get('features').backgroundDurations,features.backgroundDurations);
+}
+{
+  const {db,update,writes,features}=fixture();
   db.get('features').sceneRules.push(rule('6',b));
   const result=await update({remove:[a,b,a],confirm:async info=>{
     assert.equal(info.ruleCount,4);

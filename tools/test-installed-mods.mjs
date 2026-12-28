@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {filterMods} from '../designer/installed-mods.js';
+import {filterMods,outsideProfile} from '../designer/installed-mods.js';
 import {menuBlock,menuSlot} from '../designer/mod-links.js';
 
 const entries=[
@@ -20,6 +20,9 @@ assert.deepEqual(find('on','playsin-off'),[]);
 assert.deepEqual(find('all','модели'),['pak03_dir.vpk']);
 assert.deepEqual(find('all','лОбБи'),['pak02_dir.vpk']);
 assert.deepEqual(find('issues','отключено'),['pak90_dir.vpk']);
+assert.deepEqual(outsideProfile({files:['PAK02_DIR.VPK','pak03_dir.vpk']},entries),['pak45_dir.vpk','pak90_dir.vpk']);
+assert.deepEqual(outsideProfile({files:['pak02_dir.vpk','pak45_dir.vpk','pak90_dir.vpk']},entries),[]);
+assert.deepEqual(outsideProfile(null,entries),[]);
 assert.equal(menuSlot({state:'running',slot:'disabled'}),'disabled');
 assert.equal(menuSlot({state:'disabled'}),'disabled');
 assert.match(menuBlock('running','disabled'),/pak02/);

@@ -17,19 +17,19 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("2.3.3.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.3.3")]
+[assembly: System.Reflection.AssemblyVersion("2.3.4.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.4")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed partial class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("2.3.3");
+    static readonly Version Current = new Version("2.3.4");
 #if STUDIO_PRIVATE
-    const string WindowTitle="Playsin Studio 2.3.3  ·  CS2 Local";
+    const string WindowTitle="Playsin Studio 2.3.4  ·  CS2 Local";
     const string ProfileName="PlaysinStudio-CS2";
     static readonly bool LocalEdition=true;
 #else
-    const string WindowTitle="Playsin Studio 2.3.3";
+    const string WindowTitle="Playsin Studio 2.3.4";
     const string ProfileName="DotaStudio";
     static readonly bool LocalEdition=false;
 #endif

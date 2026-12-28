@@ -17,6 +17,11 @@ export function filterMods(mods,filter,query){
   return mods.filter(m=>filters[filter](m)&&normalise([m.title,fileName(m),m.summary,owners[m.owner],m.blocked,
     ...m.overlaps.map(o=>o.name)].join(' ')).includes(term));
 }
+export function outsideProfile(profile,mods){
+  if(!profile?.files)return [];
+  const included=new Set(profile.files.map(file=>file.toLowerCase()));
+  return mods.filter(m=>m.enabled&&!included.has(m.name.toLowerCase())).map(m=>m.name);
+}
 const node=(tag,cls,text)=>{
   const el=document.createElement(tag);
   if(cls)el.className=cls;
@@ -148,7 +153,7 @@ const progress={
   restore:'Проверяю исходный слот и пересечения…',
   purge:'Проверяю файл перед удалением…',
   profileSave:'Проверяю состав профиля…',profileApply:'Проверяю изменения в пакетах…',
-  profileDelete:'Проверяю профиль…'
+  profileDelete:'Проверяю профиль…',profileMenu:'Проверяю новое оформление Studio…'
 };
 
 export function bindInstalledMods(features){
@@ -158,9 +163,31 @@ export function bindInstalledMods(features){
   const profile=$('modsProfile'),profileForm=$('modsProfileForm'),profileName=$('modsProfileName');
   const create=$('modsProfileNew'),save=$('modsProfileSave'),cancel=$('modsProfileCancel');
   const apply=$('modsProfileApply'),removeProfile=$('modsProfileDelete');
+  const update=$('modsProfileUpdate'),more=$('modsProfileMore'),choices=$('modsProfileChoices');
   let state={mods:[],profiles:[],trash:[]},busy=false,filter='all',pending='';
   const project=bindModFeatures(features,()=>({state,busy}),()=>{search.value='pak02';changeFilter('all')});
   function selectedProfile(id=profile.value){return state.profiles.find(p=>String(p.id)===id)}
+  function updateCount(){
+    const count=1+choices.querySelectorAll('input:checked').length;
+    update.textContent=count===1?'Обновить оформление':'Обновить в профилях ('+count+')';
+  }
+  function drawProfileChanges(selected){
+    const outside=outsideProfile(selected,state.mods),extra=$('modsProfileExtra');
+    extra.hidden=!outside.length;extra.open=false;
+    extra.querySelector('summary').textContent='Включены вне профиля — '+outside.length+'. Останутся включёнными';
+    extra.querySelector('p').textContent=outside.join(', ');
+    $('modsProfileMenu').hidden=!selected?.menuUpdate;
+    choices.replaceChildren();more.open=false;update.disabled=busy;
+    if(!selected?.menuUpdate)return;
+    for(const other of state.profiles){
+      if(other.id===selected.id||!other.menuUpdate)continue;
+      const box=node('input'),label=node('label');
+      box.type='checkbox';box.value=other.id;box.onchange=updateCount;
+      label.append(box,other.name);choices.append(label);
+    }
+    more.hidden=!choices.childElementCount;
+    updateCount();
+  }
   function drawProfile(){
     const selected=selectedProfile(),editing=!profileForm.hidden;
     const canSave=state.mods.some(mod=>!mod.blocked&&mod.hash);
@@ -182,6 +209,8 @@ export function bindInstalledMods(features){
     else info.textContent='Сохраните, какие моды включены и отключены.';
     lock(apply,busy,selected?.blocked||(state.running&&runningHint));
     profile.title=selected?.name||'';
+    if(busy)update.disabled=true;
+    else drawProfileChanges(editing?null:selected);
   }
   function loadProfiles(chosen){
     const current=profile.value;
@@ -289,6 +318,13 @@ export function bindInstalledMods(features){
     if(!save.disabled&&!profileForm.hidden)send('profileSave:'+profileName.value.trim());
   };
   apply.onclick=()=>{if(!apply.disabled&&selectedProfile())send('profileApply:'+profile.value)};
+  update.onclick=()=>{
+    if(busy||update.disabled||!selectedProfile()?.menuUpdate)return;
+    const menu=state.mods.find(m=>m.owner==='studio'&&!m.blocked&&m.name.toLowerCase()==='pak02_dir.vpk');
+    if(!menu?.hash)return;
+    const ids=[profile.value,...[...choices.querySelectorAll('input:checked')].map(box=>box.value)];
+    send('profileMenu:'+menu.hash+':'+ids.join(','));
+  };
   removeProfile.onclick=()=>{if(!removeProfile.disabled&&selectedProfile())send('profileDelete:'+profile.value)};
   // A link from a blocked editor should always reveal its package, even when
   // the user left a different search or filter active on the previous visit.
@@ -304,6 +340,7 @@ export function bindInstalledMods(features){
       if(busy)rescan=true;else send('status');
     }
     if(data?.type!=='installedMods')return;
+    const updated=data.success&&pending==='profileMenu'?selectedProfile()?.name:null;
     state={...data,mods:data.mods||[],profiles:data.profiles||[],trash:data.trash||[]};
     const saved=data.success&&pending==='profileSave';
     if(saved)profileForm.hidden=true;
@@ -313,7 +350,7 @@ export function bindInstalledMods(features){
     if(!state.mods.length&&filter!=='trash')filter='all';
     pending='';
     setBusy(false,data.error||data.message,!!data.error);
-    loadProfiles(saved?profileName.value.trim():null);display();
+    loadProfiles(saved?profileName.value.trim():updated);display();
     root.dataset.loaded='true';
     if(rescan){rescan=false;send('status')}
   });

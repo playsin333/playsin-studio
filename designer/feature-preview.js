@@ -1,5 +1,5 @@
 import {confirmationStatus} from './label-values.js';
-import {desaturation} from './backdrop-contrast.js';
+import {brightness,desaturation} from './backdrop-contrast.js';
 import {featureOptions} from './profile-options.js';
 import {loopCanvas} from './loop-media.js';
 import {portraitCrop,readPortrait,readHeroPortraits} from './portrait.js';
@@ -162,23 +162,27 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,refres
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
       figure.append(gameImage('neutral.webp','Пример фона сцены'));
-      if(key==='backgroundMono'){
-        const label=el('label','profile-option','Обесцвечивание фона '), slider=el('input'), amount=el('output');
-        slider.type='range';slider.id='backgroundDesaturation';slider.min=0;slider.max=100;slider.step=1;
-        slider.value=desaturation(settings);
+      if(key!=='quietLobby'){
+        const dim=key==='backgroundDim',prop=dim?'backgroundBrightness':'backgroundDesaturation';
+        const get=dim?brightness:desaturation;
+        const label=el('label','profile-option',dim?'Яркость фона ':'Обесцвечивание фона '), slider=el('input'), amount=el('output');
+        slider.type='range';slider.id=prop;slider.min=0;slider.max=100;slider.step=1;
+        slider.value=get(settings);
         function preview(){
           amount.textContent=slider.value+' %';
-          figure.style.setProperty('--studio-gray',Number(slider.value)/100);
+          figure.style.setProperty(dim?'--example-brightness':'--studio-gray',Number(slider.value)/100);
         }
         slider.oninput=preview;
         slider.onchange=async()=>{
-          const previous=settings.backgroundDesaturation;
-          settings.backgroundDesaturation=Number(slider.value);
-          if(!await persist()){settings.backgroundDesaturation=previous;slider.value=desaturation(settings)}
-          document.body.style.setProperty('--studio-gray',desaturation(settings)/100);preview();
+          const previous=settings[prop];
+          settings[prop]=Number(slider.value);
+          if(!await persist()){settings[prop]=previous;slider.value=get(settings)}
+          document.body.style.setProperty(dim?'--studio-brightness':'--studio-gray',get(settings)/100);preview();
         };
         label.append(slider,amount);area.append(label);preview();
-        if(settings.backgroundDim)figure.style.setProperty('--example-brightness','.62');
+      }
+      if(key==='backgroundMono'){
+        if(settings.backgroundDim)figure.style.setProperty('--example-brightness',brightness(settings)/100);
         area.append(action('Тёмный монохром',async()=>{
           const before={backgroundDim:settings.backgroundDim,backgroundMono:settings.backgroundMono,backgroundDesaturation:settings.backgroundDesaturation};
           Object.assign(settings,{backgroundDim:true,backgroundMono:true,backgroundDesaturation:100});

@@ -23,12 +23,36 @@ export function fromGame(selection){
   return {base:String(counts.indexOf(Math.max(...counts))),pick};
 }
 const isValid=s=>typeof s==='string' && s.length===heroes.length && !/[^012]/.test(s);
+// Keep explicit overrides even if their style temporarily matches the new base.
+// The game consumes only the final selection. The editor keeps these hero keys.
+function exception(set,i){
+  return set.pick[i]!==set.base||!!set.fixed?.includes(heroes[i].key);
+}
+function withFixed(base,pick,fixed){
+  return fixed.length?{base,pick,fixed}:{base,pick};
+}
+export function changeStyle(set,base,keep=true){
+  if(!['0','1','2'].includes(base))throw Error('Неизвестный общий стиль.');
+  if(!keep)return {base,pick:base.repeat(heroes.length)};
+  const fixed=[];
+  const pick=heroes.map(({key},i)=>{
+    if(!exception(set,i))return base;
+    if(set.pick[i]===base)fixed.push(key);
+    return set.pick[i];
+  }).join('');
+  return withFixed(base,pick,fixed);
+}
+function editHero(set,key,style){
+  const fixed=(set.fixed||[]).filter(k=>k!==key);
+  return withFixed(set.base,setHero(set.pick,key,style),fixed);
+}
+const same=(a,b)=>a.base===b.base&&a.pick===b.pick&&String(a.fixed||'')===String(b.fixed||'');
 // Recipes reference stable hero keys. No models or filesystem paths are shared.
 const codes=['original','fernando','verity'];
-export function recipe({base,pick}){
+export function recipe(set){
   const overrides={};
-  heroes.forEach((hero,i)=>{if(pick[i]!==base)overrides[hero.key]=codes[pick[i]]});
-  return {format:'playsin-heroes-1',base:codes[base],overrides};
+  heroes.forEach((hero,i)=>{if(exception(set,i))overrides[hero.key]=codes[set.pick[i]]});
+  return {format:'playsin-heroes-1',base:codes[set.base],overrides};
 }
 export function readRecipe(file){
   if(file?.format!=='playsin-heroes-1'||!codes.includes(file.base)||!file.overrides||
@@ -36,7 +60,8 @@ export function readRecipe(file){
   const base=String(codes.indexOf(file.base));
   let pick=base.repeat(heroes.length);
   for(const [name,style] of Object.entries(file.overrides))pick=setHero(pick,name,String(codes.indexOf(style)));
-  return {base,pick};
+  const fixed=heroes.filter(({key})=>file.overrides[key]===file.base).map(({key})=>key);
+  return withFixed(base,pick,fixed);
 }
 const normal=s=>s.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/gu,'');
 const aliases={
@@ -53,6 +78,7 @@ export function bindHeroMixer(){
   const $=id=>document.getElementById(id);
   const bridge=window.chrome?.webview,baseButtons=[...$('mixBase').querySelectorAll('button')];
   const roster=$('mixRoster'),search=$('mixSearch'),filter=$('mixFilter');
+  const keep=$('mixKeep'),clear=$('mixClear');
   let active=blank,game=null,busy=false,running=false,available=!!bridge,ready=false;
   let current=fromGame(blank),history=[],notification='',failure='',lastHash;
   const rows=[];
@@ -60,7 +86,7 @@ export function bindHeroMixer(){
   const manage=modsLink($('mixHint'),'pak03');
   function persist(){
     try{
-      if(current.pick===active)localStorage.removeItem(draftKey);
+      if(same(current,fromGame(active)))localStorage.removeItem(draftKey);
       else localStorage.setItem(draftKey,JSON.stringify({...current,hash:game?.hash||null}));
     }catch{notification='Черновик доступен до закрытия окна.'}
   }
@@ -68,7 +94,10 @@ export function bindHeroMixer(){
     try{
       const cached=JSON.parse(localStorage.getItem(draftKey));
       if(cached && (cached.hash===null || cached.hash===game?.hash)
-        && isValid(cached.pick) && ['0','1','2'].includes(cached.base))return {base:cached.base,pick:cached.pick};
+        && isValid(cached.pick) && ['0','1','2'].includes(cached.base)){
+        const fixed=Array.isArray(cached.fixed)?heroes.filter(({key},i)=>cached.pick[i]===cached.base&&cached.fixed.includes(key)).map(h=>h.key):[];
+        return withFixed(cached.base,cached.pick,fixed);
+      }
     }catch{}
     return fromGame(active);
   }
@@ -76,11 +105,15 @@ export function bindHeroMixer(){
     let total=0;
     const choice=filter.value;
     for(const {hero,index,row,buttons} of rows){
-      const style=current.pick[index],exception=style!==current.base;
-      const hidden=(choice==='exceptions'?!exception:choice!=='all' && choice!==style) || !matches(hero,search.value);
+      const style=current.pick[index],special=exception(current,index);
+      const hidden=(choice==='exceptions'?!special:choice!=='all' && choice!==style) || !matches(hero,search.value);
       row.hidden=hidden;
-      row.classList.toggle('is-exception',exception);
-      buttons.forEach((b,i)=>{const pressed=String(style===String(i));if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed)});
+      row.classList.toggle('is-exception',special);
+      buttons.forEach((b,i)=>{
+        const pressed=String(style===String(i));
+        if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
+        b.title=special&&String(i)===current.base?'Вернуть общий стиль и убрать исключение':styles[i];
+      });
       if(!hidden)total++;
     }
     $('mixCount').textContent=total+' из '+heroes.length;
@@ -91,17 +124,21 @@ export function bindHeroMixer(){
     const counts=summary(current.pick);
     const changed=current.pick!==active;
     const update=!changed&&game?.updateAvailable;
-    const exceptions=heroes.length-counts[current.base];
+    const exceptions=heroes.length-counts[current.base]+(current.fixed?.length||0);
+    $('mixExceptions').hidden=!exceptions;
+    if(!exceptions)keep.checked=true;
+    clear.disabled=keep.disabled=busy||!exceptions;
     const disabled=!!game?.disabled,blocked=disabled||!!game?.occupied;
     manage.hidden=!disabled;
     baseButtons.forEach((b,i)=>{
       const selected=i===Number(current.base);
       b.setAttribute('aria-pressed',String(selected));
-      b.title=exceptions?'Назначить всем и сбросить исключения':'Назначить всем героям';
+      b.title=selected?'Выбранный общий стиль':exceptions&&keep.checked?'Сменить общий стиль и сохранить исключения':'Назначить всем героям';
+      b.querySelector('small').textContent=exceptions&&keep.checked?'Кроме исключений':i?'Для всех героев':'Без замены моделей';
     });
     $('mixTotals').textContent='Фернандо '+counts[1]+'   ·   Верити '+counts[2]+'   ·   Оригинал '+counts[0]+'   ·   Исключений '+exceptions;
     $('mixUndo').disabled=!history.length;
-    $('mixReset').disabled=!changed || blocked;
+    $('mixReset').disabled=same(current,fromGame(active))||blocked;
     $('mixRestore').hidden=!game?.rollback || blocked;
     $('mixRestore').disabled=busy || running || blocked;
     $('mixApply').disabled=busy || !available || running || blocked || (!!game&&!changed&&!update);
@@ -117,13 +154,15 @@ export function bindHeroMixer(){
     $('mixStatus').textContent=busy?notification:failure||notification||note;
     $('mixStatus').classList.toggle('mix-warning',!!failure || blocked);
     $('mixHint').textContent=disabled?'Включите pak03, чтобы применить модели или вернуть прежний набор.':
-      (running||game?.occupied||!available)?'Проверка слота доступна по кнопке «Обновить статус».':changed&&exceptions?'Общий стиль заменит все исключения. Изменения можно отменить.':'Пакет моделей pak03 устанавливается отдельно от лобби и иконок.';
+      (running||game?.occupied||!available)?'Проверка слота доступна по кнопке «Обновить статус».':
+      exceptions&&!keep.checked?'При смене стиля все герои получат одну модель. Доступна отмена.':
+      exceptions?'Чтобы убрать исключение, нажмите на общий стиль в строке героя.':'Пакет моделей pak03 устанавливается отдельно от лобби и иконок.';
     for(const b of $('heroMixer').querySelectorAll('[data-style], #mixSave, #mixLoad'))if(b.disabled!==busy)b.disabled=busy;
     if(busy)$('mixUndo').disabled=$('mixReset').disabled=true;
     show();
   }
   function change(next,save=true){
-    if(busy || (current.pick===next.pick && current.base===next.base))return;
+    if(busy||same(current,next))return;
     if(save){history.push(current);if(history.length>60)history.shift()}
     current=next;notification=failure='';persist();paint();
   }
@@ -144,7 +183,7 @@ export function bindHeroMixer(){
       const buttons=styles.map((name,i)=>{
         const b=document.createElement('button');b.type='button';b.dataset.style=String(i);
         b.textContent=name;b.setAttribute('aria-label',hero.title+' · '+name);
-        b.onclick=()=>change({...current,pick:setHero(current.pick,hero.key,String(i))});
+        b.onclick=()=>change(editHero(current,hero.key,String(i)));
         group.append(b);return b;
       });
       row.append(group);roster.append(row);rows.push({hero,index:slots.get(hero.key),row,buttons});
@@ -152,9 +191,10 @@ export function bindHeroMixer(){
     ready=true;current=loadDraft();paint();
   }
   baseButtons.forEach((b,i)=>b.onclick=()=>{
-    filter.value='all';search.value='';
-    change({base:String(i),pick:String(i).repeat(heroes.length)});show();
+    if(String(i)!==current.base)change(changeStyle(current,String(i),keep.checked));
   });
+  keep.onchange=paint;
+  clear.onclick=()=>change(changeStyle(current,current.base,false));
   $('mixSave').onclick=()=>{
     const blob=new Blob([JSON.stringify(recipe(current),null,2)],{type:'application/json'});
     const a=document.createElement('a');
@@ -198,7 +238,7 @@ export function bindHeroMixer(){
       active=game?.selection||blank;
       if(reply.success || lastHash===undefined || lastHash!==game?.hash){
         history=[];
-        if(reply.success)current=fromGame(active);
+        if(reply.success){if(current.pick!==active)current=fromGame(active)}
         else if(lastHash===undefined || oldGame)current=loadDraft();
         lastHash=game?.hash??null;
         persist();

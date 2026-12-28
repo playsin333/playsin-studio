@@ -1,7 +1,7 @@
-import {backdropContrast,saturation} from './backdrop-contrast.js';
+import {backdropContrast,brightness,saturation} from './backdrop-contrast.js';
 import {packMediaWidgets} from './media-widgets.js';
-import {backgroundKeys,maximum,pickerSettings} from './background-choices.js';
-import {normaliseLoop} from './loop-media.js';
+import {backgroundKeys,maximum,pickerSettings,rotationTime} from './background-choices.js';
+import {isMoving,normaliseLoop,timelineSource} from './loop-media.js';
 import {mediaKey} from './background-media.js';
 import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
 import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
@@ -15,6 +15,18 @@ const selectorForWidget={BOX:'StudioWidget_',TEXT:'StudioWidgetText_',MATCH:'Stu
 const moduleDir='panorama/scripts';
 const sceneTitles={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
 const mib=1024*1024,mediaLimit=512*mib;
+
+// Probe the final WebM so a trimmed video, a converted GIF and a stock
+// background all use the same timeline as the player in the game.
+async function clipLength(blob,title){
+  try{
+    const track=await timelineSource(blob);
+    try{return Math.max(1,Math.round(track.duration*1000))}finally{track.close()}
+  }catch{throw Error('Не удалось определить длительность фона «'+title+'». Проверьте ролик или задайте интервал без ожидания конца.')}
+}
+export function fadeStyle(id){
+  return id+'{transition-property:brightness;transition-duration:0.25s;transition-timing-function:ease-in-out;}'+id+'.PlaysinFadeOut{brightness:0;}';
+}
 
 export async function collectLiveScenes(storage,settings,project){
   const rules=normaliseSceneRules(settings.sceneRules), scenes=new Map();
@@ -99,6 +111,7 @@ export async function liveLobbyFiles(live,features,read,clearNav){
     '#PlaysinBackgroundMenu .PlaysinBackgroundOption:hover,#PlaysinBackgroundMenu .PlaysinBackgroundOption:focus{background-color:#505c6a;}'
   );
   let mediaSize=0;
+  const lengths=new Map();
   const contrast={profile:'',play:''};
   const sourceFor=movieSources(live.scenes),bySource=new Map(),byDigest=new Map(),references=new Set();
   for(const [i,{state,slot,title,key}] of live.scenes.entries()){
@@ -139,13 +152,22 @@ export async function liveLobbyFiles(live,features,read,clearNav){
       }
       if(source!==null)bySource.set(source,movie);
     }
+    let clipMs;
+    if((live.afterClip||live.finishLoop&&rotationTime(live))&&buttons.includes(i)&&(!state.media||isMoving(state.media))){
+      if(!lengths.has(movie)){
+        const resource=files.find(([ext,,name])=>ext==='webm'&&name===movie);
+        lengths.set(movie,await clipLength(new Blob([resource[3]],{type:'video/webm'}),title));
+      }
+      clipMs=lengths.get(movie);
+    }
     const mediaStart=files.length;
     const media=await packMediaWidgets(state.mediaWidgets,files,i);
     for(let j=mediaStart;j<files.length;j++)mediaSize+=files[j][3].byteLength;
     checkSize(mediaSize,title);
-    scenes.push({key:key??slot,movie,title,musicPosition:studioLayers(state.studioLayers).music,widgets:{...widgetScriptConfig(entries),media}});
+    scenes.push({key:key??slot,movie,title,clipMs,musicPosition:studioLayers(state.studioLayers).music,widgets:{...widgetScriptConfig(entries),media}});
   }
-  if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:'+saturation(features)+';':'')+'}');
+  if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:'+brightness(features)/100+';':'')+(features.backgroundMono?'saturation:'+saturation(features)+';':'')+'}');
+  if(live.fadeBackground&&!features.dashboardBackground)homeCss.push(fadeStyle('#DotaStudioLobbyMovie'));
   const home=await read(features.dashboardBackground?'assets/layout-live-dashboard.bin':clearNav?'assets/layout-live-clear-nav.bin':'assets/layout-live.bin');
   files.push(['vxml_c','panorama/layout','dashboard_page_home',home]);
   let css=appendCss(await read('modules/live-home.vcss_c'),homeCss.join(''));

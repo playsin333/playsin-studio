@@ -1,10 +1,10 @@
-import {backdropContrast,saturation} from './backdrop-contrast.js';
+import {backdropContrast,brightness,saturation} from './backdrop-contrast.js';
 import {packMediaWidgets} from './media-widgets.js';
 import {profileOptions,displayedRank,rankFromOptions} from './profile-options.js';
 import {originalLobbyMovie} from './original-lobby-movie.js';
 import {addImageDependencies,rewriteBlocks} from './resource-dependencies.js';
 import {loadMatchImages} from './match-card.js';
-import {liveLobbyFiles,appendCss} from './live-scenes.js';
+import {liveLobbyFiles,appendCss,fadeStyle} from './live-scenes.js';
 import {studioLayers} from './lobby-layers.js';
 import {activeCards} from './lobby-cards.js';
 import {panelResources,transparentHomeNav,homeLogoTexture} from './panel-skins.js';
@@ -51,7 +51,7 @@ async function lobbyFiles(cards,movie,features,scene,clearNav,mediaRows){
   const showWidgets=entries.length>0||media.length>0;
   const homeMovie=movie&&!features.dashboardBackground;
   let layout=await bytes('assets/layout'+(homeMovie?'-film':'')+(showWidgets?'-clock':'')+(homeMovie&&clearNav?'-clear-nav':'')+'.bin');
-  if(homeMovie)writeSlot(layout,'DS_LOBBY_MOVIE_',120,'width:100%;height:100%;'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:'+saturation(features)+';':''));
+  if(homeMovie)writeSlot(layout,'DS_LOBBY_MOVIE_',120,'width:100%;height:100%;'+(features.backgroundDim?'brightness:'+brightness(features)/100+';':'')+(features.backgroundMono?'saturation:'+saturation(features)+';':''));
   if(showWidgets){
     patchWidgetLayout(layout,entries,writeSlot);
     const refs=entries.flatMap(e=>(e.matchParts||[]).map(p=>p.resource).filter(Boolean));
@@ -117,9 +117,10 @@ export async function makePack(cards,movie,features={},options={}){
       const tableStyle=await bytes('modules/shared-profile-tables.vcss_c');
       files.push(['vcss_c','panorama/styles','dashboard_page_profile_stats_shared',contrast.profile?appendCss(tableStyle,contrast.profile):tableStyle]);
       files.push(['vcss_c','panorama/styles/events/dark_carnival','dark_carnival_shared',await bytes('modules/shared-dark-carnival.vcss_c')]);
-      dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?'0.62':'0.82')+';saturation:'+saturation(features)+';}'+
+      dashboardRules+='#PlaysinDashboardMovie{brightness:'+(features.backgroundDim?brightness(features)/100:'0.82')+';saturation:'+saturation(features)+';}'+
         'DOTADashboard #TopBarSecondaryContainer,DOTADashboard #TopBarSecondaryContent #TopBarSecondaryTabs{background-color:#0000;background-image:none;box-shadow:none;}DOTADashboard .TopBarMenuItem Label{color:#e0e5ea;text-shadow:0px 1px 2px #151b22aa;}DOTADashboard .TopBarMenuItem:selected Label{color:white;}'+
         '#DashboardForeground DOTAWatchLivePage .WatchBGDark,#DashboardForeground DOTACollectionPage .ViewerContainer{background-color:#101820ce;}';
+      if(options.live?.fadeBackground)dashboardRules+=fadeStyle('#PlaysinDashboardMovie');
       const profileTab='DOTADashboard #TopBarSecondaryTabs RadioButton.SecondaryTabButton:enabled';
       dashboardRules+=profileTab+' Label{color:#d9e3e8;text-shadow:0px 1px 2px #151b22aa;}'+
         profileTab+':selected Label,'+profileTab+':hover Label{color:white;}';

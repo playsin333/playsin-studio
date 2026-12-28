@@ -1,7 +1,11 @@
-import {updateBackgroundLibrary} from './background-library.js';
+import {brightness} from './backdrop-contrast.js';
+import {checkFile,updateBackgroundLibrary} from './background-library.js';
 import {backgroundInfo,backgroundUsage,mediaKey,mib,releaseInfo} from './background-media.js';
 
-import {gridFile,gridId} from './gridstudio.js';
+import {favoriteEntries,gridEntries,importBackgrounds,localEntries} from './background-batch.js';
+import {editLoop} from './loop-editor.js';
+import {isMoving,loopSummary} from './loop-media.js';
+import {wallpaperKey} from './lobby-presets.js';
 export const maximum=20;
 const keyGroups=[
   ['Функциональные клавиши',Array.from({length:12},(_,i)=>'F'+(i+1))],
@@ -9,22 +13,52 @@ const keyGroups=[
   ['Цифры',Array.from('0123456789')]
 ];
 const pickerKeys=new Set(['',...keyGroups.flatMap(([,keys])=>keys)]);
+export const pickerFields=['pickerKey','pickerHidden','musicBackground','randomOnStart','shuffleBackgrounds',
+  'rotationMinutes','rotationSeconds','afterClip','visibleOnly','finishLoop','fadeBackground','sceneHoldSeconds','backgroundDurations'];
+const presets=[5,10,15,30];
+const seconds=value=>Number.isSafeInteger(value)&&value>=1&&value<=86400?value:0;
+export function rotationTime(settings){
+  return seconds(settings?.rotationSeconds)||(presets.includes(settings?.rotationMinutes)?settings.rotationMinutes*60:0);
+}
 export function pickerSettings(settings){
+  const time=settings?.afterClip===true?0:rotationTime(settings),minutes=presets.includes(time/60)?time/60:0;
+  const durations=Object.entries(settings?.backgroundDurations||{}).filter(([id,value])=>validKey.test(id)&&seconds(value));
   return {
     pickerKey:pickerKeys.has(settings?.pickerKey)?settings.pickerKey:'F8',
-    pickerHidden:settings?.pickerHidden===true,musicBackground:settings?.musicBackground!==false,
+    pickerHidden:settings?.pickerHidden===true&&settings?.pickerKey!=='',musicBackground:settings?.musicBackground!==false,
     randomOnStart:settings?.randomOnStart===true,shuffleBackgrounds:settings?.shuffleBackgrounds===true,
-    rotationMinutes:[5,10,15,30].includes(settings?.rotationMinutes)?settings.rotationMinutes:0
+    rotationMinutes:minutes,
+    ...(!minutes&&time?{rotationSeconds:time}:{}),
+    ...(seconds(settings?.sceneHoldSeconds)?{sceneHoldSeconds:settings.sceneHoldSeconds}:{}),
+    ...(durations.length?{backgroundDurations:Object.fromEntries(durations)}:{}),
+    ...Object.fromEntries(['afterClip','visibleOnly','finishLoop','fadeBackground'].filter(key=>settings?.[key]===true).map(key=>[key,true]))
   };
 }
 const validKey=/^(?:normal|win|loss|scene:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
+function formatTime(n){
+  return n%60?n+' с':n%3600?n/60+' мин':n/3600+' ч';
+}
+function durationEditor(title,description,value,reset){
+  const dialog=$('durationDialog'),field=$('durationValue'),unit=$('durationUnit'),clear=$('durationReset');
+  $('durationTitle').textContent=title;$('durationDescription').textContent=description;
+  clear.hidden=!reset;clear.textContent=reset||'';
+  unit.value=String(value%60?1:value%3600?60:3600);
+  field.value=value/Number(unit.value);
+  unit.onchange=()=>{field.max=86400/Number(unit.value)};
+  unit.onchange();dialog.returnValue='';
+  return new Promise(resolve=>{
+    dialog.onclose=()=>resolve(dialog.returnValue==='apply'?seconds(field.valueAsNumber*Number(unit.value)):
+      dialog.returnValue==='reset'?0:null);
+    dialog.showModal();field.focus();field.select();
+  });
+}
 export function backgroundKeys(raw){
   return [...new Set(Array.isArray(raw)?raw:[])].filter(k=>typeof k==='string'&&validKey.test(k)).slice(0,maximum);
 }
 
 const $=id=>document.getElementById(id);
-const supported=new Set(['image/png','image/jpeg','image/webp','image/gif','video/webm','video/mp4']);
 const isSnapshot=key=>key.startsWith('scene:');
+const loopSource=state=>state.media||'assets/'+wallpaperKey(state.preset)+'.webm';
 const hint='Примените сборку в Dota, чтобы увидеть изменения.';
 function el(tag,cls,text){
   const node=document.createElement(tag);
@@ -61,7 +95,7 @@ export function reorder(keys,from,to){
   if(from>=0&&from<keys.length&&to>=0&&to<keys.length)copy.splice(to,0,...copy.splice(from,1));
   return copy;
 }
-export function bindBackgroundChoices({storage,features,project,validKeys,title,note,addRows,refresh,replaceSlot}){
+export function bindBackgroundChoices({storage,features,project,validKeys,title,note,addRows,refresh,replaceSlot,snapshotTime,chooseFavorites}){
   const field=$('backgroundChoices'),list=$('backgroundList'),files=$('backgroundFiles');
   const dialog=$('sceneRulesDialog'),hotkey=$('pickerKey'),hidden=$('pickerHidden'),music=$('musicBackground');
   const start=$('randomOnStart'),rotation=$('rotationMinutes'),shuffle=$('shuffleBackgrounds');
@@ -84,7 +118,7 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
   dialog.addEventListener('close',()=>{
     controller?.abort();revision++;
     for(const info of cache.values())releaseInfo(info);
-    cache.clear();marked.clear();bulk=false;replaceKey='';list.replaceChildren();
+    cache.clear();marked.clear();bulk=false;replaceKey='';list.replaceChildren();list.classList.remove('receiving');
     $('gridBatchStatus').textContent='';
   });
   async function run(fn){
@@ -123,24 +157,52 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
     if(keys.length&&!features.sceneRulesLive)Object.assign(patch,{sceneRulesLive:true,sceneRulesAtBuild:false});
     await save(patch,imports);
   }
-  for(const control of [start,rotation,shuffle,hotkey,hidden,music]){
+  const visible=$('visibleOnly'),finish=$('finishLoop'),fade=$('fadeBackground'),light=$('bgLight'),dim=$('bgDim');
+  light.oninput=()=>{$('bgLightAmount').textContent=light.value+'%'};
+  for(const control of [start,shuffle,hotkey,hidden,music,visible,finish,fade,light,dim]){
     control.onchange=()=>run(async()=>{
-      const patch=pickerSettings({pickerKey:hotkey.value,pickerHidden:hidden.checked,
+      let feedback=hint;
+      if(!hotkey.value&&hidden.checked){
+        if(control===hidden){hotkey.value='F8';feedback='Кнопка скрыта. Для открытия меню назначена F8. '+hint}
+        else{hidden.checked=false;feedback='Без клавиши кнопка «Фон» останется видимой. '+hint}
+      }
+      const patch={pickerKey:hotkey.value,pickerHidden:hidden.checked,
         musicBackground:music.disabled?features.musicBackground:music.checked,randomOnStart:start.checked,
-        rotationMinutes:Number(rotation.value),shuffleBackgrounds:shuffle.checked});
-      await save(patch);return hint;
+        visibleOnly:visible.checked,finishLoop:finish.checked,fadeBackground:fade.checked,shuffleBackgrounds:shuffle.checked};
+      if(control===light||control===dim)Object.assign(patch,{backgroundDim:dim.checked,backgroundBrightness:Number(light.value)});
+      await save(patch);return feedback;
     });
+  }
+  rotation.onchange=$('editRotation').onclick=()=>run(async()=>{
+    const custom=rotation.value==='custom',afterClip=rotation.value==='clip';
+    const time=custom?await durationEditor('Свой интервал','Как долго показывать каждый фон по умолчанию?',rotationTime(features)||60):
+      afterClip?0:Number(rotation.value)*60;
+    if(time===null)return;
+    const preset=presets.includes(time/60);
+    await save({rotationMinutes:preset?time/60:0,rotationSeconds:preset?0:time,afterClip});return hint;
+  });
+  $('sceneHold').onclick=()=>run(async()=>{
+    const value=await durationEditor('Сцена после матча','Сколько показывать сцену по герою или исходу матча? Затем снова сработают правила времени или «Авто».',
+      features.sceneHoldSeconds||120,'Без ограничения');
+    if(value===null)return;
+    await save({sceneHoldSeconds:value});return hint;
+  });
+  function durationButton(key,label){
+    const own=seconds(features.backgroundDurations?.[key]),base=rotationTime(features);
+    const enabled=base||features.afterClip;
+    const text=own?formatTime(own):features.afterClip?'Ролик':base?formatTime(base):'Таймер';
+    const edit=button(text,enabled?'Время показа «'+label+'»'+(own?'':' · общий интервал'):'Сначала включите смену фона',()=>run(async()=>{
+      const value=await durationEditor('Время показа','Фон «'+label+'». Настройка действует только в режиме «Авто».',own||base||5,'Как у всех');
+      if(value===null)return;
+      const times={...features.backgroundDurations};
+      if(value)times[key]=value;else delete times[key];
+      await save({backgroundDurations:times});return hint;
+    }),'bg-duration');
+    edit.disabled=!enabled;edit.dataset.custom=String(!!own);return edit;
   }
   $('backgroundEnable').onclick=()=>run(async()=>{
     await save({sceneRulesLive:true,sceneRulesAtBuild:false,includeLobby:true});return hint;
   });
-  function sizeLimit(count){
-    const left=maximum-selected().length;
-    if(count>left)throw Error('Свободных мест в меню — '+left+'. Выберите меньше файлов.');
-  }
-  function checkFile(file){
-    if(!file?.size||!supported.has(file.type))throw Error('Выберите непустой PNG, JPEG, WebP, GIF, MP4 или WebM.');
-  }
   async function identities(except){
     const result=new Map();
     for(const key of selected()){
@@ -150,61 +212,77 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
     }
     return result;
   }
+  async function previewInfo(state){
+    const info=await backgroundInfo(state);
+    return {...info,moving:!state.media||isMoving(state.media),loop:state.loop};
+  }
   async function inspect(file){
-    try{return await backgroundInfo({media:file})}
+    try{return await previewInfo({media:file})}
     catch{throw Error('Не удалось прочитать «'+file.name+'». Проверьте файл или выберите другой. Список сохранён без изменений.')}
   }
-  async function addMedia(batch,signal){
-    if(batch.length>maximum)sizeLimit(batch.length);
-    batch.forEach(checkFile);
-    const keys=selected(),seen=await identities(),imports=[],skipped=[];
-    for(const media of batch){
-      signal.throwIfAborted();
-      const digest=await mediaKey({media});
-      if(seen.has(digest)){skipped.push(media.name);continue}
-      const label=media.name.replace(/\.[^.]+$/,'').trim().slice(0,60)||'Фон';
-      const row={key:'scene:'+crypto.randomUUID(),name:label,time:Date.now(),scene:'normal',media:media.name};
-      const state={...project.normal,media};delete state.loop;
-      imports.push({row,state});seen.set(digest,label);
-    }
-    signal.throwIfAborted();sizeLimit(imports.length);
-    if(imports.length){
-      const previews=new Map();
-      try{
-        for(const {row,state} of imports){
-          note('Проверяем файл '+(previews.size+1)+' из '+imports.length+' · '+row.media);
-          previews.set(row.key,await inspect(state.media));signal.throwIfAborted();
-        }
-        await saveKeys([...keys,...imports.map(i=>i.row.key)],imports);
-        if(!signal.aborted){
-          for(const [key,info] of previews)cache.set(key,info);
-          previews.clear();
-        }
-      }finally{for(const info of previews.values())releaseInfo(info)}
-    }
-    return 'Добавлено фонов — '+imports.length+'. '+(skipped.length?'Пропущено повторов — '+skipped.length+'. ':'')+(imports.length?hint:'');
+  async function addMedia(entries,signal,grid=false){
+    const keys=selected(),status=$('gridBatchStatus');
+    try{
+      const result=await importBackgrounds({
+        entries,signal,cache,base:project.normal,left:maximum-keys.length,seen:await identities(),inspect:previewInfo,
+        progress:text=>{if(grid)status.textContent=text;else note(text)},
+        approve:(count,details)=>ask('Добавить остальные фоны?','Часть файлов пропущена.\n\n'+details,'Добавить ('+count+')'),
+        commit:imports=>saveKeys([...keys,...imports.map(i=>i.row.key)],imports)
+      });
+      if(result.added&&grid)$('gridBatch').value='';
+      return result.message+(result.added?' '+hint:'');
+    }finally{if(grid)status.textContent=''}
   }
   $('backgroundAdd').onclick=()=>files.click();
+  function addFiles(batch){
+    if(!batch.length)return;
+    if(bulk){note('Завершите выбор фонов перед загрузкой.');return}
+    return run(signal=>addMedia(localEntries(batch),signal));
+  }
   files.onchange=()=>{
     const batch=Array.from(files.files);files.value='';
-    if(batch.length)return run(signal=>addMedia(batch,signal));
+    return addFiles(batch);
   };
-  $('gridBatchAdd').onclick=()=>run(async signal=>{
-    const input=$('gridBatch'),status=$('gridBatchStatus');
-    status.textContent='';
-    let ids;
-    try{ids=[...new Set(input.value.trim().split(/[\s,;]+/).map(gridId))]}
-    catch{throw Error('Введите номера или ссылки GridStudio через запятую.')}
-    sizeLimit(ids.length);
-    const batch=[];
-    try{
-      for(const id of ids){
-        signal.throwIfAborted();status.textContent='Загрузка '+(batch.length+1)+' из '+ids.length+' · №'+id;
-        batch.push(await gridFile(id,signal));
-      }
-      const result=await addMedia(batch,signal);input.value='';return result;
-    }finally{status.textContent=''}
+  field.addEventListener('studio-background-files',e=>addFiles(e.detail));
+  field.addEventListener('dragover',e=>{
+    if(!e.dataTransfer.types.includes('Files'))return;
+    e.preventDefault();e.dataTransfer.dropEffect=busy||bulk?'none':'copy';
+    if(!busy&&!bulk)list.classList.add('receiving');
   });
+  field.addEventListener('dragleave',e=>{if(!field.contains(e.relatedTarget))list.classList.remove('receiving')});
+  field.addEventListener('drop',e=>{
+    list.classList.remove('receiving');
+    if(!e.dataTransfer.files.length)return;
+    e.preventDefault();addFiles(Array.from(e.dataTransfer.files));
+  });
+  $('backgroundFavorites').onclick=()=>run(async signal=>{
+    const rows=await chooseFavorites(maximum-selected().length);
+    if(rows.length)return addMedia(favoriteEntries(rows,storage),signal);
+  });
+  $('gridBatchAdd').onclick=()=>run(signal=>addMedia(gridEntries($('gridBatch').value),signal,true));
+
+  async function preview(key){
+    if(busy)return;
+    try{
+      const time=snapshotTime(key),state=await stateFor(key);
+      if(!dialog.open)return;
+      if(!state)throw Error('Снимок недоступен. Откройте список заново.');
+      const source=loopSource(state);
+      await editLoop({source,loop:state.loop,title:name(key),save:async loop=>{
+        if(!dialog.open)throw Error('Откройте список заново.');
+        if(isSnapshot(key)){
+          await updateBackgroundLibrary(storage,features,{trim:{key,time,loop}});
+          document.dispatchEvent(new Event('studio-scene-change'));
+        }else{
+          if(project[key]!==state||loopSource(state)!==source)
+            throw Error('Фон изменился. Откройте монтаж заново.');
+          await replaceSlot(key,state.media,loop);
+        }
+        invalidate(key);refresh();
+        note((loop?loopSummary(loop)+' сохранена.':'Выбран весь ролик.')+' '+hint);
+      }});
+    }catch(error){note(error.message||'Не удалось открыть фон.')}
+  }
   function linked(key){
     return (features.sceneRules||[]).filter(r=>r.enabled!==false&&r.target===key).length;
   }
@@ -291,17 +369,32 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
       return run(async()=>{await saveKeys([...keys,key]);return hint});
     };
     const image=el('img');image.alt='';image.draggable=false;
-    const body=el('label','bg-choice'),text=el('span'),detail=el('small');
-    const rules=linked(key),role=(!isSnapshot(key)?title(key):'Снимок')+(rules?' · правил — '+rules:'');
+    const body=el('div','bg-choice'),text=el('label'),detail=el('small');
+    box.id='backgroundChoice-'+key;text.htmlFor=box.id;
+    const cover=bulk?el('label'):button('','Открыть «'+label+'»',()=>preview(key),'bg-preview');
+    if(bulk)cover.htmlFor=box.id;
+    cover.append(image);
+    const rules=linked(key),role=[isSnapshot(key)?'Снимок':title(key)!==label?title(key):'',rules?'правил — '+rules:''].filter(Boolean).join(' · ');
     detail.textContent=role;
     const line=el('b','',label);line.title=label;
     text.append(line,detail);
-    body.append(box,el('span','bg-position',active?String(index+1):'–'),image,text);row.append(body);
+    const position=el('label','bg-position',active?String(index+1):'–');position.htmlFor=box.id;
+    body.append(box,position,cover,text);row.append(body);
     const paint=info=>{
       if(info?.src){
         image.src=info.src;
-        detail.textContent=role+' · '+(info.estimated?'≈ ':'')+mib(info.size);
-      }else detail.textContent=role+' · нет превью';
+        const size=info.size<102400?Math.ceil(info.size/1024)+' КиБ':mib(info.size);
+        detail.textContent=[role,info.loop&&loopSummary(info.loop),(info.estimated?'≈ ':'')+size]
+          .filter(Boolean).map(part=>part.replaceAll(' ','\u00a0')).join(' · ');
+        detail.classList.toggle('has-loop',!!info.loop);
+        detail.title=detail.textContent;
+        if(!bulk){
+          cover.title=cover.ariaLabel=(info.moving?'Смотреть и обрезать':'Посмотреть')+' «'+label+'»';
+          cover.dataset.moving=String(info.moving);
+          if(!info.moving&&active&&features.afterClip&&!seconds(features.backgroundDurations?.[key]))
+            row.querySelector('.bg-duration').textContent='5 с';
+        }
+      }else detail.textContent=(role?role+' · ':'')+'Нет превью';
     };
     if(bulk){row.classList.toggle('marked',marked.has(key));return {row,paint}}
     const controls=el('div','bg-actions');
@@ -323,7 +416,7 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
       const up=button('↑','Поднять «'+label+'»',()=>move(index,index-1));
       const down=button('↓','Опустить «'+label+'»',()=>move(index,index+1));
       up.disabled=index===0;down.disabled=index===keys.length-1;
-      controls.append(up,down);
+      controls.append(durationButton(key,label),up,down);
     }
     const edit=button('','Переименовать «'+label+'»',()=>rename(key));
     edit.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM14 6l4 4"/></svg>';
@@ -359,7 +452,7 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
         if(version!==revision)return;
         if(cache.has(key))continue;
         let info;
-        try{info=await backgroundInfo(await stateFor(key))}
+        try{info=await previewInfo(await stateFor(key))}
         catch{info=null}
         if(version!==revision){releaseInfo(info);return}
         cache.set(key,info);rows.get(key)?.paint(info);
@@ -370,26 +463,40 @@ export function bindBackgroundChoices({storage,features,project,validKeys,title,
   function draw(){
     const keys=selected(),settings=pickerSettings(features),full=keys.length>=maximum;
     hidden.checked=settings.pickerHidden;hotkey.value=settings.pickerKey;
+    $('pickerSummary').textContent=hotkey.value||'Без клавиши';
     music.disabled=!globalThis.playsinMusicAddress;music.checked=!music.disabled&&settings.musicBackground;
     $('musicHint').textContent=music.disabled?'Доступно в приложении с музыкальным виджетом.':'Отдельный режим вне лимита. Оставьте Studio в трее и включите музыку.';
-    $('pickerHint').hidden=!hidden.checked;
-    start.checked=settings.randomOnStart;rotation.value=String(settings.rotationMinutes);
-    shuffle.checked=settings.shuffleBackgrounds;shuffle.disabled=!settings.rotationMinutes;
+    $('pickerHint').hidden=!hidden.checked&&!!hotkey.value;
+    $('pickerHint').textContent=hotkey.value?'Меню открывается по '+hotkey.value+'.':'Если скрыть кнопку, для меню будет назначена F8.';
+    const timed=!!(rotationTime(settings)||settings.afterClip);
+    start.checked=settings.randomOnStart;
+    rotation.value=settings.afterClip?'clip':settings.rotationSeconds?'custom':String(settings.rotationMinutes);
+    $('editRotation').hidden=!settings.rotationSeconds;
+    $('editRotation').textContent=settings.rotationSeconds?'Каждые '+formatTime(settings.rotationSeconds)+' · Изменить':'';
+    shuffle.checked=settings.shuffleBackgrounds;shuffle.disabled=!timed;
+    visible.checked=!!settings.visibleOnly;visible.disabled=!timed;
+    finish.checked=!!settings.finishLoop;finish.disabled=!timed;$('finishLoopLine').hidden=!!settings.afterClip;
+    fade.checked=!!settings.fadeBackground;
+    dim.checked=!!features.backgroundDim;light.value=brightness(features);light.disabled=!dim.checked;
+    $('bgLightAmount').textContent=dim.checked?light.value+'%':'Выкл.';
+    $('sceneHold').textContent=settings.sceneHoldSeconds?formatTime(settings.sceneHoldSeconds):'Без ограничения';
+    $('holdHint').textContent=settings.sceneHoldSeconds?'Через '+formatTime(settings.sceneHoldSeconds)+' правила по герою и исходу перестанут действовать.':
+      'Правила по герою и исходу могут остановить таймер до следующего матча.';
     $('rotationHint').textContent=!keys.length?'Добавьте фоны, чтобы включить смену.':
-      settings.rotationMinutes?(keys.length<2?'Для смены нужны хотя бы два разных фона.':
-        (settings.shuffleBackgrounds?'Каждый фон появится один раз за круг.':'Фоны идут по порядку в списке.')+
-        (settings.randomOnStart?' Первый выбирается случайно.':'')):
-      settings.randomOnStart?'Один случайный фон на весь запуск игры.':'Без подходящего правила откроется обычное лобби.';
+      timed?(keys.length<2?'Для смены нужны хотя бы два разных фона.':
+        (settings.afterClip?'Один показ ролика, для картинок — 5 с. ':'')+
+        'Нажмите время в строке, чтобы задать интервал для одного фона.'):
+      settings.randomOnStart?'Один случайный фон на весь запуск игры.':'Ручной выбор закрепляет фон до возврата в «Авто».';
     $('backgroundMode').hidden=!keys.length||features.sceneRulesLive&&features.includeLobby!==false;
     $('backgroundMode').firstElementChild.textContent=features.includeLobby===false?'Оформление лобби выключено.':'Меню не попадёт в сборку. Включите смену в игре.';
-    $('backgroundAdd').disabled=$('gridBatchAdd').disabled=full||bulk;
+    $('backgroundFavorites').disabled=$('backgroundAdd').disabled=$('gridBatchAdd').disabled=full||bulk;
     $('backgroundClear').disabled=!keys.length||bulk;
     $('backgroundCount').textContent=keys.length+' / '+maximum;
     $('backgroundBulk').hidden=!bulk;
     $('backgroundSelect').textContent=bulk?'Готово':'Выбрать несколько';
     $('backgroundHelp').textContent=bulk?'Отметьте строки. Основные сцены можно только убрать из меню.':
-      full?'Все места заняты. Замените файл или уберите фон из меню.':
-      'Галочка добавляет фон в меню. Перетащите строку, чтобы изменить порядок.';
+      full?'Мест нет. Уберите или замените фон. Нажмите миниатюру для просмотра и монтажа.':
+      'Перетащите сюда файлы. Строки можно менять местами. Нажмите миниатюру для просмотра и монтажа.';
     updateBulk(keys);
     const rows=new Map(),previous=list.scrollTop;
     list.replaceChildren();

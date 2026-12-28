@@ -1,4 +1,6 @@
-import {desaturation} from './backdrop-contrast.js';
+import {brightness,desaturation} from './backdrop-contrast.js';
+import {backgroundKeys,pickerFields,pickerSettings} from './background-choices.js';
+import {normaliseSceneRules} from './scene-rules.js';
 import {abilityByKey,heroCatalog} from './abilities-pack.js';
 import {itemCatalog} from './items-pack.js';
 import {soundEvents} from './sound-pack.js';
@@ -13,10 +15,40 @@ const heroIcons=new Map(heroCatalog.map(h=>[h.key,h.icon]));
 const itemNames=new Map(itemCatalog.map(i=>[i.key,i.title]));
 const itemIcons=new Map(itemCatalog.map(i=>[i.key,i.icon]));
 const slots=Object.keys(sceneTitles);
-const partGroups={background:'Фон лобби',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',portraits:'Портреты',heroIcons:'Иконки героев',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
+const partGroups={background:'Фон лобби',playlist:'Фоны в игре',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',portraits:'Портреты',heroIcons:'Иконки героев',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
 import {presetNames} from './lobby-presets.js';
 const panelNames={nav:'Верхняя панель',guild:'Гильдия',play:'Играть',profile:'Профиль',search:'Поиск',navLogo:'Логотип'};
 const field=(path,value)=>({path,value});
+const sceneIndex='sceneLibraryIndex';
+export const playlistId='playlist/menu';
+const backgroundFields=(slot,state)=>['media','preset','loop'].map(k=>field(['scenes',slot,k],state[k]));
+
+// Keep the menu and its references together, including disabled rules which the
+// recipient might enable later. Unrelated snapshots belong to the full backup.
+function playlistPart({features,library=[]}){
+  const buttons=backgroundKeys(features.backgroundButtons),rules=normaliseSceneRules(features.sceneRules);
+  if(!buttons.length&&!rules.length)return;
+  const needed=new Set([...buttons,...rules.map(rule=>rule.target)]);
+  const linked=slots.filter(key=>needed.has(key));
+  const snapshots=library.filter(row=>needed.has(row.key)&&row.state);
+  const settings=pickerSettings(features);
+  const durations=Object.entries(settings.backgroundDurations||{}).filter(([id])=>needed.has(id));
+  settings.backgroundDurations=durations.length?Object.fromEntries(durations):undefined;
+  const names=Object.fromEntries(linked.filter(key=>features.backgroundNames?.[key]).map(key=>[key,features.backgroundNames[key]]));
+  const values={sceneRulesLive:features.sceneRulesLive===true,sceneRulesAtBuild:features.sceneRulesAtBuild===true,
+    sceneRules:rules,backgroundButtons:buttons,backgroundNames:names};
+  const fields=[...Object.entries(values),...pickerFields.map(key=>[key,settings[key]])].map(([key,value])=>field(['features',key],value));
+  return {fields,buttons,rules,linked,snapshots,incomplete:linked.length+snapshots.length!==needed.size};
+}
+
+function selectedPlaylist(groups,ids){
+  return ids.has(playlistId)?groups.find(g=>g.key==='playlist')?.parts[0]:null;
+}
+
+function checkedSnapshots(playlist){
+  if(playlist?.incomplete)throw Error('Не хватает снимков для подборки. Снимите отметку «Фоны в игре» или проверьте исходную библиотеку.');
+  return playlist?.snapshots||[];
+}
 
 export function themeParts(data){
   const groups=new Map(),config=widgetConfig(data.features),stock=defaultLobbyScene();
@@ -27,7 +59,7 @@ export function themeParts(data){
   for(const slot of slots){
     const state=data.scenes[slot],prefix=['scenes',slot],title=sceneTitles[slot];
     if(state.media||state.preset!=='stock'){
-      add('background',slot,title+' · '+(state.media?.name||presetNames[state.preset]),['media','preset','loop'].map(k=>field([...prefix,k],state[k])));
+      add('background',slot,title+' · '+(state.media?.name||presetNames[state.preset]),backgroundFields(slot,state));
     }
     for(const [key,skin] of Object.entries(state.panelSkins||{})){
       add('panels',slot+'/'+key,title+' · '+panelNames[key],[field([...prefix,'panelSkins',key],skin)]);
@@ -42,6 +74,8 @@ export function themeParts(data){
       add('layout',slot,title,[field([...prefix,'cards'],cards),field([...prefix,'studioLayers'],state.studioLayers)]);
     }
   }
+  const playlist=playlistPart(data);
+  if(playlist)add('playlist','menu','Фонов — '+playlist.buttons.length+' · правил — '+playlist.rules.length,playlist.fields,playlist);
   for(const [key,[title]] of Object.entries(widgetSpecs)){
     if(!config[key])continue;
     const fields=[field(key==='clock'?['features','clock']:['features','widgets',key],true)];
@@ -70,7 +104,9 @@ export function themeParts(data){
     add('sounds',key,soundEvents[key]+' · '+sound.name,[field(['soundOverrides',key],sound)],{media:sound.media,volume:sound.volume});
   }
   for(const [name,title] of [['backgroundDim','Приглушить фон'],['backgroundMono','Чёрно-белый фон'],['quietLobby','Скрыть афиши']]){
-    if(data.features[name])add(name==='quietLobby'?'layout':'background',name,title,[field(['features',name],true),...(name==='backgroundMono'?[field(['features','backgroundDesaturation'],desaturation(data.features))]:[])]);
+    if(data.features[name])add(name==='quietLobby'?'layout':'background',name,title,[field(['features',name],true),
+      ...(name==='backgroundMono'?[field(['features','backgroundDesaturation'],desaturation(data.features))]:[]),
+      ...(name==='backgroundDim'?[field(['features','backgroundBrightness'],brightness(data.features))]:[])]);
   }
   return Object.keys(partGroups).map(key=>groups.get(key)).filter(Boolean);
 }
@@ -78,6 +114,9 @@ export function themeParts(data){
 export function selectedChanges(parts,ids,data,values,scope){
   const active=parts.flatMap(group=>group.parts).filter(p=>ids.has(p.id));
   const fields=active.flatMap(p=>p.fields);
+  for(const slot of selectedPlaylist(parts,ids)?.linked||[]){
+    if(!ids.has('background/'+slot))fields.push(...backgroundFields(slot,data.scenes[slot]));
+  }
   if(active.some(p=>p.id.startsWith('abilities/'))&&(scope||!Object.keys(values.abilityIcons||{}).length)){
     fields.push(field(['features','personalAbilityIcons'],data.features.personalAbilityIcons===true));
   }
@@ -114,12 +153,12 @@ export function portableTheme(data,groups=themeParts(data),ids=new Set(groups.fl
   const base={features:{},scenes:Object.fromEntries(slots.map(k=>[k,defaultLobbyScene()]))};
   const next=projected(base,selectedChanges(groups,ids,data,base,true));
   const {abilityIcons:abilities,itemIcons:items,...rest}=next;
-  return {...rest,abilities,items,library:[]};
+  return {...rest,abilities,items,library:checkedSnapshots(selectedPlaylist(groups,ids))};
 }
 
 const readPath=(values,path)=>path.reduce((v,k)=>v?.[k],values);
 const keysOf=fields=>[...new Set(fields.map(f=>f.path[0]))];
-export const themeKeys=['scenes','features','portrait','heroPortraits','heroIcons','abilityIcons','abilityGifs','abilityGifEdits','abilityAnimations','itemIcons','hudOverlay','soundOverrides'];
+export const themeKeys=['scenes','features','portrait','heroPortraits','heroIcons','abilityIcons','abilityGifs','abilityGifEdits','abilityAnimations','itemIcons','hudOverlay','soundOverrides',sceneIndex];
 
 // Queue all reads in one transaction and schedule its writes before IndexedDB yields.
 export async function themeTransaction(storage,mode,keys,mutate){
@@ -142,6 +181,38 @@ export async function themeTransaction(storage,mode,keys,mutate){
   return values;
 }
 
+// A local gallery entry can point to its own unedited originals. Exported
+// themes never carry these references. Files use the verified manifest ID.
+export const snapshotSource=row=>row.themeSource||'local/'+row.key;
+const sourceVersion=(source,row)=>JSON.stringify([source,row.name,row.time,row.scene||row.origin]);
+
+function installSnapshots(store,existing,features,snapshots){
+  const taken=new Set(existing.map(row=>row.key));
+  const sources=new Map(existing.map(row=>[sourceVersion(snapshotSource(row),row),row]));
+  const remap=new Map(),added=[];
+  for(const snapshot of snapshots){
+    const {name,time,state,origin:scene,themeSource}=snapshot;
+    const local=sources.get(sourceVersion(themeSource,snapshot));
+    if(local){
+      remap.set(snapshot.key,local.key);
+      continue;
+    }
+    let key=snapshot.key;
+    while(taken.has(key))key='scene:'+crypto.randomUUID();
+    taken.add(key);remap.set(snapshot.key,key);
+    const row={key,name,time,scene,media:state.media?.name||'',themeSource};
+    // add() also protects an orphaned record absent from the library index.
+    store.add(state,key);added.push(row);
+  }
+  if(added.length)store.put([...added,...existing],sceneIndex);
+  const target=key=>remap.get(key)??key;
+  features.backgroundButtons=features.backgroundButtons.map(target);
+  features.sceneRules=features.sceneRules.map(r=>({...r,target:target(r.target)}));
+  if(features.backgroundDurations)features.backgroundDurations=Object.fromEntries(
+    Object.entries(features.backgroundDurations).map(([key,time])=>[target(key),time]));
+  return added;
+}
+
 export function applyParts(store,stored,fallback,groups,ids,data,scope){
   const values={...fallback,...stored};
   const fields=selectedChanges(groups,ids,data,values,scope);
@@ -156,8 +227,12 @@ export function applyParts(store,stored,fallback,groups,ids,data,scope){
       if(readPath(values,parent)===undefined)empty.set(JSON.stringify(parent),parent);
     }
   }
-  // Store only overwritten fields. Undo must retain matches and edits to unrelated heroes made later.
-  store.put({before,empty:[...empty.values()],created:keysOf(fields).filter(k=>!Object.hasOwn(stored,k)).map(key=>[key,values[key]])},themeUndoKey);
+  const snapshots=checkedSnapshots(selectedPlaylist(groups,ids));
+  const added=snapshots.length?installSnapshots(store,values[sceneIndex]||[],next.features,snapshots):[];
+  // Store only overwritten fields and metadata of our additions. An unrelated
+  // match, new snapshot or freshly edited hero must survive a later undo.
+  store.put({before,empty:[...empty.values()],created:keysOf(fields).filter(k=>!Object.hasOwn(stored,k)).map(key=>[key,values[key]]),
+    added,hadIndex:Object.hasOwn(stored,sceneIndex)},themeUndoKey);
   for(const key of keysOf(fields))store.put(next[key],key);
 }
 
@@ -165,6 +240,15 @@ export function undoParts(store,values){
   const backup=values[themeUndoKey];
   if(!backup)return;
   const restored=projected(values,backup.before);
+  if(backup.added?.length){
+    const added=new Map(backup.added.map(row=>[row.key,row]));
+    const remaining=(values[sceneIndex]||[]).filter(row=>{
+      const prior=added.get(row.key);
+      if(!prior||prior.time!==row.time||prior.name!==row.name||prior.themeSource!==row.themeSource)return true;
+      store.delete(row.key);return false;
+    });
+    if(remaining.length||backup.hadIndex)store.put(remaining,sceneIndex);else store.delete(sceneIndex);
+  }
   for(const path of backup.empty.sort((a,b)=>b.length-a.length)){
     const obj=readPath(restored,path);
     if(obj&&Object.keys(obj).length===0)delete readPath(restored,path.slice(0,-1))[path.at(-1)];

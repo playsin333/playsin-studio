@@ -32,15 +32,29 @@
 
     // The pack can reuse a single movie across multiple scenes. Rotate through
     // distinct movies, but keep every scene independently selectable by hand.
-    var interval=[5,10,15,30].indexOf(config.rotationMinutes)>=0?config.rotationMinutes*60000:0;
+    function duration(value){
+        return typeof value==='number' && value>=1 && value<=86400 && Math.floor(value)===value?value*1000:0;
+    }
+    var afterClip=config.afterClip===true;
+    var interval=afterClip?5000:duration(config.rotationSeconds)||([5,10,15,30].indexOf(config.rotationMinutes)>=0?config.rotationMinutes*60000:0);
     var shuffle=config.shuffleBackgrounds===true, randomStart=config.randomOnStart===true;
-    var movies=[], cycle=null, cycleId;
+    var movies=[], spans=[], loops=[], cycle=null, cycleId, fadeMs=260;
+    var displayed='',startedAt=0,pausedAt=0,pendingMovie='';
+    if(config.dashboardBackground){
+        displayed=dashboard.GetAttributeString('playsin_dashboard_movie','');
+        startedAt=Number(dashboard.GetAttributeString('playsin_dashboard_started','0'));
+    }
     if(choices.length && (interval||randomStart)){
         choices.forEach(function(target){
-            var movie=config.scenes[target].movie;
-            if(movies.indexOf(movie)<0)movies.push(movie);
+            var scene=config.scenes[target],movie=scene.movie;
+            if(movies.indexOf(movie)>=0)return;
+            movies.push(movie);
+            var own=duration((config.backgroundDurations||{})[scene.key]);
+            var clip=scene.clipMs>0 && isFinite(scene.clipMs)?scene.clipMs:0;
+            spans.push(own||(afterClip&&clip?clip:interval));
+            loops.push((afterClip?!own:config.finishLoop)?clip:0);
         });
-        cycleId=JSON.stringify([keys,movies,interval,randomStart,shuffle]);
+        cycleId=JSON.stringify([keys,movies,spans,loops,interval,randomStart,shuffle,!!config.visibleOnly]);
         var snapshot=dashboard.GetAttributeString(cycleAttr,'');
         if(snapshot){
             try{
@@ -69,23 +83,92 @@
             cycle.movie=cycle.left.splice(index,1)[0];
         }
     }
+    function timeForMovie(){
+        return spans[movies.indexOf(cycle.movie)]||interval;
+    }
+    function persistCycle(){
+        dashboard.SetAttributeString(cycleAttr,JSON.stringify(cycle));
+    }
+    // Keep the requested display time separate from the extra wait for a
+    // loop boundary. The shared player continues while other tabs are visible.
+    function deadline(now,remaining){
+        var clip=loops[movies.indexOf(cycle.movie)];
+        var start=displayed===cycle.movie && startedAt && startedAt<=now?startedAt:now;
+        if(pausedAt && displayed===cycle.movie)start+=now-pausedAt;
+        cycle.target=now+remaining;
+        cycle.due=clip?start+Math.ceil((cycle.target-start)/clip)*clip:cycle.target;
+        persistCycle();
+    }
+    function rememberStart(time){
+        startedAt=time;
+        if(config.dashboardBackground)dashboard.SetAttributeString('playsin_dashboard_started',String(time));
+    }
     function currentMovie(rule){
         var automatic=manual===-1 && !rule.index && movies.length;
         if(!automatic){
-            if(cycle && cycle.due){
-                cycle.due=0;
-                dashboard.SetAttributeString(cycleAttr,JSON.stringify(cycle));
+            if(cycle && (cycle.due||cycle.remaining!==undefined)){
+                cycle.due=0;delete cycle.remaining;delete cycle.target;
+                persistCycle();
             }
             if(manual===musicChoice)return activeMovie||'lobby';
             return config.scenes[manual>=0?choices[manual]:rule.target].movie;
         }
         var now=Date.now(), timed=interval && movies.length>1;
-        if(!cycle || (timed && (!cycle.due || now>=cycle.due || cycle.due>now+interval))){
-            if(!cycle || (cycle.due && now>=cycle.due))nextMovie();
-            cycle.due=timed?now+interval:0;
-            dashboard.SetAttributeString(cycleAttr,JSON.stringify(cycle));
+        if(!cycle){
+            nextMovie();
+            if(timed)deadline(now,timeForMovie());
+            else{cycle.due=0;persistCycle();}
+        }
+        if(timed){
+            var delay=timeForMovie();
+            if(config.visibleOnly&&!page.BHasClass('PageVisible')){
+                if(cycle.remaining===undefined){
+                    cycle.remaining=cycle.due?Math.min(delay,Math.max(0,(cycle.target||cycle.due)-now)):delay;
+                    cycle.due=0;persistCycle();
+                }
+                return cycle.movie;
+            }
+            if(cycle.remaining!==undefined){
+                var remaining=Math.min(delay,Math.max(0,Number(cycle.remaining)||0));
+                delete cycle.remaining;deadline(now,remaining);
+            }
+            var fadeAllowance=config.fadeBackground&&(afterClip||config.finishLoop)?fadeMs:0;
+            if(pendingMovie===cycle.movie&&cycle.due)return cycle.movie;
+            if(!cycle.due || now>=cycle.due || (cycle.target||cycle.due)>now+delay+fadeAllowance){
+                if(cycle.due && now>=cycle.due)nextMovie();
+                deadline(now,timeForMovie());
+            }
         }
         return cycle.movie;
+    }
+    var hold=duration(config.sceneHoldSeconds),holdUntil=0;
+    function recentMatch(match){
+        if(!hold || !match)return match;
+        var id=dashboard.GetAttributeString('playsin_result_id','')+'|'+match.hero+'|'+match.outcome;
+        var now=Date.now();
+        if(dashboard.GetAttributeString('playsin_hold_id','')!==id){
+            // Start when the player first sees the lobby after the result.
+            if(!page.BHasClass('PageVisible'))return match;
+            dashboard.SetAttributeString('playsin_hold_id',id);
+            dashboard.SetAttributeString('playsin_hold_from',String(now));
+        }
+        holdUntil=Number(dashboard.GetAttributeString('playsin_hold_from','0'))+hold;
+        return now<holdUntil?match:null;
+    }
+    function timeLeft(until){
+        var value=Math.max(0,Math.ceil((until-Date.now())/1000));
+        var hours=Math.floor(value/3600),minutes=Math.floor(value/60)%60;
+        return (hours?hours+':':'')+('0'+minutes).slice(-2)+':'+('0'+value%60).slice(-2);
+    }
+    function autoText(rule){
+        if(manual!==-1)return 'Авто · возобновить';
+        if(rule.index){
+            if(hold&&(rule.hero||rule.outcome!=='any')&&holdUntil>Date.now())return 'После матча · '+timeLeft(holdUntil);
+            return 'Авто · правило №'+rule.index;
+        }
+        if(interval&&movies.length<2)return 'Авто · нужен второй фон';
+        if(cycle && cycle.due)return 'Следующий через '+timeLeft(cycle.due);
+        return randomStart?'Авто · случайный старт':'Авто · по правилам';
     }
     function captionText(){
         if(manual===musicChoice)return 'Музыка';
@@ -142,6 +225,7 @@
         $.Msg('[Playsin Studio] background='+manual+(manual===musicChoice?' music':manual>=0?' movie='+config.scenes[choices[manual]].movie:' auto'));
         update();
     }
+    var autoLabel;
     function addChoice(index,title){
         var row=$.CreatePanel('Button',menu,index===musicChoice?'PlaysinOptionMusic':'PlaysinOption'+(index+1));
         row.AddClass('PlaysinBackgroundOption');
@@ -166,6 +250,7 @@
             });
         });
         rows.push(row);
+        if(index===-1)autoLabel=label;
     }
     function editingText(panel){
         while(panel){
@@ -206,7 +291,7 @@
         menu.style.zIndex='1';menu.style.backgroundColor='#202631fa';
         menu.style.overflow='squish scroll';
         menu.hittest=true;menu.hittestchildren=true;
-        addChoice(-1,interval?'Авто · каждые '+config.rotationMinutes+' мин':randomStart?'Авто · случайный старт':'Авто · по правилам');
+        addChoice(-1,'Авто');
         choices.forEach(function(target,index){
             addChoice(index,(index+1)+'. '+config.scenes[target].title);
         });
@@ -375,8 +460,11 @@
         var nextFull=visible&&fullscreen;
         if(!musicLayer || (running===visible && full===nextFull))return;
         if(full!==nextFull){
-            if(nextFull && typeof node.Pause==='function')node.Pause();
-            if(full && typeof node.Play==='function')node.Play();
+            if(nextFull && typeof node.Pause==='function'){node.Pause();pausedAt=Date.now();}
+            if(full && typeof node.Play==='function'){
+                node.Play();
+                if(pausedAt){rememberStart(startedAt+Date.now()-pausedAt);pausedAt=0;}
+            }
             for(var owner=page;owner;owner=owner.GetParent())owner.SetHasClass('PlaysinMusicHome',nextFull);
         }
         running=visible;full=nextFull;musicNode=node;generation++;
@@ -386,10 +474,63 @@
             pollMusic(generation);musicTick(generation);
         }
     }
+    // Keep the existing player and fade only its brightness. Never replace
+    // the movie from a stale callback after a rapid manual change.
+    var transition=0;
+    function changeMovie(node,movie){
+        var ticket=++transition;
+        pendingMovie='';
+        var canFade=config.fadeBackground && typeof node.SetHasClass==='function';
+        function swap(){
+            if(ticket!==transition)return;
+            var faded=pendingMovie===movie;
+            pendingMovie='';
+            if(node.IsValid&&!node.IsValid())return;
+            try{
+                if(!page.IsValid())return;
+                var prior=displayed;
+                if(prior || movie!=='lobby'){
+                    if(prior!==movie)node.SetMovie('file://{resources}/videos/dota_studio/'+movie+'.webm');
+                    if(typeof node.Play==='function')node.Play();
+                }
+                displayed=movie;
+                if(movies.length && (prior!==movie||!startedAt)){
+                    pausedAt=0;
+                    var now=Date.now();
+                    rememberStart(now);
+                    if(cycle && movie===cycle.movie && cycle.due && loops[movies.indexOf(movie)]){
+                        // Anchor at the actual swap, even when the fade callback
+                        // was late. A recreated local player starts a fresh loop.
+                        deadline(now,faded?timeForMovie():Math.max(0,(cycle.target||cycle.due)-now));
+                    }
+                }
+                if(config.dashboardBackground)dashboard.SetAttributeString('playsin_dashboard_movie',movie);
+                for(var owner=page;owner;owner=owner.GetParent()){
+                    if(!activeMovie)owner.SetHasClass('PlaysinMusicHome',false);
+                    if(config.backdropContrast){
+                        if(prior)owner.SetHasClass('PlaysinBackdrop_'+prior,false);
+                        owner.SetHasClass('PlaysinBackdrop_'+movie,true);
+                    }
+                }
+            }finally{
+                if(canFade)node.SetHasClass('PlaysinFadeOut',false);
+            }
+        }
+        if(canFade&&activeMovie&&movie!==displayed&&!full&&page.BHasClass('PageVisible')){
+            // Count a complete loop from the swap itself. A clip shorter than
+            // the fade-out must not be superseded before the player sees it.
+            if((afterClip||config.finishLoop)&&cycle&&cycle.due&&movie===cycle.movie){
+                cycle.due+=fadeMs;cycle.target+=fadeMs;persistCycle();
+            }
+            pendingMovie=movie;
+            node.SetHasClass('PlaysinFadeOut',true);
+            $.Schedule(fadeMs/1000,swap);
+        }else swap();
+    }
     function update(){
         var d=new Date();
         var minute=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-        var match=studioLastPlayedMatch();
+        var match=recentMatch(studioLastPlayedMatch());
         var r=select(match,minute), node=config.dashboardBackground?dashboard.FindChildTraverse('PlaysinDashboardMovie'):page.FindChildTraverse('DotaStudioLobbyMovie');
         if(node && choices.length && !picker)createPicker();
         if(menuOpen){
@@ -401,21 +542,7 @@
         if(r.target!==active||r.index!==lastRule||movie!==activeMovie){
             var old=active, next=config.scenes[r.target];
             if(movie!==activeMovie){
-                // A shared dashboard player can outlive this page. Restore the
-                // lobby even after the pinned movie disappears from the pack.
-                var prior=activeMovie || (config.dashboardBackground?dashboard.GetAttributeString('playsin_dashboard_movie',''):'');
-                if(prior || movie!=='lobby'){
-                    if(prior!==movie)node.SetMovie('file://{resources}/videos/dota_studio/'+movie+'.webm');
-                    if(typeof node.Play==='function')node.Play();
-                }
-                if(config.dashboardBackground)dashboard.SetAttributeString('playsin_dashboard_movie',movie);
-                for(var owner=page;owner;owner=owner.GetParent()){
-                    if(!activeMovie)owner.SetHasClass('PlaysinMusicHome',false);
-                    if(config.backdropContrast){
-                        if(prior)owner.SetHasClass('PlaysinBackdrop_'+prior,false);
-                        owner.SetHasClass('PlaysinBackdrop_'+movie,true);
-                    }
-                }
+                changeMovie(node,movie);
                 activeMovie=movie;
             }
             if(old!==r.target){
@@ -436,8 +563,17 @@
         if(caption){
             var title=captionText();
             if(caption.text!==title)caption.text=title;
+            var hint=autoText(r);
+            if(autoLabel.text!==hint)autoLabel.text=hint;
         }
-        if(musicAddress)showMusic(node,page.BHasClass('PageVisible'),manual===musicChoice);
+        if(musicAddress){
+            if(manual===musicChoice&&displayed!==activeMovie){
+                transition++;activeMovie=displayed;pendingMovie='';
+                if(config.fadeBackground&&node.SetHasClass)node.SetHasClass('PlaysinFadeOut',false);
+            }
+            showMusic(node,page.BHasClass('PageVisible'),manual===musicChoice);
+        }
+        if(cycle&&cycle.due)return Math.max(.02,Math.min(1,(cycle.due-Date.now())/1000));
         return 1;
     }
     var lastError='';

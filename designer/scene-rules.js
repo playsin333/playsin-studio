@@ -1,4 +1,5 @@
 import {bindBackgroundChoices} from './background-choices.js';
+import {brightness,saturation} from './backdrop-contrast.js';
 import {buildPanelSurface,createSkinPainter,placeGuild} from './panel-editor.js';
 import {arrangement,paintWidgets,widgetConfig,widgetEntries,widgetSpecs} from './widgets.js';
 import {studioLayerRect} from './lobby-layers.js';
@@ -126,7 +127,7 @@ export function applySceneWidgets(features,scene,snapshot){
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
 function action(title,fn,aria){const n=el('button',title);n.type='button';if(aria)n.ariaLabel=aria;n.onclick=fn;return n}
 
-export function bindSceneRules({storage,features,project,selectScene,buildScene,replaceSlot}){
+export function bindSceneRules({storage,features,project,selectScene,buildScene,replaceSlot,chooseFavorites}){
   const paintPanels=createSkinPainter();
   const dialog=$('sceneRulesDialog'),form=$('ruleForm'),outcome=$('ruleOutcome'),hero=$('ruleHero'),target=$('ruleTarget');
   const timeMode=$('ruleTimeMode'),start=$('ruleStart'),end=$('ruleEnd'),demoTime=$('demoTime');
@@ -145,7 +146,8 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene,
     target.value=current||'win';
   }
   const validKeys=()=>new Set([...Object.keys(slots),...library.map(r=>r.key)]);
-  const drawBackgrounds=bindBackgroundChoices({storage,features,project,validKeys,title,note,replaceSlot,
+  const drawBackgrounds=bindBackgroundChoices({storage,features,project,validKeys,title,note,replaceSlot,chooseFavorites,
+    snapshotTime:key=>library.find(row=>row.key===key)?.time,
     addRows:rows=>{library=[...rows,...library]},refresh:()=>draw()});
   document.addEventListener('studio-background-library-change',({detail})=>{
     library=detail.rows;
@@ -224,7 +226,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene,
     chosen=sceneRuleResult(rules,match,validKeys(),minute);
     for(const [id,row] of tags)row.classList.toggle('matches',chosen.rule?.id===id);
     $('ruleResultTitle').textContent=title(chosen.target);
-    const automatic=features.sceneRulesLive&&features.backgroundButtons?.length&&(features.rotationMinutes||features.randomOnStart);
+    const automatic=features.sceneRulesLive&&features.backgroundButtons?.length&&(features.rotationMinutes||features.rotationSeconds||features.afterClip||features.randomOnStart);
     const reason=chosen.rule?'Сработало правило №'+(rules.indexOf(chosen.rule)+1)+' · '+description(chosen.rule)+'.':
       automatic?'Правило не сработало. Показана расстановка обычного лобби. В игре фон выберет режим «Авто».':'Подходящего правила нет. Выбрано обычное лобби.';
     const other=chosen.matching.slice(1).map(r=>'№'+(rules.indexOf(r)+1));
@@ -253,6 +255,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene,
       const preset=wallpaperKey(state.preset);
       if(back.tagName==='VIDEO'){back.muted=true;back.playsInline=true;back.preload='auto'}
       back.src=thumbnailUrl||'assets/'+preset+'.webp';back.className='rule-background';box.append(back);
+      back.style.filter='brightness('+(features.backgroundDim?brightness(features)/100:1)+') saturate('+saturation(features)+')';
       for(const selector of ['.native-bar','.profile','.party-layer','.guild-surface','.chat','.play']){
         const source=$('board').querySelector(selector);if(!source)continue;
         if(source.dataset.panelSkin){

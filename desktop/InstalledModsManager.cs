@@ -72,6 +72,8 @@ internal static partial class InstalledModsManager {
         if(request.StartsWith(save,StringComparison.Ordinal))
             return ModProfiles.Save(game,data,request.Substring(save.Length),confirm);
         string[] fields=request.Split(':');
+        if(fields.Length==3&&fields[0]=="profileMenu")
+            return ModProfiles.UpdateMenu(game,data,fields[1],fields[2].Split(','),confirm);
         if(fields.Length==4&&(fields[2]=="0"||fields[2]=="1")){
             bool enabled=fields[2]=="1";
             if(fields[0]=="remove")return ModLibrary.Remove(game,data,fields[1],enabled,fields[3],requireClosed,confirm);

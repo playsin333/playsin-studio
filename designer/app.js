@@ -560,7 +560,16 @@ $('gridImport').onsubmit=async e=>{
   finally{if(gridRequest===request){gridRequest=null;$('gridSubmit').disabled=false}}
 };
 $('file').onchange=()=>{importFile($('file').files[0]);$('file').value=''};
-$('board').ondragover=e=>e.preventDefault();$('board').ondrop=e=>{e.preventDefault();importFile(e.dataTransfer.files[0])};
+$('board').ondragover=e=>e.preventDefault();
+$('board').ondrop=async e=>{
+  e.preventDefault();
+  const files=Array.from(e.dataTransfer.files);
+  if(files.length===1)return importFile(files[0]);
+  if(!files.length)return;
+  await $('sceneRules').onclick('backgrounds');
+  if($('sceneRulesDialog').open&&!$('backgroundChoices').hidden)
+    $('backgroundChoices').dispatchEvent(new CustomEvent('studio-background-files',{detail:files}));
+};
 $('scene').onchange=()=>{endDrag(false);active=$('scene').value;rememberScene();render()};
 $('zones').onclick=()=>{$('zones').setAttribute('aria-pressed',$('board').classList.toggle('zones'))};
 $('snap').onclick=()=>{snap=!snap;$('snap').setAttribute('aria-pressed',snap)};
@@ -708,8 +717,10 @@ async function selectRuleScene(slot,state){
 }
 bindScenes({storage,features,model:()=>({...model(),widgetSnapshot:captureSceneWidgets(features,active)}),active:()=>active,restore:state=>selectRuleScene(active,state),status});
 bindSceneRules({storage,features,project,selectScene:selectRuleScene,buildScene:(slot,state)=>exportPack(null,false,null,{state,slot}),
-  async replaceSlot(slot,media){
-    const old=project[slot],next={...old,media};delete next.loop;
+  chooseFavorites:backgroundShelf.choose,
+  async replaceSlot(slot,media,loop){
+    const old=project[slot],next={...old,media};
+    if(loop)next.loop=loop;else delete next.loop;
     await storage('readwrite',s=>s.put({...project,[slot]:next},'scenes'));
     recordCanvasEdit([slot,structuredClone(old)]);project[slot]=next;
     document.dispatchEvent(new Event('studio-scene-change'));

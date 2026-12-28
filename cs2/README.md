@@ -10,7 +10,7 @@
 New-Item -ItemType Directory -Force .build | Out-Null
 python -m pip install --only-binary=:all: --target .build\cs2-deps numpy==2.5.4 lz4==4.4.5 ispc_texcomp==1.0.1
 Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip' -OutFile .build\ffmpeg-9.1-essentials_build.zip
-.\cs2\build-local.ps1 -Public -Destination release-2.3.3
+.\cs2\build-local.ps1 -Public -Destination release-2.3.4
 ```
 
 Скрипт проверяет SHA-256 архива FFmpeg и шаблонов. Нужен новый выходной каталог. Для отдельного тестового профиля запустите команду без `-Public` с другим каталогом. Дополнительный флаг `-Prewarm` только для такой сборки создаёт четыре варианта Paris заранее. В общем выпуске личные сцены собираются по запросу только для локального аддона Workshop Tools.
@@ -29,8 +29,8 @@ $game = Read-Host 'Папка dota 2 beta'
 $packs = Read-Host 'Каталог двух локальных пакетов героев'
 python -B tools/prepare_hero_mixer.py "$game/game/dota/pak01_dir.vpk" --packs "$packs"
 ./tools/test-hero-mixer.ps1 -Game $game -AllHeroes -Packs $packs
-./cs2/build-local.ps1 -Public -WithHeroMixer -Destination release-2.3.3
-python -B tools/package_studio.py release-2.3.3
+./cs2/build-local.ps1 -Public -WithHeroMixer -Destination release-2.3.4
+python -B tools/package_studio.py release-2.3.4
 ```
 
 ## Устройство редактора CS2
@@ -63,8 +63,8 @@ node cs2/test_preview.mjs
 node cs2/test_lobby.mjs
 node cs2/test_workspace.mjs
 node cs2/test_clip_ui.mjs
-python -I -B -X utf8 cs2/test_session.py release-2.3.3/CS2
-python -I -B -X utf8 cs2/test_clip.py release-2.3.3/CS2
+python -I -B -X utf8 cs2/test_session.py release-2.3.4/CS2
+python -I -B -X utf8 cs2/test_clip.py release-2.3.4/CS2
 ```
 
 Тесты установки, замены и восстановления работают с временными файлами. Ни один из этих запусков не открывает игру.

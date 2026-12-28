@@ -14,6 +14,9 @@ export function bindFinder(open){
       'mods моды установленные моды пакеты управление отключить включить конфликты пересечения vpk pak02 pak03 pak45 озвучка установка установить vpk сторонний мод удалить мод восстановить корзина профили модов сохранить профиль':button.dataset.page
   ]);
   entries.push(['Фишки сборки','Мои моды',()=>{open('mods');$('modsFeaturesTab').click()},'отключить фишки проверить установленные фишки состав pak02']);
+  entries.push(['Фоны в игре','Лобби',async()=>{
+    open('lobby');await $('sceneRules').onclick('backgrounds');$('rotationMinutes').focus();
+  },'смена фона автосмена таймер интервал время переходы монтаж f8 фоны и сцены']);
   for(const row of document.querySelectorAll('#featureList .feature-row')){
     const name=row.querySelector('b').textContent;
     entries.push([name,'Фишки',()=>{

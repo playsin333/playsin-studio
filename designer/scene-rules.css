@@ -1,3 +1,23 @@
+#backgroundList .bg-choice label:last-child{min-width:0;flex:1}
+#backgroundList .bg-choice .has-loop{white-space:normal;line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
+.bg-main{container-type:inline-size}
+@container (max-width:630px){.bg-bar h3{flex-basis:100%}}
+#backgroundList .bg-choice label:has(img){flex:none}
+#backgroundChoices .bg-preview{flex:none;position:relative;display:grid;place-items:center;padding:0;border:0;background:#0002;border-radius:5px}
+#backgroundChoices .bg-preview:is(:focus-visible,:hover){outline:2px solid var(--accent);outline-offset:1px}
+.bg-preview::before,.bg-preview::after{content:"";position:absolute;pointer-events:none}
+.bg-preview::before{width:24px;height:24px;border-radius:50%;background:#0009}
+.bg-preview::after{width:12px;height:12px;background:white;clip-path:polygon(15% 2%,98% 50%,15% 98%)}
+.bg-preview[data-moving=false]::before,.bg-preview[data-moving=false]::after{opacity:0}
+.bg-preview[data-moving=false]:is(:focus-visible,:hover)::before,.bg-preview[data-moving=false]:is(:focus-visible,:hover)::after{opacity:1}
+.bg-preview[data-moving=false]::after{clip-path:polygon(0 0,40% 0,40% 15%,15% 15%,15% 40%,0 40%,0 60%,15% 60%,15% 85%,40% 85%,40% 100%,0 100%,0 0,60% 0,100% 0,100% 100%,60% 100%,60% 85%,85% 85%,85% 60%,100% 60%,100% 40%,85% 40%,85% 15%,60% 15%)}
+#backgroundList.receiving{outline:2px dashed var(--accent);background:var(--wash)}
+#sceneRulesDialog #rulesStatus,#bgPromptText{white-space:pre-line;overflow:auto;max-height:35vh}
+#backgroundShelf .bg-shelf-footer{position:sticky;bottom:0;background:inherit;display:flex;align-items:center;gap:12px;justify-content:space-between}
+#backgroundShelf .bg-shelf-footer button{flex:none}
+#backgroundShelf .shelf-grid [aria-pressed]{position:relative;height:100%;font-size:13px;color:inherit}
+#backgroundShelf .shelf-grid [aria-pressed=true]{background:var(--wash);box-shadow:inset 0 0 0 2px var(--accent)}
+#backgroundShelf .shelf-grid [aria-pressed=true]::after{content:"Выбран";position:absolute;right:13px;top:12px;background:#111e;color:#fff;padding:3px 7px;border-radius:6px;font-size:12px}
 #sceneRulesDialog {width:min(900px,94vw);max-width:94vw;max-height:88vh;box-sizing:border-box;margin:auto;overflow:auto;padding:22px 24px 14px;color:#eef0ec;background:#1d211f;border:1px solid #474f49;border-radius:9px;box-shadow:0 20px 70px #050706a0}
 #sceneRulesDialog::backdrop {background:#090c0bb3}
 .rules-heading,.rules-tools,.rules-source,.rules-result-actions,.rule-actions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -76,7 +96,6 @@
 .bg-choice img{display:block;object-fit:cover;width:78px;aspect-ratio:16/9;border-radius:5px;background:#0003}
 .bg-choice img:not([src]){visibility:hidden}
 .bg-position{flex:none;width:16px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.bg-choice span:last-child{min-width:0}
 .bg-choice :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bg-choice b{font-weight:600;color:#eef1f5}
 .bg-choice small,.bg-size small{font-size:11.5px;color:var(--muted);margin-top:3px}
@@ -89,8 +108,35 @@
 .bg-options{border:1px solid var(--line);padding:16px;border-radius:10px;background:#ffffff04}
 .bg-options label{display:flex;align-items:center;gap:9px;min-height:21px;margin-top:12px}
 .bg-options .bg-line{justify-content:space-between}
+#backgroundChoices .bg-options label{margin-top:9px}
+.bg-light,.bg-hold{display:flex;align-items:center;justify-content:space-between;font-size:13px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+#backgroundChoices .bg-light label{margin-top:0}
+#bgLight{width:100%;margin:7px 0 0;accent-color:var(--accent)}
+#bgLightAmount{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#editRotation{width:100%;margin-top:7px}
+#backgroundChoices .bg-actions button.bg-duration{background:#ffffff08;border:1px solid var(--line);color:var(--muted);font-size:11.5px;min-width:49px;white-space:nowrap;margin-right:4px;font-variant-numeric:tabular-nums}
+#backgroundChoices .bg-actions .bg-duration[data-custom=true]:enabled{color:var(--accent);background:var(--wash);font-weight:600}
+#durationDialog{width:min(380px,88vw);padding:22px;border-radius:14px;color:#f1f3f5;background:var(--surface);border:1px solid var(--line)}
+#durationDialog::backdrop{background:#0009}
+#durationDialog h3{margin:0;font:600 19px/1.3 "Segoe UI",sans-serif}
+#durationDialog p,#durationDialog small{font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.duration-fields,.duration-actions{display:flex;gap:8px;align-items:center}
+.duration-fields{margin:14px 0 6px}
+.duration-fields>*{flex:1;min-width:0;width:100%;padding:10px}
+.duration-actions{margin-top:20px;flex-direction:row-reverse;flex-wrap:wrap}
+#durationDialog button{font-size:12px;padding:8px 10px}
+#durationReset{margin-right:auto}
+#durationReset[hidden]{display:none}
 #sceneRulesDialog .bg-options select{width:144px;font-size:12px}
-#sceneRulesDialog .bg-options h3:not(:first-of-type){border-top:1px solid var(--line);padding-top:15px;margin-top:14px}
+.bg-controls{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.bg-controls summary{font-size:14px;font-weight:600;cursor:pointer}
+#pickerSummary{float:right;padding:1px 5px;border:1px solid var(--line);border-radius:4px;color:var(--muted);font:500 12px "Segoe UI",sans-serif}
+@media(max-height:740px){
+  #sceneRulesDialog .bg-options{padding:12px}
+  #backgroundChoices .bg-options label{margin-top:5px}
+  #sceneRulesDialog .bg-options p{font-size:11.5px;line-height:1.32}
+  .bg-light,.bg-hold,.bg-controls{margin-top:8px;padding-top:7px}
+}
 #sceneRulesDialog .bg-options p{margin:7px 0 0;color:var(--muted);font-size:12px}
 #backgroundMode{display:flex;gap:5px;align-items:center;color:#efc282;font-size:12px;margin-bottom:12px}
 .bg-size{margin:14px 0;font-size:12px}

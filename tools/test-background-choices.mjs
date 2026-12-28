@@ -16,6 +16,10 @@ assert.equal(pickerSettings({rotationMinutes:1}).rotationMinutes,0);
 assert.equal(pickerSettings({randomOnStart:'false'}).randomOnStart,false);
 assert.equal(pickerSettings({shuffleBackgrounds:1}).shuffleBackgrounds,false);
 assert.equal(pickerSettings({pickerKey:'F13'}).pickerKey,'F8');
+assert.equal(pickerSettings({pickerKey:'',pickerHidden:true}).pickerHidden,false);
+for(const val of [0,null,'10',1.2,-1,86401,Infinity])assert.equal(pickerSettings({rotationSeconds:val}).rotationSeconds,undefined);
+assert.equal(pickerSettings({rotationSeconds:300}).rotationMinutes,5);
+assert.deepEqual(pickerSettings({backgroundDurations:{normal:60,win:86401,invalid:10}}).backgroundDurations,{normal:60});
 const reordered=reorder(first,0,19);
 assert.deepEqual(reorder(reordered,19,0),first);
 assert.equal(first[0],keys[0]);
@@ -34,6 +38,13 @@ for(const rotationMinutes of [0,5,10,15,30]){
   assert.equal(copy.library.length,21);
 }
 const data=new Uint8Array(4*1024*1024+10);
+for(const extra of [{rotationSeconds:1},{rotationSeconds:420},{rotationSeconds:86400},{afterClip:true}]){
+  const settings={...extra,sceneHoldSeconds:120,visibleOnly:true,finishLoop:true,fadeBackground:true,
+    backgroundBrightness:0,backgroundDim:true,backgroundDurations:{[keys[0]]:12,normal:60}};
+  const roundtrip=await decodeProject(await encodeProject({features:{...settings,backgroundButtons:first},scenes,library},false));
+  assert.deepEqual(pickerSettings(roundtrip.features),pickerSettings(settings));
+  assert.equal(roundtrip.features.backgroundBrightness,0);
+}
 const a=new File([data],'original'),b=new File([data],'copy');
 data[data.length-1]=1;
 const c=new File([data],'original');

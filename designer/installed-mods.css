@@ -58,6 +58,15 @@
 #installedMods .mods-profile-label svg{color:var(--accent);width:22px;height:22px}
 #modsProfileInfo{display:block;color:var(--hint);font-size:13px;line-height:1.45;margin-top:3px}
 #installedMods #modsProfileWarning{flex-basis:100%;margin-top:0}
+#installedMods :is(#modsProfileMenu,#modsProfileExtra){flex:1 0 100%;min-width:0;font-size:13px;line-height:1.5;border-top:var(--edge);padding-top:12px}
+#installedMods #modsProfileMenu{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#installedMods #modsProfileMenu>div{flex:1 1 270px;min-width:0}
+#installedMods #modsProfiles p{margin:3px 0 0;color:var(--hint);font-size:13px;line-height:1.5;overflow-wrap:anywhere;max-width:none}
+#installedMods #modsProfiles summary{cursor:pointer;color:var(--accent);width:fit-content}
+#modsProfileMore{margin-top:6px}
+#modsProfileChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:5px 14px;max-height:160px;overflow:auto;padding:8px 0}
+#modsProfileChoices label{display:flex;align-items:center;gap:8px;cursor:pointer;overflow-wrap:anywhere}
+#modsProfileChoices input{flex:none;accent-color:var(--accent)}
 #featurePage #installedMods :is(#modsProfile,#modsProfileName){font:inherit;font-size:13px;min-width:0;height:36px;padding:7px 10px;border:var(--edge);border-radius:8px;color:inherit;text-overflow:ellipsis}
 #featurePage #installedMods #modsProfile{width:clamp(170px,24cqi,260px);cursor:pointer}
 #featurePage #installedMods #modsProfileName{width:clamp(185px,32cqi,300px)}

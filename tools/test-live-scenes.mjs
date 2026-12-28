@@ -39,7 +39,7 @@ console.log('OK · смена фильма, отсутствие данных, �
 const controls=new Map();classes.clear();attributes.clear();movies.length=0;
 let homeVisible=true,typing=false;
 let focused=null,scrolled=null,now=1000000000000;
-const focusQueue=[];
+const focusQueue=[],fadeQueue=[];
 page.BHasClass=cls=>cls==='PageVisible'&&homeVisible;
 page.BHasDescendantKeyFocus=()=>typing;
 page.GetChildCount=()=>1;
@@ -68,7 +68,8 @@ function loadPicker(settings,random=()=>0){
   let started=false;
   runInNewContext(script.replace('/*LIVE_CONFIG*/null',JSON.stringify(settings)),{
     $:{GetContextPanel:()=>page,CreatePanel:createPanel,Schedule:(delay,fn)=>{
-      if(delay===0&&started)focusQueue.push(fn);
+      if(delay===.26)fadeQueue.push(fn);
+      else if(delay===0&&started)focusQueue.push(fn);
       else if(delay===0||delay===1)step=fn; // ignore the independent music polling callbacks
     },Msg(message){if(message.startsWith('[Dota Studio] ')&&!message.startsWith('[Dota Studio] scene='))assert.fail(message)},
       RegisterKeyBind:(scope,key,fn)=>bindings.set(scope+'#'+key,fn)},
@@ -268,6 +269,90 @@ restart();loadPicker({...shuffled,buttons:[]});advance(fiveMinutes);assert.equal
 restart();attributes.set('playsin_background_cycle','{');loadPicker(shuffled);
 assert.equal(playing(),'scene_1');
 console.log('OK · случайный старт один раз за сеанс, уникальные ролики и отсутствие повторов на стыке циклов');
+
+const details=()=>controls.get('PlaysinOption0').children[0].text;
+const timed={...rotation,rotationMinutes:0,rotationSeconds:37,backgroundDurations:{'scene:1':7},visibleOnly:true};
+restart();loadPicker(timed);
+assert.equal(details(),'Следующий через 00:07');
+advance(2000);homeVisible=false;advance(0);advance(600000);
+assert.equal(playing(),'scene_1');
+loadPicker(timed);homeVisible=true;advance(0);
+assert.equal(details(),'Следующий через 00:05');
+advance(4999);assert.equal(playing(),'scene_1');advance(1);assert.equal(playing(),'scene_2');
+assert.equal(details(),'Следующий через 00:37');
+advance(37000);assert.equal(playing(),'scene_3');
+restart();loadPicker({...timed,buttons:[2,1],rotationSeconds:7200});
+assert.equal(details(),'Следующий через 2:00:00');
+advance(7200000);assert.equal(playing(),'scene_1');assert.equal(details(),'Следующий через 00:07');
+restart();loadPicker({...timed,buttons:[1]});assert.match(details(),/второй фон/);
+restart();loadPicker({...rotation,rotationSeconds:0,afterClip:true,scenes:scenes.map((s,i)=>i===1?{...s,clipMs:2750}:s)});
+advance(2749);assert.equal(playing(),'scene_1');advance(1);assert.equal(playing(),'scene_2');
+advance(4999);assert.equal(playing(),'scene_2');advance(1);assert.equal(playing(),'scene_3');
+restart();loadPicker({...timed,finishLoop:true,scenes:scenes.map(s=>({...s,clipMs:3000}))});
+advance(8999);assert.equal(playing(),'scene_1');advance(1);assert.equal(playing(),'scene_2');
+assert.equal(details(),'Следующий через 00:39');
+const aligned={...rotation,rotationSeconds:7,visibleOnly:true,finishLoop:true,dashboardBackground:true,
+  scenes:scenes.map(s=>({...s,clipMs:3000}))};
+// At 2 s the timer has 5 s left. The shared player runs on another tab
+// until 6 s, so the first complete loop after 11 s ends at 12 s.
+restart();loadPicker(aligned);advance(2000);homeVisible=false;advance(0);advance(4000);
+loadPicker(aligned);homeVisible=true;advance(0);
+assert.equal(details(),'Следующий через 00:06');
+advance(5999);assert.equal(playing(),'scene_1');advance(1);assert.equal(playing(),'scene_2');
+// Re-pinning the currently playing movie does not restart its player.
+restart();loadPicker(aligned);advance(1000);choose(1);advance(3000);choose(0);
+assert.equal(details(),'Следующий через 00:08');
+advance(7999);assert.equal(playing(),'scene_1');advance(1);assert.equal(playing(),'scene_2');
+restart();loadPicker({...aligned,afterClip:true});advance(1000);choose(1);advance(3000);choose(0);
+assert.equal(details(),'Следующий через 00:05');
+advance(4999);assert.equal(playing(),'scene_1');advance(1);assert.equal(playing(),'scene_2');
+// Music pauses the player instead of merely hiding the home page.
+movie.Pause=()=>{};
+restart();loadPicker({...aligned,musicAddress});advance(1000);choose('Music');advance(2500);choose(0);
+assert.equal(details(),'Следующий через 00:08');
+advance(7999);assert.equal(playing(),'scene_1');advance(1);assert.equal(playing(),'scene_2');
+delete movie.Pause;
+console.log('OK · границы петли после других вкладок, пересоздания лобби, ручного фона и музыки');
+const outcomeRules={...timed,sceneHoldSeconds:120,rules:[
+  {hero:'',outcome:'win',index:1,target:4},{hero:'',outcome:'loss',index:2,target:5},
+  {hero:'',outcome:'any',index:3,target:6,time:{start:'12:30',end:'13:00'}}]};
+restart();loadPicker(outcomeRules);match=sf;advance(0);assert.equal(playing(),'scene_4');
+assert.equal(details(),'После матча · 02:00');
+advance(60000);loadPicker(outcomeRules);advance(59999);assert.equal(playing(),'scene_4');
+advance(1);assert.equal(playing(),'scene_1');advance(7000);assert.equal(playing(),'scene_2');
+match={hero:'axe',outcome:'loss'};advance(1);assert.equal(playing(),'scene_5');
+minute=30;advance(120000);assert.equal(playing(),'scene_6');assert.equal(details(),'Авто · правило №3');
+attributes.set('playsin_result_id','second-loss');advance(1);assert.equal(playing(),'scene_5');
+restart();loadPicker({...outcomeRules,sceneHoldSeconds:0});match=sf;advance(0);advance(3600000);
+assert.equal(playing(),'scene_4');assert.equal(details(),'Авто · правило №1');
+console.log('OK · произвольные интервалы, длительность ролика, скрытое лобби и окончание правила матча');
+const dimmed=new Set();
+movie.SetHasClass=(name,enabled)=>enabled?dimmed.add(name):dimmed.delete(name);
+restart();loadPicker({...aligned,fadeBackground:true});
+advance(9000);assert.equal(fadeQueue.length,1);
+// A late callback (410 ms instead of 260 ms) defines the actual phase.
+now+=410;fadeQueue.shift()();assert.equal(playing(),'scene_2');
+advance(2000);homeVisible=false;advance(0);advance(4000);homeVisible=true;advance(0);
+assert.equal(details(),'Следующий через 00:06');
+advance(5999);assert.equal(fadeQueue.length,0);advance(1);assert.equal(fadeQueue.length,1);
+now+=260;fadeQueue.shift()();assert.equal(playing(),'scene_3');
+advance(1000);choose(3);advance(3000);choose(0);
+advance(7999);assert.equal(fadeQueue.length,0);advance(1);assert.equal(fadeQueue.length,1);
+now+=260;fadeQueue.shift()();assert.equal(playing(),'scene_1');assert.equal(dimmed.size,0);
+restart();loadPicker({...timed,fadeBackground:true});
+assert.equal(fadeQueue.length,0);advance(7000);
+assert(dimmed.has('PlaysinFadeOut'));assert.equal(playing(),'scene_1');
+choose(3);assert.equal(fadeQueue.length,2);
+fadeQueue.shift()();assert.equal(playing(),'scene_1');
+fadeQueue.shift()();assert.equal(playing(),'scene_3');assert.equal(dimmed.size,0);
+choose(2);fadeQueue.shift()();assert.equal(playing(),'scene_2');assert.equal(dimmed.size,0);
+restart();loadPicker({...rotation,afterClip:true,fadeBackground:true,scenes:scenes.map(s=>({...s,clipMs:175}))});
+advance(175);assert.equal(fadeQueue.length,1);
+advance(200);assert.equal(fadeQueue.length,1);now+=60;fadeQueue.shift()();
+assert.equal(playing(),'scene_2');advance(174);assert.equal(fadeQueue.length,0);
+advance(1);assert.equal(fadeQueue.length,1);fadeQueue.shift()();
+restart();loadPicker(timed);advance(7000);assert.equal(fadeQueue.length,0);assert.equal(playing(),'scene_2');
+console.log('OK · включение и отключение переходов, отмена устаревшей смены фона');
 
 const matchScript=await readFile(new URL('live_match.js',import.meta.url),'utf8');
 let state=10,winner=0,playerId=0,owner=0,watching=false,map='maps/dota.vpk';

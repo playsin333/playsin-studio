@@ -20,6 +20,10 @@
 #heroMixer .mix-summary{padding:10px 0;color:var(--mix-sub);font-size:13px;font-variant-numeric:tabular-nums}
 #mixTotals{margin-right:auto;white-space:pre-wrap}
 #featurePage #heroMixer .mix-summary button{background:none;border:0;padding:4px;color:var(--accent);min-height:26px}
+#mixExceptions:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 12px;font-size:13px}
+#mixExceptions label{display:flex;align-items:center;gap:8px;cursor:pointer}
+#mixKeep{flex:none;accent-color:var(--accent)}
+#featurePage #heroMixer #mixClear{min-height:30px;padding:5px 10px}
 #heroMixer .mix-command{position:sticky;top:6px;z-index:2;box-shadow:0 6px 12px #0001;border:var(--mix-border);border-radius:11px;background:var(--panel);padding:14px 16px}
 #heroMixer .mix-command>div{flex:1;min-width:215px;overflow-wrap:anywhere}
 #mixStatus{display:block;font-size:15px;font-weight:600;line-height:1.35}

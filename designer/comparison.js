@@ -11,8 +11,8 @@ export function stageComparison(token,scene,slot,features,live){
     scenes[slot]=scene;
     for(const entry of live?.scenes||[])if(slots.includes(entry.slot)&&!scenes[entry.slot])scenes[entry.slot]=entry.state;
   }
-  const {clock,widgets,quietLobby,backgroundDim,backgroundMono,backgroundDesaturation,dashboardBackground}=features;
-  pending={token,record:structuredClone({scenes,features:{clock,widgets,quietLobby,backgroundDim,backgroundMono,backgroundDesaturation,dashboardBackground},time:Date.now()})};
+  const {clock,widgets,quietLobby,backgroundDim,backgroundBrightness,backgroundMono,backgroundDesaturation,dashboardBackground}=features;
+  pending={token,record:structuredClone({scenes,features:{clock,widgets,quietLobby,backgroundDim,backgroundBrightness,backgroundMono,backgroundDesaturation,dashboardBackground},time:Date.now()})};
 }
 export function takeComparison(reply){
   if(reply?.type!=='projectInstall'||!pending||pending.token!==reply.token)return;

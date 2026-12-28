@@ -54,3 +54,7 @@ export function desaturation(settings){
 export function saturation(settings){
   return settings.backgroundMono ? (100-desaturation(settings))/100 : 1;
 }
+export function brightness(settings){
+  const percent=settings.backgroundBrightness;
+  return Number.isInteger(percent)?Math.min(100,Math.max(0,percent)):62;
+}

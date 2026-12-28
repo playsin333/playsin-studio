@@ -1,5 +1,5 @@
 import {bindTransparency,transparencySearch,transparencyOptions} from './transparent-lobby.js';
-import {desaturation} from './backdrop-contrast.js';
+import {brightness,desaturation} from './backdrop-contrast.js';
 import {bindPreviews,openPage,openGameWidget} from './feature-preview.js';
 import {normaliseEnglish} from './english.js';
 import {bindDashboard} from './dashboard.js';
@@ -15,7 +15,7 @@ const catalog = [
   ['carnivalTranslation','Русский перевод Балагана безумия','Тёмный карнавал · перевод BattlePass','Studio дополнит русский текст вашей версии Dota подсказками и субтитрами из ZIP BattlePass для сборки 7026. Новые строки могут остаться на английском. Перед установкой закройте Dota. Выберите русский интерфейс и русскую озвучку.'],
   ['eventMapFix','Исправление карты события','Dark Carnival · второй акт','Восстанавливает разметку главного меню для карты Dark Carnival. Совместимо с вашим фоном. Для пакета только с исправлением отключите оформление лобби и остальные фишки.'],
   ['transparentLobby','Прозрачное лобби','Фон на вкладках, панель «Играть» и друзья',''],
-  ['backgroundDim','Приглушить фон','Яркость фона лобби','Снижает яркость фона до 62%. Профиль, кнопки и виджеты сохраняют яркость.'],
+  ['backgroundDim','Приглушить фон','Яркость фона лобби','Настройте яркость фона от 0 до 100%. Профиль, кнопки и виджеты сохраняют яркость.'],
   ['quietLobby','Скрыть афиши','Карточки главного меню','Скрывает афиши во всех сценах. Положение и видимость каждой карточки сохраняются в проекте.'],
   ['backgroundMono','Чёрно-белый фон','Цвет фона лобби','Обесцвечивает фон всех трёх сцен. Цветные иконки, карточки и собственные панели сохраняют цвет.'],
   ['portrait','Портрет героя','GIF, видео и изображения в HUD','Выберите медиа, настройте кадр и добавьте его на нижнюю панель игры.']
@@ -199,6 +199,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     $('portraitPackNotice').hidden=settings.includePortrait;
     const navChanged=document.body.classList.contains('dashboardBackground')!==!!settings.dashboardBackground;
     document.body.style.setProperty("--studio-gray",desaturation(settings)/100);
+    document.body.style.setProperty("--studio-brightness",brightness(settings)/100);
     for(const key of lobbyEffects)document.body.classList.toggle(key,!!settings[key]);
     const query=$('search').value.trim().toLowerCase();
     const rows=catalog.filter(([key,title,sub])=>(title+' '+sub+(key==='transparentLobby'?' '+transparencySearch:'')).toLowerCase().includes(query)&&(!$('enabledOnly').checked||included(key)));
@@ -265,7 +266,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   openWidgets.onclick=()=>document.querySelector('[data-page=widgets]')?.click();page.querySelector('.composition').append(openWidgets);
   let sceneSignature='';
   document.addEventListener('studio-scene-change',()=>{
-    const signature=JSON.stringify([$('scene').value,settings.includeLobby,settings.sceneRulesLive,settings.sceneRulesAtBuild,settings.quietLobby,...transparency.activeKeys()]);
+    const signature=JSON.stringify([$('scene').value,settings.includeLobby,settings.sceneRulesLive,settings.sceneRulesAtBuild,settings.quietLobby,settings.backgroundDim,settings.backgroundBrightness,...transparency.activeKeys()]);
     if(signature!==sceneSignature){sceneSignature=signature;render()}
   });
   $('scene')?.addEventListener('change',render);

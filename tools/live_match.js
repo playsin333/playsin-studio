@@ -10,7 +10,11 @@ function studioLastPlayedMatch(){
         // Game-state numbers changed as Valve added phases. Prefer the build's
         // named enum; in contexts without it a non-neutral winner is mandatory.
         if(typeof DOTA_GameState!=='undefined'&&typeof DOTA_GameState.DOTA_GAMERULES_STATE_POST_GAME==='number'&&
-            Game.GetState()!==DOTA_GameState.DOTA_GAMERULES_STATE_POST_GAME)return previous;
+            Game.GetState()!==DOTA_GameState.DOTA_GAMERULES_STATE_POST_GAME){
+            // A second game can have exactly the same hero and result.
+            if(dashboard.GetAttributeString('playsin_result_seen',''))dashboard.SetAttributeString('playsin_result_seen','');
+            return previous;
+        }
         var winner=Game.GetGameWinner(),id=Players.GetLocalPlayer();
         if((winner!==2&&winner!==3)||id<0||!Players.IsValidPlayerID(id)||Players.IsSpectator(id)||
             Players.IsLocalPlayerLiveSpectating()||Players.IsLocalPlayerInPerspectiveCamera())return previous;
@@ -23,9 +27,11 @@ function studioLastPlayedMatch(){
         var hero=String(Entities.GetUnitName(entity)||'');
         if(hero!==player.player_selected_hero||!/^npc_dota_hero_[a-z0-9_]+$/.test(hero))return previous;
         var result={hero:hero.slice('npc_dota_hero_'.length),outcome:team===winner?'win':'loss'};
-        if(!previous||result.hero!==previous.hero||result.outcome!==previous.outcome){
+        if(!previous||result.hero!==previous.hero||result.outcome!==previous.outcome||!dashboard.GetAttributeString('playsin_result_seen','')){
             dashboard.SetAttributeString('dota_studio_match_hero',result.hero);
             dashboard.SetAttributeString('dota_studio_match_outcome',result.outcome);
+            dashboard.SetAttributeString('playsin_result_seen','1');
+            dashboard.SetAttributeString('playsin_result_id',String(Date.now()));
         }
         return result;
     }catch(e){return previous;}
