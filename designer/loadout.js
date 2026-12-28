@@ -1,6 +1,7 @@
 import {loopCanvas} from './loop-media.js';
 import {itemCatalog} from './items-pack.js';
 import {portraitCrop,readPortrait,readHeroPortraits} from './portrait.js';
+import {decodeAbilityGif,drawGifFrame,motionPlan,motionSide} from './ability-media.js';
 
 const shop=itemCatalog.filter(item=>item.pool==='shop'||item.pool==='neutral');
 const byItem=new Map(itemCatalog.map(item=>[item.key,item]));
@@ -10,6 +11,7 @@ export function bindLoadout(storage){
   const dialog=$('loadoutDialog'), heroSelect=$('loadoutHero'), picker=$('loadoutSlotPicker');
   const urls=new Map();
   let heroes=[],abilities=new Map(),itemImages={},skillImages={},skillGifs={},commonPortrait=null,heroPortraits={};
+  let motion,edits={},animated={};
   const spheres=['invoker_quas','invoker_wex','invoker_exort'];
   const invoked=['',''];
   const spellPicker=$('loadoutSpellPicker');
@@ -76,14 +78,42 @@ export function bindLoadout(storage){
     spellPicker.replaceChildren(new Option('Пустая ячейка',''),...choices.map(k=>new Option(abilities.get(k).title,k)));
     spellPicker.value=invoked[i];spellPicker.focus();
   }
+  async function playSkills(list,signal){
+    for(const [key,img] of list){
+      try{
+        const info=await decodeAbilityGif(skillGifs[key],{bank:true,signal});
+        if(signal.aborted)return;
+        const {indices,interval}=motionPlan(info,edits[key]);
+        const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+        canvas.width=canvas.height=motionSide;
+        canvas.style.cssText='display:block;width:100%;aspect-ratio:1';
+        canvas.title=img.title;
+        img.replaceWith(canvas);
+        const start=performance.now();
+        let timer;
+        function tick(){
+          const elapsed=performance.now()-start;
+          drawGifFrame(ctx,info,indices[Math.floor(elapsed/interval)%indices.length]);
+          timer=setTimeout(tick,Math.max(12,interval-elapsed%interval));
+        }
+        signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+        tick();
+      }catch(error){
+        if(signal.aborted)return;
+        img.title+=' · '+error.message;
+      }
+    }
+  }
   function drawSkills(hero){
+    motion?.abort();motion=new AbortController();
+    const moving=[];
     const bar=$('loadoutSkills'),isInvoker=hero.key==='invoker';
     const order=isInvoker?[...spheres,...invoked,'invoker_invoke']:(hero.hudSlots||hero.abilities.slice(0,4));
     const nodes=[];
     for(const [i,key] of order.entries()){
       const called=isInvoker&&(i===3||i===4),resource=abilities.get(key);
       if(!resource&&!called)continue;
-      const appearance=key&&skillGifs[key]?skillGifs:skillImages;
+      const appearance=skillImages;
       const change=()=>navigate('heroes','studio-select-ability',key,true);
       const button=called?document.createElement('button'):tile(resource,appearance,change,'Заменить иконку '+resource.title);
       if(called){
@@ -94,6 +124,7 @@ export function bindLoadout(storage){
           image('assets/abilities/invoker_empty'+(i-2)+'.webp','Пустая ячейка '+hotkey));
         button.onclick=resource?change:()=>selectSpell(i-3,hero);
       }
+      if(!original&&animated[key]&&skillGifs[key])moving.push([key,button.querySelector('img')]);
       if(isInvoker){
         const hotkey=document.createElement('kbd');hotkey.textContent=['Q','W','E','D','F','R'][i];
         button.append(hotkey);
@@ -101,6 +132,7 @@ export function bindLoadout(storage){
       nodes.push(button);
     }
     bar.style.setProperty('--skill-count',String(nodes.length||1));bar.replaceChildren(...nodes);
+    if(moving.length&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playSkills(moving,motion.signal);
     $('loadoutInvoked').hidden=!isInvoker;
   }
   function draw(){
@@ -125,8 +157,7 @@ export function bindLoadout(storage){
         const b=document.createElement('button');b.type='button';
         const arrow=document.createElement('span');arrow.textContent='→';arrow.ariaHidden='true';
         const title=document.createElement('span');title.textContent=row.title;
-        const replacement=page==='heroes'&&skillGifs[key]||blob;
-        b.append(image(row.icon,'Оригинал'),arrow,image(url(replacement),'Замена'),title);
+        b.append(image(row.icon,'Оригинал'),arrow,image(url(blob),'Замена'),title);
         b.onclick=()=>navigate(page,event,key);buttons.push(b);
       }
     }
@@ -140,10 +171,11 @@ export function bindLoadout(storage){
     $('loadoutSlotLabel').hidden=true;$('loadoutSpellLabel').hidden=true;
     $('loadoutStatus').textContent='Загружаем проект…';
     try{
-      const [catalog,items,skills,gifs,current,assigned]=await Promise.all([import('./abilities-pack.js'),storage('readonly',s=>s.get('itemIcons')),storage('readonly',s=>s.get('abilityIcons')),storage('readonly',s=>s.get('abilityGifs')),readPortrait(storage),readHeroPortraits(storage)]);
+      const [catalog,items,skills,current,assigned]=await Promise.all([import('./abilities-pack.js'),storage('readonly',s=>s.get('itemIcons')),import('./heroes.js').then(m=>m.readAbilityMedia(storage)),readPortrait(storage),readHeroPortraits(storage)]);
       if(revision!==generation)return;
       heroes=catalog.heroCatalog;abilities=new Map(catalog.abilityCatalog.map(row=>[row.key,row]));
-      itemImages=items||{};skillImages=skills||{};skillGifs=gifs||{};commonPortrait=current;heroPortraits=assigned;
+      itemImages=items||{};skillImages=skills.icons;skillGifs=skills.gifs;edits=skills.edits;animated=skills.animations;
+      commonPortrait=current;heroPortraits=assigned;
       chosenHero=heroes.find(h=>h.key===chosenHero)?.key||heroes.find(h=>h.abilities.some(k=>skillImages[k]))?.key||heroes.find(h=>h.title==='Invoker')?.key||heroes[0]?.key;
       const available=shop.concat(itemCatalog.filter(item=>item.pool==='legacy'&&itemImages[item.key])).sort((a,b)=>a.title.localeCompare(b.title,'en'));
       if(!picker.options.length){
@@ -169,6 +201,7 @@ export function bindLoadout(storage){
   $('reviewBuild').onclick=$('reviewHome').onclick=open;
   $('closeLoadout').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{
+    motion?.abort();motion=null;
     generation++;$('loadoutPortrait').querySelector('video')?.pause();
     for(const id of ['loadoutPortrait','loadoutSkills','loadoutBag','loadoutChanges'])$(id).replaceChildren();
     for(const value of urls.values())URL.revokeObjectURL(value);

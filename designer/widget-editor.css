@@ -21,7 +21,7 @@
   border:1px solid #68717b;border-radius:0;margin:0;padding-block:0;background:#161c22ee;
   box-shadow:none;text-align:left;white-space:pre-line;overflow:hidden;overflow-wrap:anywhere;
 }
-.studio-widget-layer :is([data-widget-key=shop],[data-widget-key=patch]) {border-color:#bc946b;background:#303632f5}
+.studio-widget-layer [data-widget-key=patch] {border-color:#bc946b;background:#303632f5}
 .we-stage .studio-widget {pointer-events:auto;touch-action:none;cursor:grab;user-select:none}
 .we-stage .studio-widget:active {cursor:grabbing}
 .we-stage .studio-widget[aria-pressed=true] {outline:2px solid #e5b58b;outline-offset:1px}

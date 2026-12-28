@@ -9,8 +9,11 @@ export function bindFinder(open){
   const dialog=$('toolFinder'),query=$('toolQuery'),list=$('toolResults');
   let selected=0;
   const entries=[...document.querySelectorAll('.sections [data-page]')].map(button=>[
-    button.textContent,'Раздел',()=>button.click(),button.dataset.page
+    button.textContent,'Раздел',()=>button.click(),button.dataset.page==='mixer'?
+      'mixer фернандо верити миксер наборы внешность модели стили verity fernando моды':button.dataset.page==='mods'?
+      'mods моды установленные моды пакеты управление отключить включить конфликты пересечения vpk pak02 pak03 pak45 озвучка установка установить vpk сторонний мод удалить мод восстановить корзина профили модов сохранить профиль':button.dataset.page
   ]);
+  entries.push(['Фишки сборки','Мои моды',()=>{open('mods');$('modsFeaturesTab').click()},'отключить фишки проверить установленные фишки состав pak02']);
   for(const row of document.querySelectorAll('#featureList .feature-row')){
     const name=row.querySelector('b').textContent;
     entries.push([name,'Фишки',()=>{
@@ -26,6 +29,7 @@ export function bindFinder(open){
       document.querySelector('[data-catalog-key="'+key+'"]')?.scrollIntoView({block:'center'});
     },key]);
   }
+
   entries.push(['Сейчас играет','Виджеты',()=>{
     open('widgets');$('openGameWidgets').click();
     if(!$('weAddType').querySelector('option[value=music]')){

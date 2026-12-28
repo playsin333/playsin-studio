@@ -1,4 +1,5 @@
 import {itemCatalog} from './items-pack.js';
+import {menuSlot,menuBlock,modsLink} from './mod-links.js';
 
 const byKey=new Map(itemCatalog.map(item=>[item.key,item]));
 const searchKey=text=>text.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[_-]/g,' ');
@@ -50,8 +51,9 @@ export async function bindItems(storage){
   let icons=await readItemIcons(storage),selected='branches',pool='shop';
   let limit=pageSize,busy=false,previous=null,comparing=false;
   const urls=new Map();
-  const native=window.chrome?.webview;let pendingToken=null;
-  $('installItems').hidden=!native;
+  const native=window.chrome?.webview,install=$('installItems'),manage=modsLink(install);
+  let pendingToken=null,reason='';
+  install.hidden=!native;
   function iconUrl(item){
     if(!icons[item.key])return item.icon;
     if(!urls.has(item.key))urls.set(item.key,URL.createObjectURL(icons[item.key]));
@@ -66,7 +68,13 @@ export async function bindItems(storage){
     $('itemPhotoPreview').src=url;$('inventoryIcon').src=url;
     $('itemCompare').setAttribute('aria-pressed',String(comparing));
   }
+  function drawInstall(){
+    $('buildItems').disabled=busy||!count();
+    install.disabled=!native||busy||!count()||!!pendingToken||!!reason;
+    install.title=reason;
+  }
   function drawDetails(){
+    drawInstall();
     const item=byKey.get(selected);if(!item)return;
     $('itemName').textContent=item.title;
     $('itemAliases').textContent=category(item)+(Number.isFinite(item.cost)?' · '+item.cost+' gold':'');
@@ -79,7 +87,7 @@ export async function bindItems(storage){
     $('itemKind').textContent=icons[selected]?'Своя иконка':'Игровая иконка';
     $('changeItem').disabled=busy;$('resetItem').disabled=busy||!icons[selected];
     $('undoItem').disabled=busy||!previous;$('itemCompare').disabled=!icons[selected];
-    $('buildItems').disabled=busy||!count();$('installItems').disabled=busy||!count()||!!pendingToken;showPhoto();
+    showPhoto();
   }
   function drawList(){
     const q=searchKey($('itemSearch').value.trim()).split(/\s+/).filter(Boolean);
@@ -161,19 +169,31 @@ export async function bindItems(storage){
     say('Собираем иконки…');await build(null);
     say('ZIP подготовлен. Примените его в настройках при закрытой Dota.');
   });
-  $('installItems').onclick=()=>run(async()=>{
-    pendingToken=crypto.randomUUID();
-    say('Подготавливаем установку…');
-    try{
-      await build(pendingToken);
-      if(pendingToken)say('Подтвердите установку в окне Playsin Studio.');
-    }catch(error){pendingToken=null;throw error;}
-  });
+  install.onclick=()=>{
+    if(install.disabled||reason)return;
+    return run(async()=>{
+      pendingToken=crypto.randomUUID();
+      say('Подготавливаем установку…');
+      try{
+        await build(pendingToken);
+        if(pendingToken)say('Подтвердите установку в окне Playsin Studio.');
+      }catch(error){pendingToken=null;throw error;}
+    });
+  };
   native?.addEventListener('message',event=>{
     const reply=event.data;
+    if(reply?.type==='installStatus'){
+      const slot=menuSlot(reply);
+      reason=menuBlock(reply.state,slot);
+      manage.hidden=slot!=='disabled';
+      drawInstall();return;
+    }
     if(reply?.type!=='itemInstall'||!pendingToken||reply.token!==pendingToken)return;
     pendingToken=null;say(reply.message);drawDetails();
   });
+  const refreshInstall=()=>native?.postMessage('statusInstall');
+  document.querySelector('.sections [data-page=items]')?.addEventListener('click',refreshInstall);
+  refreshInstall();
   $('itemComposition').onclick=()=>{document.querySelector('.sections [data-page=features]').click();$('export').focus();$('export').scrollIntoView({block:'center'});};
   document.addEventListener('studio-select-item',event=>{
     const item=byKey.get(event.detail?.key);

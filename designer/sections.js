@@ -1,6 +1,8 @@
 import {musicSide,setMusicSide} from './music-widget.js';
 import {bindStudioTools} from './studio-tools.js';
 import {bindFeatures} from './features.js';
+import {bindHeroMixer} from './hero-mixer.js';
+import {bindInstalledMods} from './installed-mods.js';
 import {bindHeroes} from './heroes.js';
 import {bindSounds} from './sounds.js';
 import {bindItems} from './items.js';
@@ -11,6 +13,7 @@ import {bindLabels} from './labels.js';
 // Outline icons share one stroke and inherit the selected accent.
 const symbols={
   home:'M3 10 12 3l9 7v10H15v-7H9v7H3z',
+  mods:'M4 4h16v6H4z M4 14h16v6H4z M8 7h.5 M8 17h.5 M13 7h4 M13 17h4',
   themes:'m12 3 10 5-10 5L2 8z M2 12l10 5 10-5 M2 16l10 5 10-5',
   features:'M9 4q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8Z M18 2v6 M15 5h6 M19 15v5 M16.5 17.5h5',
   lobby:'M3 4h18v13H3z M9 21h6m-3 0v-4 M3 14l5-5 5 5 3-3 5 5',
@@ -18,6 +21,7 @@ const symbols={
   labels:'M4 7V4h16v3 M12 4v16 M8 20h8',
   fonts:'M2 19 8 4l6 15 M4 14h8 M16 11q6-3 6 2v6 M22 14q-7-1-6 4 2 3 6-1',
   portrait:'M8 3H3v5 M16 3h5v5 M8 21H3v-5m13 5h5v-5 M12 6a3 3 0 1 0 .01 0 M6 18q6-9 12 0',
+  mixer:'M4 3h16v9c0 5-4 8-8 9-4-1-8-4-8-9z M7 9h3m4 0h3m-9 5q4 4 8 0',
   heroes:'m12 3 8 4v6q0 5-8 9-8-4-8-9V7z M8 10l4 2 4-2 M12 12v5',
   items:'M3 8l9-5 9 5v9l-9 5-9-5z M3 8l9 5 9-5 M12 13v9 M8 5.3l9 5',
   sounds:'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
@@ -33,7 +37,7 @@ function sectionIcon(page){
 }
 export async function setupSections(storage,status,lobbyScene){
   const $=id=>document.getElementById(id);
-  const settings=Object.assign({accept:false,candy:false,prior:0,font:'play'},await storage('readonly',s=>s.get('features')));
+  const settings=Object.assign({accept:false,font:'play'},await storage('readonly',s=>s.get('features')));
   settings.hud='stock';settings.hudScale=100;
   async function persist(){
     try{await storage('readwrite',s=>s.put(settings,'features'));return true}
@@ -79,7 +83,7 @@ export async function setupSections(storage,status,lobbyScene){
     });
     refresh();
   }
-  bindFeatures(settings,persist,status,storage,lobbyScene);
+  const features=bindFeatures(settings,persist,status,storage,lobbyScene);
   document.querySelector('[data-page=home]').click();
   setupFonts(settings,persist);
   bindLabels(settings,persist);
@@ -87,6 +91,8 @@ export async function setupSections(storage,status,lobbyScene){
   await bindItems(storage);
   await bindSounds(storage);
   await bindHeroes(storage,settings,persist);
+  bindHeroMixer();
+  bindInstalledMods(features);
   bindStudioTools();
   return settings;
 }

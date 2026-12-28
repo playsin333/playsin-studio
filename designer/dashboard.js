@@ -1,4 +1,5 @@
 import { readReplay } from './replay-info.js';
+import {menuSlot,menuBlock,modsLink} from './mod-links.js';
 import {bindMatchFeed,isAutomatic,visibleMatches} from './match-feed.js';
 const $=id=>document.getElementById(id);
 function element(tag,text,cls){
@@ -61,19 +62,22 @@ export function bindDashboard(settings,persist,status,heroes=[]){
   paint();
   $('tone').onchange=()=>{settings.tone=$('tone').value;paint();persist()};
   $('lessMotion').onchange=()=>{settings.lessMotion=$('lessMotion').checked;paint();persist()};
-  const states={installed:'Сборка студии установлена',occupied:'Слот занят другим или изменённым пакетом',available:'Слот pak02 свободен',unknown:'Dota 2 не найдена. Редактор и экспорт ZIP доступны.',running:'Dota 2 открыта. Для изменений закройте игру'};
+  const states={installed:'Сборка студии установлена',disabled:'Пакет pak02 отключён',occupied:'Слот занят другим или изменённым пакетом',available:'Слот pak02 свободен',unknown:'Dota 2 не найдена. Редактор и экспорт ZIP доступны.',running:'Dota 2 открыта. Для изменений закройте игру'};
+  const install=document.querySelector('[data-native=install]'),manage=modsLink(install);
   window.chrome?.webview?.addEventListener('message',e=>{
     if(e.data?.type!=='installStatus')return;
     const state=e.data.state;
-    const installed=e.data.slot||state;
+    const installed=menuSlot(e.data);
     const label=e.data.packageName&&installed==='installed'?'Установлено: '+e.data.packageName:states[installed]||states.unknown;
     $('slotState').textContent=label+(state==='running'?' · Игра открыта':'');
     $('installPath').textContent=e.data.game||'Папку можно выбрать при применении оформления';
     $('homeInstallState').textContent=$('slotState').textContent;
     $('slotState').dataset.state=state;
     $('slotState').dataset.slot=installed;
-    const disabled=['occupied','running'].includes(state);
-    document.querySelector('[data-native=install]').disabled=disabled;
+    const reason=menuBlock(state,installed);
+    install.disabled=!!reason;
+    install.title=reason;
+    manage.hidden=installed!=='disabled';
   });
   const checkSlot=()=>window.chrome?.webview?.postMessage('statusInstall');
   document.querySelector('[data-page=settings]').addEventListener('click',checkSlot);

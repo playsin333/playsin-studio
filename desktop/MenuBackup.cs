@@ -68,11 +68,12 @@ internal static class MenuBackup {
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
     internal static void RecoverIfFree(string backup,string dest,string expected){
-        if(File.Exists(dest)||backup==null)return;
+        if(File.Exists(dest)||backup==null||InstalledModsManager.Disabled(dest))return;
         string tmp=dest+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
             using(var zip=ZipFile.OpenRead(backup))zip.GetEntry(Entry).ExtractToFile(tmp);
             using(var input=File.OpenRead(tmp))if(Hash(input)!=expected)throw new IOException("Повреждена резервная копия pak02.");
+            InstalledModsManager.RequireActiveSlot(dest);
             File.Move(tmp,dest);
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
@@ -82,18 +83,43 @@ internal static class MenuBackup {
     static extern SafeFileHandle CreateFile(string name,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool SetFileInformationByHandle(SafeFileHandle file,int informationClass,ref byte data,uint size);
+    [DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool SetFileInformationByHandle(SafeFileHandle file,int informationClass,byte[] data,uint size);
+    // Keep the exact verified object locked until Windows renames it. FileRenameInfo
+    // uses a variable-length UTF-16 destination. ReplaceIfExists stays FALSE.
+    internal static void RenameChecked(string source,string destination,string expected,Action requireClosed){
+        const uint readAndDelete=0x80010000,shareRead=1,openExisting=3,openReparsePoint=0x00200000;
+        using(var handle=CreateFile(source,readAndDelete,shareRead,IntPtr.Zero,openExisting,openReparsePoint,IntPtr.Zero)){
+            if(handle.IsInvalid)throw new IOException("Не удалось открыть пакет для переключения. Проверьте права доступа и закройте другие редакторы.",new Win32Exception(Marshal.GetLastWin32Error()));
+            using(var input=new FileStream(handle,FileAccess.Read)){
+                if(Hash(input)!=expected)throw new IOException("Пакет изменился. Обновите список модов.");
+                var name=System.Text.Encoding.Unicode.GetBytes(Path.GetFullPath(destination));
+                int offset=2*IntPtr.Size;
+                var info=new byte[offset+8+name.Length];
+                BitConverter.GetBytes(name.Length).CopyTo(info,offset);
+                name.CopyTo(info,offset+4);
+                requireClosed();
+                if(!SetFileInformationByHandle(handle,3,info,(uint)info.Length))
+                    throw new IOException("Не удалось переименовать пакет. Проверьте, свободно ли имя файла и есть ли доступ к папке.",new Win32Exception(Marshal.GetLastWin32Error()));
+            }
+        }
+    }
     internal static string Retire(string dest,string marker,string expected,Action beforeDelete){
-        if((File.GetAttributes(dest)&FileAttributes.ReparsePoint)!=0)throw new IOException("Файл pak02 является ссылкой.");
+        return RetireFile(dest,expected,beforeDelete,input=>Save(marker,input,expected));
+    }
+    internal static string RetireFile(string dest,string expected,Action beforeDelete,Func<Stream,string> save){
+        string name=Path.GetFileName(dest);
+        if((File.GetAttributes(dest)&FileAttributes.ReparsePoint)!=0)throw new IOException("Указана ссылка на файл "+name);
         const uint readAndDelete=0x80010000,shareRead=1,openExisting=3,openReparsePoint=0x00200000;
         using(var handle=CreateFile(dest,readAndDelete,shareRead,IntPtr.Zero,openExisting,openReparsePoint,IntPtr.Zero)){
-            if(handle.IsInvalid)throw new IOException("Не удалось получить исключительный доступ к pak02.",new Win32Exception(Marshal.GetLastWin32Error()));
+            if(handle.IsInvalid)throw new IOException("Файл занят. Закройте Dota и другие редакторы. Файл "+name,new Win32Exception(Marshal.GetLastWin32Error()));
             using(var input=new FileStream(handle,FileAccess.Read)){
-                if(Hash(input)!=expected)throw new IOException("Файл pak02 изменился. Он сохранён без изменений.");
-                string backup=Save(marker,input,expected);
+                if(Hash(input)!=expected)throw new IOException("Файл изменился. Замена отменена. Файл "+name);
+                string backup=save(input);
                 if(beforeDelete!=null)beforeDelete();
                 byte remove=1;
                 if(!SetFileInformationByHandle(handle,4,ref remove,1))
-                    throw new IOException("Не удалось освободить слот pak02.",new Win32Exception(Marshal.GetLastWin32Error()));
+                    throw new IOException("Не удалось освободить слот "+name,new Win32Exception(Marshal.GetLastWin32Error()));
                 return backup;
             }
         }

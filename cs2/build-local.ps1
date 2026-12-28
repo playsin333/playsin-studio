@@ -1,6 +1,7 @@
 param(
     [switch]$Prewarm,
     [switch]$EngineOnly,
+    [switch]$WithHeroMixer,
     [switch]$Public,
     [string]$Destination="release",
     [string]$FfmpegZip=".build\ffmpeg-9.1-essentials_build.zip",
@@ -24,6 +25,6 @@ if($Prewarm){
     }
 }
 if(!$EngineOnly){
-    & .\build.ps1 -Cs2Local:(!$Public) -WithCs2:$Public -OutputDirectory $dest
+    & .\build.ps1 -Cs2Local:(!$Public) -WithCs2:$Public -WithHeroMixer:$WithHeroMixer -OutputDirectory $dest
     if($LASTEXITCODE){throw "Preview build failed"}
 }

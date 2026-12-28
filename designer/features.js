@@ -1,7 +1,6 @@
-import {bindTransparency,transparencySearch} from './transparent-lobby.js';
+import {bindTransparency,transparencySearch,transparencyOptions} from './transparent-lobby.js';
 import {desaturation} from './backdrop-contrast.js';
-import {bindPreviews,openPage,openGameWidget,viewGameImage} from './feature-preview.js';
-import {candySessions,candyTotal,maxRolls,readCandyLog,watchCandy} from './candy.js';
+import {bindPreviews,openPage,openGameWidget} from './feature-preview.js';
 import {normaliseEnglish} from './english.js';
 import {bindDashboard} from './dashboard.js';
 import {heroCatalog} from './abilities-pack.js';
@@ -11,13 +10,13 @@ const catalog = [
   ['statSite','Сайт статистики','Профиль игрока и матч','Открывает профиль игрока или конкретный матч на Dotabuff, STRATZ или OpenDota. Данные и ранг показывает выбранный сайт. Своя медаль настраивается в «Свои ПТС и ранг».'],
   ['autoAccept','Автопринятие','Задержка подтверждения','Подтверждает готовность после заданной задержки, пока приглашение активно.'],
   ['accept','Принятие матча','Поиск и подтверждение','Компактное окно Dota Plus использует штатные действия игры. Повторный поиск появляется, когда он доступен.'],
-  ['confirmationMeme','Фикс бесконечного подтверждения','Шуточный статус поиска','Масик, это мем. Пока Dota подтверждает игру, последнее слово за Габеном. Переключатель меняет только надпись.'],
-  ['candy','Лавка конфет','Замены и история аркан','Счётчик прибавляет замену после изменения наград. После применения небольшой фоновый счётчик сохраняет крутки для вашего аккаунта Steam, даже когда Studio закрыта. При удалении сборки он отключается.'],
+  ['confirmationMeme','Шутка при подтверждении','Текст статуса поиска','Заменяет «Подтверждение игры» на «Габен, твой ход». Время поиска и подтверждение матча остаются прежними.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
   ['carnivalTranslation','Русский перевод Балагана безумия','Тёмный карнавал · перевод BattlePass','Studio дополнит русский текст вашей версии Dota подсказками и субтитрами из ZIP BattlePass для сборки 7026. Новые строки могут остаться на английском. Перед установкой закройте Dota. Выберите русский интерфейс и русскую озвучку.'],
   ['eventMapFix','Исправление карты события','Dark Carnival · второй акт','Восстанавливает разметку главного меню для карты Dark Carnival. Совместимо с вашим фоном. Для пакета только с исправлением отключите оформление лобби и остальные фишки.'],
   ['transparentLobby','Прозрачное лобби','Фон на вкладках, панель «Играть» и друзья',''],
   ['backgroundDim','Приглушить фон','Яркость фона лобби','Снижает яркость фона до 62%. Профиль, кнопки и виджеты сохраняют яркость.'],
+  ['quietLobby','Скрыть афиши','Карточки главного меню','Скрывает афиши во всех сценах. Положение и видимость каждой карточки сохраняются в проекте.'],
   ['backgroundMono','Чёрно-белый фон','Цвет фона лобби','Обесцвечивает фон всех трёх сцен. Цветные иконки, карточки и собственные панели сохраняют цвет.'],
   ['portrait','Портрет героя','GIF, видео и изображения в HUD','Выберите медиа, настройте кадр и добавьте его на нижнюю панель игры.']
 ];
@@ -38,7 +37,6 @@ const icons = {
   hud:'M3 4h18v16H3z M6 15v2h12v-3',
   portrait:'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5 M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M7 18q5-7 10 0',
   accept:'M4 10V5h5m6 0h5v5m0 4v5h-5m-6 0H4v-5m4-2 3 3 5-6',
-  candy:'m8 7 3-2 6 3 1 5-4 5-6-2-2-5zm-1 2L2 7l1 6 4-1m10 2 5 2-1-6-3 1',
   english:'M2 6h12m-6-3v3m-4 4c2 5 5 7 9 9M12 6c-1 6-4 10-9 13m11 1 4-11 4 11m-7-3h6',
   clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l4 2',
   search:'M15.5 15.5 21 21M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z',
@@ -76,10 +74,11 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   idle.append(photograph,shortcuts);page.querySelector('.detail').after(idle);
   document.querySelector('.sections [data-page=features]').addEventListener('click',()=>{active=null;render()});
   settings.includeLobby??=true;
+  settings.includePortrait??=true;
   settings.englishGroups=normaliseEnglish(settings.englishGroups);
+  if(!Object.values(settings.englishGroups).some(Boolean))settings.english=false;
   document.addEventListener('studio-hud-change',render);
   document.addEventListener('studio-labels-change',render);
-  settings.prior??=0;
   const composition=page.querySelector('.composition'),lobbyLabel=element('label','compose-lobby');
   const lobbyToggle=element('input');lobbyToggle.type='checkbox';lobbyToggle.id='composeLobby';lobbyToggle.checked=settings.includeLobby;
   lobbyLabel.append(lobbyToggle,'Включить оформление лобби');
@@ -99,6 +98,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     message.textContent=error||descriptions[translationState];
     install.textContent=owned?'Пересобрать перевод':'Установить перевод';
     install.disabled=busy||['occupied','partial'].includes(translationState);remove.hidden=!owned;remove.disabled=check.disabled=busy;
+    document.dispatchEvent(new Event('studio-feature-state'));
   }
   function translationAction(action){
     if(busy)return;
@@ -112,48 +112,37 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     if(data?.type!=='carnivalTranslation')return;
     busy=false;if(data.state)translationState=data.state;showTranslation(data.error);render();
   });
-  const included=key=>key==='carnivalTranslation'?['installed','stale'].includes(translationState):key==='transparentLobby'?transparency.activeKeys().length>0:key==='portrait'?portraitIncluded:!!settings[key];
+  const transparentKeys=new Set(transparencyOptions.map(([key])=>key));
+  const covered=()=>settings.includeLobby&&settings.dashboardBackground;
+  function included(key){
+    if(key==='carnivalTranslation')return ['installed','stale','partial'].includes(translationState);
+    if(key==='transparentLobby')return transparency.activeKeys().length>0;
+    if(transparentKeys.has(key))return transparency.checked(key);
+    if(key==='portrait')return portraitIncluded&&settings.includePortrait;
+    if(key==='eventMapFix'&&covered())return false;
+    return !!settings[key];
+  }
+  async function setFeature(key,value){
+    if(transparentKeys.has(key))return transparency.set(key,value);
+    const prop=key==='portrait'?'includePortrait':key;
+    const before=settings[prop],groups=settings.englishGroups;
+    if(key==='english'&&value&&!Object.values(groups).some(Boolean))settings.englishGroups=normaliseEnglish();
+    settings[prop]=value;render();
+    const saved=await persist();
+    if(!saved&&settings[prop]===value){
+      settings[prop]=before;
+      if(key==='english')settings.englishGroups=groups;
+      render();
+    }
+    return saved;
+  }
   lobbyToggle.onchange=async()=>{
-    const before=settings.includeLobby;settings.includeLobby=lobbyToggle.checked;render();lobbyToggle.disabled=true;
-    try{if(!await persist()){settings.includeLobby=before;lobbyToggle.checked=before;render()}}
+    lobbyToggle.disabled=true;
+    try{await setFeature('includeLobby',lobbyToggle.checked)}
     finally{lobbyToggle.disabled=false}
   };
+  $('portraitPackEnable').onclick=()=>setFeature('portrait',true);
   document.addEventListener('studio-portrait-change',e=>{portraitIncluded=e.detail.present&&e.detail.enabled;render()});
-  settings.sessions??={};
-  const historyPanel=element('details','candy-history');historyPanel.id='candyHistory';
-  const historySummary=element('summary','','История замен');
-  const historyBody=element('div','history-body');
-  historyPanel.append(historySummary,historyBody);
-  $('history').replaceWith(historyPanel);
-  $('openCandyImage').onclick=()=>viewGameImage('candy-shop.webp','Карнавальная лавка конфет. Баланс и запас конфет скрыты.');
-  function candyNote(message){$('candyNotice').textContent=message}
-
-  let historyLimit=8;
-  function openHistory(){
-    historyPanel.open=true;historySummary.focus({preventScroll:true});historyPanel.scrollIntoView({block:'nearest'});
-  }
-  function renderHistory(){
-    const sessions=candySessions(settings);
-    historySummary.textContent=sessions.length?'История замен · '+sessions.length:'История замен';
-    if(!sessions.length){historyBody.replaceChildren(element('p','','Пока нет сеансов. Импортируйте журнал игры ниже.'));return}
-    const table=element('table','candy-log-table'),head=table.createTHead().insertRow();
-    for(const title of ['Сеанс','Замен','Арканы'])head.append(element('th','',title));
-    const body=table.createTBody();
-    for(const entry of sessions.slice(0,historyLimit)){
-      const row=body.insertRow();
-      row.insertCell().textContent=new Date(entry.start).toLocaleString('ru-RU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-      row.insertCell().textContent=entry.rolls.toLocaleString('ru-RU');const datesCell=row.insertCell();
-      for(const date of entry.dates){
-        const moment=new Date(date).toLocaleString('ru-RU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-        datesCell.append(element('div','arcana-record',[moment,...(entry.names[date]||[])].join(' · ')));
-      }
-      if(!entry.dates.length)datesCell.textContent='—';
-    }
-    historyBody.replaceChildren(table);
-    if(sessions.length>historyLimit){
-      const more=element('button','','Ещё сеансы');more.onclick=()=>{historyLimit+=16;renderHistory()};historyBody.append(more);
-    }
-  }
   async function englishChange(key,enabled){
     const oldGroups=settings.englishGroups,oldMaster=settings.english;
     const next={...oldGroups,[key]:enabled};settings.englishGroups=next;
@@ -164,9 +153,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
       settings.englishGroups=oldGroups;settings.english=oldMaster;render();
     }
   }
-  const drawPreview=bindPreviews(preview,settings,{storage,persist,changeEnglish:englishChange,openHistory,refreshFeatures:render});
-  document.addEventListener('studio-candy-change',()=>{if(active==='candy')drawPreview(active)});
-  watchCandy(settings);
+  const drawPreview=bindPreviews(preview,settings,{storage,persist,changeEnglish:englishChange,refreshFeatures:render});
   const featureRows=new Map();
   for(const [key,title,sub] of catalog){
     const row=element('div','feature-row');row.dataset.feature=key;
@@ -193,15 +180,11 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     const input=element('input');input.type='checkbox';input.id=key+'Enabled';
     input.setAttribute('role','switch');input.ariaLabel='Включить в сборку: '+title;
     input.onchange=async()=>{
-      const oldValue=settings[key],oldGroups=settings.englishGroups,checked=input.checked;
-      if(key==='english'&&checked&&!Object.values(settings.englishGroups).some(Boolean))
-        settings.englishGroups=normaliseEnglish();
+      const checked=input.checked;
       if(['ownRank','accept','autoAccept'].includes(key)&&checked)active=key;
-      settings[key]=checked;render();
+      const saved=setFeature(key,checked);
       if(row.hidden)($('featureList').querySelector('.feature-row:not([hidden]) :is(input,button)')||$('enabledOnly')).focus();
-      if(!await persist()&&settings[key]===checked){
-        settings[key]=oldValue;if(key==='english')settings.englishGroups=oldGroups;render();
-      }
+      await saved;
     };
     row.append(button,input);$('featureList').append(row);featureRows.set(key,{row,button,input});
   }
@@ -212,6 +195,8 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   empty.append(element('strong','','Фишки не найдены'),reset);$('featureList').append(empty);
 
   function render(){
+    lobbyToggle.checked=settings.includeLobby;
+    $('portraitPackNotice').hidden=settings.includePortrait;
     const navChanged=document.body.classList.contains('dashboardBackground')!==!!settings.dashboardBackground;
     document.body.style.setProperty("--studio-gray",desaturation(settings)/100);
     for(const key of lobbyEffects)document.body.classList.toggle(key,!!settings[key]);
@@ -220,7 +205,13 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     if(!rows.some(r=>r[0]===active))active=null;
     for(const [key,{row,button,input,count}] of featureRows){
       if(count)count.textContent=transparency.activeKeys().length+' / 5';
-      row.hidden=!rows.some(r=>r[0]===key);button.setAttribute('aria-pressed',key===active);if(input)input.checked=!!settings[key];
+      row.hidden=!rows.some(r=>r[0]===key);button.setAttribute('aria-pressed',key===active);
+      if(input){
+        input.checked=included(key);
+        input.disabled=key==='eventMapFix'&&!!covered();
+        input.title=input.disabled?'Исправление уже входит в фон на вкладках':'';
+        if(key==='eventMapFix')button.querySelector('small').textContent=input.disabled?'Уже входит в фон на вкладках':'Dark Carnival · второй акт';
+      }
     }
     empty.hidden=rows.length>0;
     const detail=rows.find(r=>r[0]===active);
@@ -233,7 +224,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     translation.hidden=active!=='carnivalTranslation';
     if(!translation.hidden&&!translationOpened){translationOpened=true;translationAction('status')}
     if(translation.hidden)translationOpened=false;
-    drawPreview(active);$('candyOptions').hidden=active!=='candy';if(active==='candy')renderHistory();
+    drawPreview(active);
     const sceneName=$('scene')?.value||'normal';
     const extra=widgetEntries(settings,sceneName).map(entry=>[entry.key,entry.title]);
     const useLobby=settings.includeLobby!==false;
@@ -262,43 +253,35 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
       return chip;
     });
     $('composition').replaceChildren(...(chips.length?chips:[element('small','','Пока ничего не выбрано')]));
+    document.dispatchEvent(new Event('studio-feature-state'));
     if(navChanged)document.dispatchEvent(new Event('studio-dashboard-background-change'));
   }
 
-  $('priorRolls').value=settings.prior;
-  $('priorRolls').oninput=async e=>{
-    const input=e.target,previous=settings.prior;
-    input.setCustomValidity('');
-    if(!input.value||!input.validity.valid)return;
-    const value=input.valueAsNumber;
-    if(candyTotal(value,settings.sessions)>maxRolls){input.setCustomValidity('Сумма с импортированными заменами слишком велика.');candyNote(input.validationMessage);return}
-    settings.prior=value;render();candyNote('');
-    if(!await persist()&&settings.prior===value){settings.prior=previous;input.value=previous;render();candyNote('Не удалось сохранить начальное число.')}
-  };
-  $('priorRolls').onblur=e=>{const input=e.target;if(!input.value||!input.validity.valid){input.setCustomValidity('');input.value=settings.prior}};
-  $('candyLog').onchange=async e=>{
-    const input=e.target,file=input.files[0];if(!file||$('candyLog').disabled)return;
-    $('candyLog').disabled=true;candyNote('Читаем журнал…');
-    try{
-      const previous=settings.sessions;
-      const {sessions,changed,found}=await readCandyLog(file,previous);
-      if(!changed){candyNote(found?'Этот журнал уже учтён.':'В файле нет записей лавки AncientCandyV1.');return}
-      if(candyTotal(settings.prior,sessions)>maxRolls)throw Error('Сумма начального значения и записей превышает допустимый предел.');
-      settings.sessions=sessions;
-      if(!await persist()){if(settings.sessions===sessions)settings.sessions=previous;throw Error('Не удалось сохранить историю лавки.')}
-      historyLimit=8;render();candyNote('История обновлена. Новых замен: '+(candyTotal(0,sessions)-candyTotal(0,previous))+'.');
-    }catch(err){candyNote(err.message)}finally{input.value='';$('candyLog').disabled=false}
-  };
   $('search').oninput=$('enabledOnly').onchange=render;
-  for(const b of document.querySelectorAll('[data-native]'))b.onclick=()=>window.chrome.webview.postMessage(b.dataset.native);
+  for(const b of document.querySelectorAll('[data-native]'))b.onclick=()=>{
+    if(!b.disabled)window.chrome?.webview?.postMessage(b.dataset.native);
+  };
   const openWidgets=element('button','widget-jump','Настроить виджеты');
   openWidgets.onclick=()=>document.querySelector('[data-page=widgets]')?.click();page.querySelector('.composition').append(openWidgets);
   let sceneSignature='';
   document.addEventListener('studio-scene-change',()=>{
-    const signature=JSON.stringify([$('scene').value,...transparency.activeKeys()]);
+    const signature=JSON.stringify([$('scene').value,settings.sceneRulesLive,settings.sceneRulesAtBuild,settings.quietLobby,...transparency.activeKeys()]);
     if(signature!==sceneSignature){sceneSignature=signature;render()}
   });
   $('scene')?.addEventListener('change',render);
   bindGameWidgets(settings,persist,()=>{render();document.dispatchEvent(new Event('studio-widgets-change'))});
   bindDashboard(settings,persist,status,heroCatalog);render();
+  return {
+    catalog,icon,storage,settings,included,set:setFeature,transparency,
+    portraitReady:()=>portraitIncluded,
+    translation:()=>({state:translationState,busy,owned:!remove.hidden,message:message.textContent}),
+    translationAction,
+    open(key){
+      if(key==='includeLobby'||key==='portrait'){openPage(key==='portrait'?'portrait':'lobby');return}
+      openPage('features');$('search').value='';$('enabledOnly').checked=false;
+      active=transparentKeys.has(key)?'transparentLobby':key;render();
+      const target=transparentKeys.has(key)?$(key+'Enabled'):featureRows.get(key)?.button;
+      target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'});
+    }
+  };
 }

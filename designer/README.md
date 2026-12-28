@@ -1,4 +1,4 @@
-# Интерфейс Dota 2 и общая навигация в 2.1.4
+# Интерфейс Dota 2 и общая навигация в 2.3.1
 
 В [customize.html](customize.html) находятся страницы Dota 2. [app.js](app.js) управляет проектом, лобби и экспортом. При сборке с обеими играми [build.ps1](../build.ps1) копирует файлы [интерфейса CS2](../cs2/ui) в `www/cs2` и подключает его к общей странице. Переключатель игр и поиск находятся в [studio-shell.js](../cs2/ui/studio-shell.js) и [search.js](../cs2/ui/search.js).
 
@@ -7,6 +7,8 @@
 | Афиши Dota 7052 и координаты | [lobby-cards.js](lobby-cards.js), [lobby-layers.js](lobby-layers.js) |
 | Избранные фоны и порядок кнопок в игре | [background-shelf.js](background-shelf.js), [background-choices.js](background-choices.js) |
 | Снимки и автоматический выбор сцены | [scene-library.js](scene-library.js), [scene-rules.js](scene-rules.js), [live-scenes.js](live-scenes.js) |
+| Список модов, переключение и сравнение | [installed-mods.js](installed-mods.js), [InstalledModsManager.cs](../desktop/InstalledModsManager.cs), [InstalledCatalog.cs](../desktop/InstalledCatalog.cs) |
+| Состав проекта и прозрачность панелей | [features.js](features.js), [transparent-lobby.js](transparent-lobby.js), [проверка автосмены](../tools/test-transparency.mjs) |
 | Личные темы, избранное и перенос компонентов | [themes.js](themes.js), [theme-parts.js](theme-parts.js), [работа с файлами](../docs/GUIDE.md#мои-темы) |
 | Сравнение лобби и восстановление черновика | [comparison.js](comparison.js), [resume.js](resume.js) |
 | Локальная диагностика | [studio-tools.js](studio-tools.js) |

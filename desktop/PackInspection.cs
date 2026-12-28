@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
-internal static class PackInspection {
+internal static partial class PackInspection {
     const string EntryName="game/dota_russian/pak02_dir.vpk";
     const string Layout="panorama/layout/dashboard_page_home.vxml_c";
     const string LobbyPositions="panorama/styles/dashboard.vcss_c";
@@ -18,6 +18,7 @@ internal static class PackInspection {
     const string PanelNav="panorama/images/dota_studio/panel_nav_png.vtex_c";
     const string PanelPlay="panorama/images/dota_studio/panel_play_png.vtex_c";
     const string RankedPanel="panorama/scripts/playsin_ranked_panel.vjs_c";
+    const string AutoAccept="panorama/scripts/playsin_auto_accept.vjs_c";
     const string PlayLayout="panorama/layout/play.vxml_c";
     const string PanelPlayMotion="panorama/images/dota_studio/panel_play_motion_png.vtex_c";
     const string PanelGuild="panorama/images/dota_studio/panel_guild_png.vtex_c";
@@ -35,6 +36,9 @@ internal static class PackInspection {
     const string HeroMovieFolder="panorama/videos/dota_studio/heroes/";
     const string HeroScript="panorama/scripts/dota_studio_hero_portrait.vjs_c";
     const string PortraitMovie="panorama/videos/dota_studio/portrait.webm";
+    // Keep old archives readable for backups and for removing a managed pak02.
+    const string LegacyCounterLabel="Счётчик лавки из старой сборки";
+    internal const string LegacyCounterWarning="В пакете есть устаревший счётчик лавки. Эта версия Studio его не запускает. Пересоберите проект, чтобы убрать старые ресурсы.";
     static readonly Dictionary<string,string[]> Groups=new Dictionary<string,string[]>{
         {"Свои ПТС и ранг",new[]{"panorama/layout/friend_menu.vxml_c","panorama/scripts/playsin_own_medal.vjs_c"}},
         {"Сайт статистики",new[]{"panorama/scripts/playsin_stat_site.vjs_c","panorama/layout/showcase/dashboard_page_showcase.vxml_c","panorama/layout/dashboard_page_post_game.vxml_c"}},
@@ -42,7 +46,7 @@ internal static class PackInspection {
         {"Оформление поиска друзей",new[]{"panorama/styles/friend_menu.vcss_c"}},
         {"Прозрачная подложка профиля",new[]{"panorama/styles/showcase/mini_showcase.vcss_c"}},
         {"MMR в истории матчей",new[]{"panorama/scripts/playsin_history_mmr.vjs_c"}},
-        {"Лавка конфет",new[]{"panorama/scripts/ancient_candy_tracker.vjs_c","panorama/layout/events/dark_carnival/page_dark_carnival_candy_shop.vxml_c"}},
+        {LegacyCounterLabel,new[]{"panorama/scripts/ancient_candy_tracker.vjs_c","panorama/layout/events/dark_carnival/page_dark_carnival_candy_shop.vxml_c"}},
         {"Описания на русском",new[]{"resource/localization/abilities_russian.txt"}},
         {"Описания на английском",new[]{"resource/localization/abilities_english.txt"}},
         {"Числа в подсказках",new[]{"panorama/layout/ability_details.vxml_c","panorama/scripts/playsin_tooltip_values.vjs_c"}},
@@ -56,7 +60,7 @@ internal static class PackInspection {
     static bool HasLegacyPostGame(Index index){
         Resource layout;
         return index.files.TryGetValue("panorama/layout/dashboard_page_post_game.vxml_c",out layout)
-            && layout.crc==0x82dfd561u && layout.length==199068;
+            && layout.crc==0x82dfd561u && layout.size==199068;
     }
 
     static readonly uint[] Table=Enumerable.Range(0,256).Select(i=>{
@@ -68,7 +72,7 @@ internal static class PackInspection {
     static void Require(bool ok,string message){
         if(!ok)throw new InvalidDataException(message);
     }
-    static uint Update(uint crc,byte[] b,int start,int count){
+    internal static uint Update(uint crc,byte[] b,int start,int count){
         for(int end=start+count;start<end;start++)crc=Table[(byte)(crc^b[start])]^(crc>>8);
         return crc;
     }
@@ -99,6 +103,7 @@ internal static class PackInspection {
         public string path;
         public uint crc,offset,length,preloadCrc;
         public int archive;
+        public long size;
         public byte[] scriptPrefix;
     }
     sealed class Index {
@@ -120,16 +125,20 @@ internal static class PackInspection {
             }else dataLength=fileLength-header-treeLength;
             tree=input.Bytes((int)treeLength);
             string ext,folder,stem;
+            long totalNames=0;
             while((ext=Key()).Length>0){
                 while((folder=Key()).Length>0){
                     while((stem=Key()).Length>0){
                         Require(cursor+18<=tree.Length&&files.Count<200000,"Повреждена запись каталога VPK.");
                         string path=(folder==" "?"":folder+"/")+stem+(ext==" "?"":"."+ext);
+                        totalNames+=path.Length;
+                        Require(totalNames<=32L*1024*1024,"Слишком большой список путей VPK.");
                         Require(!path.Contains("\\")&&!path.Contains(":")&&path.Split('/').All(k=>k.Length>0&&k!="."&&k!="..")&&!path.Any(char.IsControl),"Недопустимое имя ресурса VPK.");
                         Require(!files.ContainsKey(path),"В VPK повторяется путь "+path);
                         var f=new Resource{path=path,crc=BitConverter.ToUInt32(tree,cursor),
                             archive=BitConverter.ToUInt16(tree,cursor+6),offset=BitConverter.ToUInt32(tree,cursor+8),length=BitConverter.ToUInt32(tree,cursor+12)};
                         int prefix=BitConverter.ToUInt16(tree,cursor+4);
+                        f.size=(long)f.length+prefix;
                         Require(BitConverter.ToUInt16(tree,cursor+16)==65535,"Повреждён разделитель записи VPK.");
                         cursor+=18;
                         Require(cursor+prefix<=tree.Length,"Выход предварительных данных за границу каталога.");
@@ -146,6 +155,7 @@ internal static class PackInspection {
                 }
             }
             Require(cursor==tree.Length,"После каталога VPK обнаружены лишние данные.");
+            tree=null; // Only the parsed entries are needed for the remainder of the scan.
         }
         string Key(){
             int end=Array.IndexOf(tree,(byte)0,cursor,Math.Min(4097,tree.Length-cursor));
@@ -252,12 +262,12 @@ internal static class PackInspection {
     }
     static string IdentifyMovie(Index index,string assets){
         if(index.files.ContainsKey(LiveScript))return "Автосмена в Dota · фонов: "+(1+index.files.Keys.Count(p=>LiveMovie.IsMatch(p)));
-        if(!index.files.ContainsKey(Layout))return "Сохраняется текущее лобби";
+        if(!index.files.ContainsKey(Layout))return "Фон лобби в пакет не входит";
         Resource movie;if(!index.files.TryGetValue(Movie,out movie))return "Без видеофона";
         var presets=new Dictionary<string,string>{{"neutral","Графит"},{"torii","Тории"},{"aurora","Полярная ночь"},{"sunset","Медный закат"},{"tide","Лунный хранитель"},{"cinder","Пепельная корона"},{"milana","Милана Стар (с видосов)"}};
         foreach(var p in presets){
             var f=new FileInfo(Path.Combine(assets,p.Key+".webm"));
-            if(!f.Exists||f.Length!=movie.length)continue;
+            if(!f.Exists||f.Length!=movie.size)continue;
             using(var source=f.OpenRead()){
                 var input=new Input(source);input.ReadBody(source.Length,null);
                 if((input.crc^0xffffffffu)==movie.crc)return p.Value;
@@ -267,7 +277,7 @@ internal static class PackInspection {
     }
     static bool CompleteGroup(Index index,string[] paths){
         if(paths[0]=="resource/localization/dota_russian.txt")return index.files.ContainsKey(paths[0]);
-        if(paths==Groups["Принятие матча"]&&index.files.ContainsKey("panorama/scripts/playsin_auto_accept.vjs_c"))return index.files.ContainsKey(paths[0]);
+        if(paths==Groups["Принятие матча"]&&index.files.ContainsKey(AutoAccept))return index.files.ContainsKey(paths[0]);
         return paths.All(index.files.ContainsKey);
     }
     static IEnumerable<string> WidgetNames(string script){
@@ -292,7 +302,7 @@ internal static class PackInspection {
                 {"todayBalance","Итоги дня"},{"todayHero","Герой дня"},{"resultStreak","Серия исходов"},
                 {"clock","Часы"},{"utcClock","Часы UTC"},{"date","Дата"},{"timer","Таймер лобби"},
                 {"signature","Подпись"},{"lastFive","Пять исходов"},{"lastRanked","Последний матч"},
-                {"week","За неделю"},{"candies","Счётчик лавки"},{"patch","Обновление 7.42"},{"shop","Лавка конфет"}
+                {"week","За неделю"},{"candies",LegacyCounterLabel},{"patch","Обновление 7.42"},{"shop","Лавка из старой сборки"}
             };
             var config=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(script.Substring(start,i-start+1));
             var enabled=new List<string>();
@@ -313,10 +323,11 @@ internal static class PackInspection {
         }
         return new[]{"Панель виджетов"};
     }
-    internal static bool HasCandy(string path){
+    static bool HasLegacyCounter(Index index){return CompleteGroup(index,Groups[LegacyCounterLabel]);}
+    internal static bool HasLegacyCounter(string path){
         using(var stream=File.OpenRead(path)){
             var index=new Index(new Input(stream),stream.Length,false);
-            return CompleteGroup(index,Groups["Лавка конфет"]);
+            return HasLegacyCounter(index);
         }
     }
     static List<string> Modules(Index index,string script,string assets){
@@ -330,7 +341,9 @@ internal static class PackInspection {
         if(index.files.ContainsKey(PanelPlay))modules.Add("Фон кнопки «Играть»");
         if(index.files.ContainsKey(PanelPlayMotion))modules.Add("GIF кнопки «Играть»");
         if(index.files.ContainsKey(PanelGuild))modules.Add("Фон гильдии");
+        if(index.files.ContainsKey(AutoAccept))modules.Add("Автопринятие");
         foreach(var g in Groups){
+            if(g.Key=="Принятие матча"&&index.files.ContainsKey(AutoAccept)&&!index.files.ContainsKey(g.Value[1]))continue;
             int count=g.Value.Count(index.files.ContainsKey);
             if(count>0)modules.Add(g.Key+(!CompleteGroup(index,g.Value)?" (неполный набор)":""));
         }
@@ -477,7 +490,7 @@ internal static class PackInspection {
         if(!index.files.ContainsKey(SharedDashboard))return false;
         var resource=index.files[SharedDashboard];
         byte[] stock=File.ReadAllBytes(Path.Combine(assets,"..","modules","event-map-dashboard.vxml_c"));
-        return resource.length==stock.Length && resource.crc==(Update(0xffffffffu,stock,0,stock.Length)^0xffffffffu);
+        return resource.size==stock.Length && resource.crc==(Update(0xffffffffu,stock,0,stock.Length)^0xffffffffu);
     }
     static Item[] CheckComposition(Index index,string assets){
         var known=new HashSet<string>(Groups.Values.SelectMany(paths=>paths),StringComparer.Ordinal){Layout,Movie,Widgets,LobbyPositions,PortraitLayout,PortraitStyle,PortraitMovie,HudLayout,HudStyle,HudOverlay,HudScaleStyle};
@@ -490,9 +503,8 @@ internal static class PackInspection {
                 known.Add(CarnivalStyle);
             }
         }
-        const string autoAccept="panorama/scripts/playsin_auto_accept.vjs_c";
         if(index.files.ContainsKey(RankedPanel))known.UnionWith(new[]{"panorama/styles/lobby.vcss_c","panorama/styles/lobby_browser.vcss_c"});
-        known.Add(autoAccept);
+        known.Add(AutoAccept);
         const string profileHistory="panorama/layout/dashboard_page_profile_hero_stats.vxml_c";
         const string rankEditor="panorama/scripts/playsin_rank_editor.vjs_c";
         bool legacyHistory=CompleteGroup(index,Groups["MMR в истории матчей"]);
@@ -509,7 +521,7 @@ internal static class PackInspection {
         }
         if(CompleteGroup(index,Groups["Свои ПТС и ранг"]))known.Add(ProfileTabsStyle);
         known.Add("panorama/images/dota_studio/home_logo_png.vtex_c");
-        if(index.files.ContainsKey(autoAccept))Require(index.files.ContainsKey(Groups["Принятие матча"][0]),"Нет окна автопринятия.");
+        if(index.files.ContainsKey(AutoAccept))Require(index.files.ContainsKey(Groups["Принятие матча"][0]),"Нет окна автопринятия.");
         known.UnionWith(new[]{RankedPanel,PlayStyle,PanelNav,PanelPlay,PanelGuild,PlayLayout,PanelPlayMotion});
         bool live=index.files.ContainsKey(LiveScript);
         Require(live==index.files.ContainsKey(LiveStyle)&&(!live||(index.files.ContainsKey(Layout)&&index.files.ContainsKey(Movie)&&!index.files.ContainsKey(Widgets))),"Неполный набор для автоматической смены сцен.");
@@ -569,12 +581,13 @@ internal static class PackInspection {
         return items.OrderBy(i=>i.title,StringComparer.OrdinalIgnoreCase).ThenBy(i=>i.key,StringComparer.Ordinal).ToArray();
     }
     // Keep a single read-only file handle from validation through the optional install callback.
-    static CheckedPackage ReadPackage(string zip,string assets,bool itemsOnly,Action<ZipArchiveEntry> validated){
+    static CheckedPackage ReadPackage(string zip,string assets,bool itemsOnly,Action<ZipArchiveEntry,Index> validated){
         using(var file=new FileStream(zip,FileMode.Open,FileAccess.Read,FileShare.Read)){
             uint crc=ExpectedZipCrc(file);file.Position=0;
             using(var archive=new ZipArchive(file,ZipArchiveMode.Read)){
                 var entry=archive.GetEntry(EntryName);
                 Require(entry!=null&&entry.Length>=28&&entry.Length<=512L*1024*1024,"Размер VPK выходит за допустимые пределы.");
+                Require(archive.Entries.Count(e=>IsVpk(e.FullName))==1,"В ZIP несколько VPK. Чтобы не потерять часть сборки, применяйте ZIP с одним pak02.");
                 var result=new CheckedPackage();
                 using(var stream=entry.Open()){
                     var input=new Input(stream);
@@ -590,38 +603,32 @@ internal static class PackInspection {
                 }
                 if(validated!=null){
                     Require(!HasLegacyPostGame(result.index),PostGameWarning);
-                    validated(entry);
+                    validated(entry,result.index);
                 }
                 return result;
             }
         }
     }
     internal static void WithValidatedEntry(string zip,string assets,bool itemsOnly,Action<ZipArchiveEntry> install){
-        ReadPackage(zip,assets,itemsOnly,install);
+        ReadPackage(zip,assets,itemsOnly,install==null?null:new Action<ZipArchiveEntry,Index>((entry,index)=>install(entry)));
+    }
+    internal static void WithValidatedEntry(string zip,string assets,bool itemsOnly,string dest,Action<ZipArchiveEntry,string> install){
+        ReadPackage(zip,assets,itemsOnly,(entry,index)=>{
+            var report=Scan(dest,index.files,true,null);
+            if(HasLegacyCounter(index))report.warnings.Insert(0,LegacyCounterWarning);
+            install(entry,report.InstallWarning());
+        });
     }
     internal static object Analyze(string zip,string game,string assets){
+        return AnalyzeStudio(zip,game,assets,null);
+    }
+    static object AnalyzeStudio(string zip,string game,string assets,string data){
         var package=ReadPackage(zip,assets,false,null);
         var index=package.index;
-        var slots=new List<object>();var warnings=new List<string>();int scanned=0;
-        if(HasLegacyPostGame(index))warnings.Add(PostGameWarning);
-        if(game!=null){
-            try{
-                string directory=Path.Combine(game,"game","dota_russian");
-                foreach(string path in Directory.GetFiles(directory,"pak*_dir.vpk").OrderBy(x=>x,StringComparer.OrdinalIgnoreCase)){
-                    string name=Path.GetFileName(path);
-                    if(!Regex.IsMatch(name,@"^pak\d+_dir\.vpk$",RegexOptions.IgnoreCase)||name.Equals("pak01_dir.vpk",StringComparison.OrdinalIgnoreCase))continue;
-                    try{
-                        if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0){warnings.Add(name+" — ссылка пропущена.");continue;}
-                        using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1,FileOptions.SequentialScan)){
-                            var other=new Index(new Input(file),file.Length,false);scanned++;
-                            var overlaps=index.files.Values.Where(r=>other.files.ContainsKey(r.path)).OrderBy(r=>r.path)
-                                .Select(r=>new {path=r.path,sameCrc=r.crc==other.files[r.path].crc}).ToArray();
-                            if(overlaps.Length>0)slots.Add(new {name=name,paths=overlaps});
-                        }
-                    }catch(Exception ex){if(!IsFileError(ex))throw;warnings.Add(name+" — дерево недоступно.");}
-                }
-            }catch(Exception ex){if(!IsFileError(ex))throw;warnings.Add("Каталог дополнительных пакетов недоступен.");}
-        }
+        var report=game==null?new Comparison():Scan(MenuPack.Slot(game),index.files,true,null);
+        if(HasLegacyPostGame(index))report.warnings.Add(PostGameWarning);
+        if(HasLegacyCounter(index))report.warnings.Add(LegacyCounterWarning);
+        if(game!=null&&data!=null)report.CheckOwner(MenuPack.Slot(game),data);
         var modules=Modules(index,package.script,assets);
         if(package.frame!=null)modules.Add("Рамка HUD · "+package.frame);
         if(package.heroIcons.Length>0)modules.Add("Иконки героев ("+package.heroIcons.Length+"): "+String.Join(", ",package.heroIcons.Select(i=>i.title)));
@@ -637,11 +644,14 @@ internal static class PackInspection {
             modules.Add("Предметы ("+package.items.Length+"): "+String.Join(", ",names));
         }
         return new {type="packInspection",state="ok",file=Path.GetFileName(zip),count=index.files.Count,theme=IdentifyMovie(index,assets),
-            modules=modules,items=package.items,abilities=package.abilities,heroIcons=package.heroIcons,compared=game!=null,scanned=scanned,slots=slots,warnings=warnings};
+            modules=modules,items=package.items,abilities=package.abilities,heroIcons=package.heroIcons,compared=game!=null,
+            scanned=report.scanned,slots=report.slots,warnings=report.warnings,target=report.target,replacement=report.replacement};
     }
     internal static string InstalledReport(string game,string data){
         string path=MenuPack.Slot(game);
+        if(InstalledModsManager.Disabled(path))return File.Exists(path)?"Обнаружены две версии pak02. Проверьте раздел «Мои моды».":"Пакет pak02 отключён. Включите его в разделе «Мои моды».";
         if(!File.Exists(path))return "Файл не найден: "+path;
+        if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return "Файл pak02 является ссылкой. Сравнение пропущено.";
         var lines=new List<string>{path};
         var state=MenuPack.SlotState(path,Path.Combine(data,"menu-owned.txt"));
         lines.Add(state=="installed"?"Контрольная сумма совпадает с последней установкой студии.":"Файл отличается от последней установки студии или установлен вручную.");
@@ -653,15 +663,10 @@ internal static class PackInspection {
             lines.Add("Общий фон вкладок: "+(index.files.ContainsKey(SharedDashboard)&&!eventFix?"есть":"выключен")+
                 ". Фон за героем: "+(index.files.ContainsKey("panorama/styles/hero_loadout_background_images.vcss_c")?"есть":"штатный")+
                 ". Панель «Играть»: "+(index.files.ContainsKey(RankedPanel)?"есть":"выключен")+".");
-            foreach(var other in Directory.GetFiles(Path.GetDirectoryName(path),"pak*_dir.vpk")){
-                string name=Path.GetFileName(other);
-                if(String.Equals(other,path,StringComparison.OrdinalIgnoreCase)||name.Equals("pak01_dir.vpk",StringComparison.OrdinalIgnoreCase))continue;
-                try{using(var f=File.OpenRead(other)){
-                    var otherIndex=new Index(new Input(f),f.Length,false);
-                    int count=index.files.Values.Count(r=>otherIndex.files.ContainsKey(r.path)&&otherIndex.files[r.path].crc!=r.crc);
-                    if(count>0)lines.Add(name+": совпадающих путей с другим содержимым — "+count+".");
-                }}catch(Exception ex){if(!IsFileError(ex))throw;lines.Add(name+": не удалось прочитать каталог.");}
-            }
+            var report=Scan(path,index.files,false,path);
+            foreach(var slot in report.slots)lines.Add(slot.Summary());
+            lines.AddRange(report.warnings);
+            if(report.slots.Count==0&&report.warnings.Count==0)lines.Add("Пересечений с другими пакетами в dota_russian нет. Проверено пакетов — "+report.scanned+".");
         }
         var manifest=Path.GetFullPath(Path.Combine(game,"..","..","appmanifest_570.acf"));
         if(File.Exists(manifest)){
@@ -702,13 +707,13 @@ internal static class PackInspection {
         if(examining)return;examining=true;
         try{
             string zip;
-            using(var pick=new OpenFileDialog{Title="Проверить сборку Playsin Studio",Filter="Сборки Playsin Studio (*.zip)|*.zip"}){
+            using(var pick=new OpenFileDialog{Title="Проверить пакет и пересечения",Filter="Пакеты Dota (*.zip, *.vpk)|*.zip;*.vpk"}){
                 if(pick.ShowDialog(owner)!=DialogResult.OK)return;
                 zip=pick.FileName;
             }
             string game=MenuPack.FindGame(owner,data);
             Send(view,new {type="packInspection",state="busy"});
-            var result=await Task.Run(()=>Analyze(zip,game,Path.Combine(StudioInterface.Folder,"assets")));
+            var result=await Task.Run(()=>Inspect(zip,game,Path.Combine(StudioInterface.Folder,"assets"),data));
             Send(view,result);
         }catch(Exception ex){Send(view,new {type="packInspection",state="error",detail=ex.Message});}
         finally{examining=false;}

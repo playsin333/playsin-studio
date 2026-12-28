@@ -1,6 +1,5 @@
 import {normaliseMatchCard, latestCardMatch, matchParts, drawMatchParts, matchPartNames} from './match-card.js';
 import { setupWidgetEditor } from './widget-editor.js';
-import {candyDisplayTotal} from './candy.js';
 import {visibleMatches} from './match-feed.js';
 import {overlayKey,bindMatchOverlays} from './match-overlay.js';
 
@@ -17,14 +16,12 @@ export const widgetSpecs = {
   todayHero:  ['Герой дня',    'Статистика',390,82,22],
   resultStreak:['Серия исходов','Статистика',320,82,22],
   week:      ['За неделю',      'Статистика',435, 93, 22],
-  candies:   ['Счётчик лавки',  'Статистика',320, 80, 23],
-  patch:     ['Обновление 7.42','Переходы',  264, 60, 22],
-  shop:      ['Лавка конфет',     'Переходы',  225, 60, 22]
+  patch:     ['Обновление 7.42','Переходы',  264, 60, 22]
 };
 export const widgetNames = Object.fromEntries(Object.entries(widgetSpecs).filter(([key])=>key!=='clock').map(([key,[title]])=>[key,title]));
 export const palette = {ivory:['Светлый','#f1eee7'],copper:['Медь','#e5b58b'],ice:['Лёд','#b4deea']};
 const spots = {clock:[1310,940],date:[1250,874],timer:[1232,810],signature:[1090,732],
-  todayBalance:[480,662],todayHero:[920,565],resultStreak:[931,463],utcClock:[1024,940],lastFive:[457,140],lastRanked:[937,240],week:[457,354],candies:[457,453],patch:[457,572],shop:[741,572]};
+  todayBalance:[480,662],todayHero:[920,565],resultStreak:[931,463],utcClock:[1024,940],lastFive:[457,140],lastRanked:[937,240],week:[457,354],patch:[457,572]};
 const sceneKeys = ['normal','win','loss'];
 const limit = (x,min,max)=>Math.min(max,Math.max(min,x));
 function finite(value,fallback){return typeof value==='number'&&Number.isFinite(value)?value:fallback}
@@ -154,11 +151,6 @@ function widgetText(key,config,s,now,isExport){
   }
   case 'signature':return config.text.trim();
   case 'patch':return 'Обновление 7.42  ›';
-  case 'shop':return 'Лавка конфет  ›';
-  case 'candies':{
-    const n=candyDisplayTotal(s,isExport);
-    return 'Лавка конфет\nКруток: '+n.toLocaleString('ru-RU');
-  }
   default:return fromJournal(key,isExport?s.matches:visibleMatches(s.matches),now);
   }
 }
@@ -197,7 +189,7 @@ export function widgetScriptConfig(entries){
 export function patchWidgetLayout(layout,entries,writeSlot){
   const map=new Map(entries.map(e=>[e.key,e]));
   for(const key of Object.keys(widgetSpecs)){
-    const e=map.get(key),button=key==='patch'||key==='shop';
+    const e=map.get(key),button=key==='patch';
     const box=e?'horizontal-align:left;vertical-align:top;x:'+e.x+'px;y:'+e.y+'px;width:'+e.w+'px;height:'+e.h+
       'px;background-color:'+(button?'#303632f5':'#161c22ee')+';border:1px solid '+(button?'#bc946b':'#68717b')+';padding:0 '+(e.card?0:Math.round(12*e.scale))+'px;':'visibility:collapse;';
     const text=e&&!e.card?'vertical-align:center;width:100%;color:'+widgetColour(e.colour)+';font-size:'+e.font+'px;text-overflow:shrink;':'visibility:collapse;';

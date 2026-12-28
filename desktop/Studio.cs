@@ -17,19 +17,19 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("2.1.4.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.1.4")]
+[assembly: System.Reflection.AssemblyVersion("2.3.2.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.2")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed partial class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("2.1.4");
+    static readonly Version Current = new Version("2.3.2");
 #if STUDIO_PRIVATE
-    const string WindowTitle="Playsin Studio 2.1.4  ·  CS2 Local";
+    const string WindowTitle="Playsin Studio 2.3.2  ·  CS2 Local";
     const string ProfileName="PlaysinStudio-CS2";
     static readonly bool LocalEdition=true;
 #else
-    const string WindowTitle="Playsin Studio 2.1.4";
+    const string WindowTitle="Playsin Studio 2.3.2";
     const string ProfileName="DotaStudio";
     static readonly bool LocalEdition=false;
 #endif
@@ -52,7 +52,8 @@ internal sealed partial class Studio : Form {
     int statusRequest, fontStatusRequest;
 
     [STAThread] static int Main(string[] args) {
-        if(args.Length==1 && args[0]=="--candy-counter")return CandyBackground.Run(UserData);
+        // An obsolete startup entry must not open the editor.
+        if(args.Length==1 && args[0]=="--candy-counter")return 0;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -77,7 +78,7 @@ internal sealed partial class Studio : Form {
                 Mutex previous;
                 if(!Mutex.TryOpenExisting(@"Local\DotaStudio.1.8."+patch,out previous))continue;
                 previous.Dispose();
-                MessageBox.Show("Открыта Playsin Studio 1.8."+patch+". Выберите «Выход» в её меню в трее, затем откройте Studio 2.0. Так обе версии не будут одновременно изменять проект.",
+                MessageBox.Show("Открыта Playsin Studio 1.8."+patch+". Выберите «Выход» в её меню в трее, затем откройте новую Studio. Так обе версии не будут одновременно изменять проект.",
                     WindowTitle,MessageBoxButtons.OK,MessageBoxIcon.Information);
                 return 2;
             }
@@ -158,6 +159,51 @@ internal sealed partial class Studio : Form {
         int text=ColorTranslator.ToWin32(StudioMenuRenderer.Ink);
         DwmSetWindowAttribute(Handle,35,ref caption,4);
         DwmSetWindowAttribute(Handle,36,ref text,4);
+    }
+    async Task VerifyFeatureExports(string folder){
+        // Test the same WebView encoder and native validator used for an install.
+        // Only ZIPs in the disposable test profile are created.
+        var cases=new[]{"includeLobby","ownRank","statSite","accept","autoAccept","confirmationMeme","english","eventMapFix",
+            "portrait","quietLobby","backgroundDim","backgroundMono","dashboardBackground","compactRanked","profile","search","play",
+            "accept autoAccept","english confirmationMeme","dashboardBackground eventMapFix ownRank",
+            "play profile search compactRanked","statSite ownRank accept autoAccept english confirmationMeme portrait quietLobby backgroundDim backgroundMono dashboardBackground compactRanked play search profile"};
+        string path=Path.Combine(data,"feature-"+Guid.NewGuid().ToString("N")+".zip");
+        await view.ExecuteScriptAsync(@"window.checkExport=async names=>{
+            window.exportStatus=null;window.exportData=null;
+            try{
+                const {makePack}=await import('./pack.js'),{defaultLobbyScene}=await import('./lobby-layers.js');
+                const keys=names.split(' '),panels=['profile','search','play'];
+                const includeLobby=keys.some(k=>['includeLobby','dashboardBackground','quietLobby','backgroundDim','backgroundMono',...panels].includes(k));
+                const settings={includeLobby},panelSkins={};
+                for(const key of keys){
+                    if(panels.includes(key))panelSkins[key]={transparent:true};
+                    else settings[key]=true;
+                }
+                const movie=await (await fetch('assets/neutral.webm')).blob();
+                const blob=await makePack(defaultLobbyScene().cards,includeLobby?movie:null,settings,{panelSkins,portraitMovie:settings.portrait?movie:null});
+                const reader=new FileReader();
+                reader.onerror=()=>window.exportStatus='Cannot read ZIP';
+                reader.onload=()=>{window.exportData=reader.result.split(',')[1];window.exportStatus='ok'};
+                reader.readAsDataURL(blob);
+            }catch(e){window.exportStatus=String(e)}
+        }");
+        foreach(string name in cases){
+            await view.ExecuteScriptAsync("window.checkExport('"+name+"')");
+            string status="null";
+            for(int i=0;i<300&&status=="null";i++){
+                await Task.Delay(20);
+                status=await view.ExecuteScriptAsync("window.exportStatus");
+            }
+            if(status!="\"ok\"")throw new IOException(name+" export failed: "+status);
+            try{
+                string encoded=await view.ExecuteScriptAsync("window.exportData");
+                File.WriteAllBytes(path,Convert.FromBase64String(encoded.Trim('"')));
+                PackInspection.WithValidatedEntry(path,Path.Combine(folder,"assets"),false,entry=>{});
+            }catch(Exception e){throw new IOException("Feature ZIP: "+name,e);}
+            finally{File.Delete(path);}
+        }
+        await view.ExecuteScriptAsync("delete window.checkExport;delete window.exportData;delete window.exportStatus");
+        File.AppendAllText(testReport+".checks.txt",cases.Length+" feature exports validated\r\n");
     }
     async Task VerifyLocalThemes(){
         await view.ExecuteScriptAsync(@"(async()=>{
@@ -261,9 +307,6 @@ internal sealed partial class Studio : Form {
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"WebView2"),
                 new CoreWebView2EnvironmentOptions { ExclusiveUserDataFolderAccess=true });
             await view.EnsureCoreWebView2Async(env);
-            await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                "if(location.origin==='https://studio.local' && window===top)window.playsinCandyAddress=" +
-                new JavaScriptSerializer().Serialize(CandyBackground.Address(data)) + ";");
             try {
                 music = new MusicBackground(data);
                 await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -310,6 +353,8 @@ internal sealed partial class Studio : Form {
             view.CoreWebView2.WebMessageReceived+=async(s,e)=>{
                 if(e.Source!=Home)return;
                 var command=e.TryGetWebMessageAsString();
+                if(command.StartsWith("installedMods:",StringComparison.Ordinal)){await RunInstalledMods(command.Substring("installedMods:".Length));return;}
+                if(command.StartsWith("heroMixer:",StringComparison.Ordinal)){await RunHeroMixer(command.Substring(10));return;}
                 if(command=="studioDiagnostics"){await SaveStudioDiagnostics();return;}
 #if CS2_ENABLED
                 if(command.StartsWith("cs2:",StringComparison.Ordinal)){await Cs2Receive(command.Substring(4));return;}
@@ -321,11 +366,10 @@ internal sealed partial class Studio : Form {
                     if(music!=null)music.Stats.Receive(command.Substring(10));
                     return;
                 }
-                if(command=="matchHistory" || command=="candyStatus" || command=="musicStatus"){
+                if(command=="matchHistory" || command=="musicStatus"){
                     try{
                         string payload;
                         if(command=="matchHistory")payload=await Task.Run(()=>MatchHistory.Read(testReport!=null));
-                        else if(command=="candyStatus")payload=new JavaScriptSerializer().Serialize(CandyCounter.Status(data));
                         else if(music!=null)payload=new JavaScriptSerializer().Serialize(await music.Status());
                         else return;
                         if(!IsDisposed && view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsJson(payload);
@@ -353,7 +397,7 @@ internal sealed partial class Studio : Form {
                         else state=await Task.Run(()=>CarnivalTranslation.Run(game,data,action));
                     }catch(Exception ex){error=ex.Message;}
                     if(!IsDisposed && view.CoreWebView2!=null)
-                        view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new{type="carnivalTranslation",state,error}));
+                        view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new{type="carnivalTranslation",action,state,error}));
                     return;
                 }
                 switch(command){
@@ -403,6 +447,92 @@ internal sealed partial class Studio : Form {
             if(testReport!=null){
                 for(int i=0;i<100;i++){await Task.Delay(150);if(await view.ExecuteScriptAsync("document.body.dataset.ready==='true'")=="true")break;}
                 if(await view.ExecuteScriptAsync("document.body.dataset.page==='home'")!="true")throw new IOException("Начальный экран не открылся: "+await view.ExecuteScriptAsync("window.testStartupError||'нет сообщения'"));
+                await view.ExecuteScriptAsync("document.querySelector('[data-page=mods]').click()");
+                for(int i=0;i<100;i++){
+                    if(await view.ExecuteScriptAsync("document.getElementById('installedMods').dataset.loaded==='true'")=="true")break;
+                    await Task.Delay(150);
+                }
+                if(await view.ExecuteScriptAsync("!!document.querySelector('#installedMods[data-loaded=true] #modsList > div') && !document.querySelector('#modsNotice.mod-alert')")!="true")
+                    throw new IOException("Не получен список установленных модов.");
+                await view.ExecuteScriptAsync(@"(async()=>{
+                    const q=s=>document.querySelector(s),el=id=>document.getElementById(id);
+                    el('modsFeaturesTab').click();
+                    if(el('modsFeatures').hidden||!el('modsPackages').hidden||document.querySelectorAll('.mf-row').length!==17)throw Error('Feature list');
+                    const change=async key=>{
+                        const toggle=el('mf-'+key),before=toggle.checked;
+                        if(toggle.disabled)throw Error('Unavailable '+key);
+                        toggle.click();
+                        for(let i=0;i<100 && el('mf-includeLobby').disabled;i++)await new Promise(ok=>setTimeout(ok,25));
+                        if(toggle.checked===before||el('mf-includeLobby').disabled)throw Error('Switch '+key);
+                    };
+                    for(const key of ['ownRank','statSite','autoAccept','accept','confirmationMeme','english','eventMapFix','quietLobby','backgroundDim','backgroundMono','compactRanked','profile','search','play','dashboardBackground']){
+                        await change(key);
+                        if(!el(key+'Enabled').checked)throw Error('Catalog out of sync '+key);
+                        if(key==='dashboardBackground'&&!el('eventMapFixEnabled').disabled)throw Error('Double-counted map fix');
+                        await change(key);
+                        if(el(key+'Enabled').checked)throw Error('Switch off '+key);
+                    }
+                    await change('includeLobby');
+                    if(el('composeLobby').checked||!el('mfApply').disabled)throw Error('Empty build');
+                    await change('includeLobby');
+                    q('.mf-row[data-key=ownRank] button').click();
+                    if(document.body.dataset.page!=='features'||el('previewTitle').textContent!=='Свои ПТС и ранг')throw Error('Feature deep link');
+                    el('ownRankEnabled').click();
+                    q('[data-page=mods]').click();
+                    if(!el('mf-ownRank').checked||!q('#composition [data-module=ownRank]'))throw Error('Reverse switch');
+                    await change('ownRank');
+                    if(q('#composition [data-module=ownRank]'))throw Error('Composition stale');
+                    window.featureModTest='ok';
+                })().catch(e=>window.featureModTest=String(e))");
+                for(int i=0;i<200&&await view.ExecuteScriptAsync("window.featureModTest||null")=="null";i++)await Task.Delay(100);
+                if(await view.ExecuteScriptAsync("window.featureModTest")!="\"ok\"")throw new IOException("Фишки сборки: "+await view.ExecuteScriptAsync("window.featureModTest||window.testStartupError"));
+                // A synthetic snapshot exercises the native message boundary without writing a game file.
+                await view.ExecuteScriptAsync("document.getElementById('mf-statSite').click()");
+                for(int i=0;i<100&&await view.ExecuteScriptAsync("document.getElementById('mf-statSite').disabled")=="true";i++)await Task.Delay(25);
+                var previousFeatures=new {includeLobby=true,ownRank=true,statSite=false,accept=false,autoAccept=false,
+                    confirmationMeme=false,english=false,eventMapFix=false,portrait=false,quietLobby=false,backgroundDim=false,
+                    backgroundMono=false,dashboardBackground=false,compactRanked=false,profile=false,search=false,play=false};
+                var sample=new {name="pak02_dir.vpk",owner="studio",title="Оформление лобби",hash=new string('A',64),enabled=true,
+                    features=previousFeatures,overlaps=new object[0],samples=new string[0]};
+                view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new{type="installedMods",folder="game/dota_russian",mods=new[]{sample}}));
+                await Task.Delay(150);
+                if(await view.ExecuteScriptAsync(@"(()=>{
+                    const box=document.getElementById('mfChanges'),rows=box.querySelectorAll('div>div');
+                    box.open=true;
+                    return !box.hidden&&rows.length===2&&rows[0].textContent.includes('Сайт статистики')&&
+                           rows[1].textContent.includes('Свои ПТС и ранг')&&document.querySelectorAll('.mf-row[data-changed=true]').length===2;
+                })()")!="true")throw new IOException("Неверное сравнение фишек проекта и pak02.");
+                await Task.Delay(250);
+                using(var shot=File.Create(testReport+".mod-features.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await view.ExecuteScriptAsync("document.getElementById('mfChanges').open=false;document.getElementById('mf-statSite').click(); document.getElementById('modsRefresh').click()");
+                for(int i=0;i<100&&await view.ExecuteScriptAsync("document.getElementById('mf-statSite').disabled || !document.getElementById('mfSlot').hidden")=="true";i++)await Task.Delay(25);
+                if(await view.ExecuteScriptAsync("!document.getElementById('mf-statSite').checked && document.getElementById('mfSlot').hidden")!="true")
+                    throw new IOException("Не удалось обновить список фишек.");
+                await view.ExecuteScriptAsync("document.getElementById('modsPackagesTab').click()");
+                await view.ExecuteScriptAsync("document.querySelector('[data-page=home]').click()");
+                await VerifyFeatureExports(folder);
+                if(HeroArchive.Available){
+                    await view.ExecuteScriptAsync("document.querySelector('[data-page=mixer]').click()");
+                    for(int i=0;i<80;i++){
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('#mixBase button:enabled')")=="true")break;
+                        await Task.Delay(100);
+                    }
+                    var result=await view.ExecuteScriptAsync(@"(()=>{
+                       const q=s=>document.querySelector(s),all=s=>document.querySelectorAll(s).length;
+                       if(all('#mixRoster .mix-row')!==128||q('#mixApply').disabled)return 'Missing hero catalog or native status';
+                       q('#mixBase [data-style=""1""]').click();
+                       for(const name of ['wisp','ogre_magi'])q('[data-hero='+name+'] button[data-style=""2""]').click();
+                       q('#mixFilter').value='exceptions';q('#mixFilter').dispatchEvent(new Event('change'));
+                       if(all('.mix-row:not([hidden])')!==2||!q('#mixTotals').textContent.includes('126'))return 'Missing exceptions';
+                       q('#mixUndo').click();
+                       if(all('.mix-row:not([hidden])')!==1)return 'Undo failed';
+                       q('#mixReset').click();
+                       q('#mixFilter').value='all';q('#mixFilter').dispatchEvent(new Event('change'));
+                       if(!q('#mixTotals').textContent.includes('Оригинал 128'))return 'Reset failed';
+                       q('[data-page=home]').click();return 'ok';
+                    })()");
+                    if(result!="\"ok\"")throw new IOException("Проверка моделей. "+result);
+                }
                 await view.ExecuteScriptAsync(@"(async()=>{
                     const el=id=>document.getElementById(id);
                     document.querySelector('[data-page=heroes]').click();
@@ -512,7 +642,7 @@ internal sealed partial class Studio : Form {
                     document.getElementById('refreshMusicSources').click();
                 })()");
                 for(int i=0;i<80;i++){if(await view.ExecuteScriptAsync("window.musicSourceTest||null")!="null")break;await Task.Delay(100);}
-                if(await view.ExecuteScriptAsync("window.musicSourceTest")!="\"ok\"")throw new IOException("Проверка источника музыки");
+                if(await view.ExecuteScriptAsync("window.musicSourceTest")!="\"ok\"")throw new IOException("Проверка источника музыки. "+await view.ExecuteScriptAsync("window.musicSourceTest"));
                 var labels=await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('.rail-brand small,.version-tile p,.appAbout p'),x=>x.textContent.trim().split(' ')[0]).join(',')");
                 if(labels!="\""+Current+","+Current+"\"")throw new IOException("Версия в интерфейсе: "+labels);
                 using(var shot=File.Create(testReport+".home.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
@@ -524,19 +654,8 @@ internal sealed partial class Studio : Form {
                 if(await view.ExecuteScriptAsync("!document.querySelector('.carnival-translation').hidden && !document.querySelector('.carnival-translation button:last-of-type').disabled && !!document.querySelector('.carnival-translation [role=status]').textContent")!="true")
                     throw new IOException("Карточка перевода не получила состояние игры.");
                 using(var shot=File.Create(testReport+".translation.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
-                var storeShortcut=await view.ExecuteScriptAsync(@"(()=>{
-                    const el=id=>document.getElementById(id);
-                    document.querySelector('.sections [data-page=widgets]').click();el('openGameWidgets').click();
-                    document.dispatchEvent(new CustomEvent('studio-select-widget',{detail:'candies'}));
-                    if(el('weCandy').hidden||el('candyEnabled').checked)return false;
-                    el('weCandy').click();
-                    if(!el('candyEnabled').checked)return false;
-                    el('weCandy').click();
-                    if(el('candyOptions').hidden)return false;
-                    el('candyEnabled').click();
-                    return !el('candyEnabled').checked;
-                })()");
-                if(storeShortcut!="true")throw new IOException("Переход от виджета к счётчику лавки");
+                if(await view.ExecuteScriptAsync("!document.querySelector('#weCandy,#candyEnabled,[data-feature=candy],[data-catalog-key=candies]') && !window.playsinCandyAddress")!="true")
+                    throw new IOException("В интерфейсе остался устаревший счётчик.");
                 await view.ExecuteScriptAsync(@"(()=>{
                     const el=id=>document.getElementById(id);
                     el('findTool').click();el('toolQuery').value='принятие матча';el('toolQuery').dispatchEvent(new Event('input'));
@@ -612,9 +731,17 @@ internal sealed partial class Studio : Form {
                 foreach(var zoom in new[]{1.25,1.5}){
                     Size=zoom==1.25?new Size(1024,680):new Size(900,580);view.ZoomFactor=zoom;
                     await Task.Delay(220);
-                    foreach(string section in new[]{"home","themes","features","settings","items","heroes","portrait","sounds","widgets","labels","lobby"}){
+                    foreach(string section in new[]{"home","themes","features","settings","items","heroes","portrait","sounds","widgets","labels","lobby","mods","mixer"}){
+                        if(section=="mixer"&&!HeroArchive.Available)continue;
                         await view.ExecuteScriptAsync("document.querySelector('.sections [data-page="+section+"]').click()");
                         await Task.Delay(65);
+                        if(section=="mods"){
+                            await view.ExecuteScriptAsync("document.getElementById('modsFeaturesTab').click()");
+                            await Task.Delay(100);
+                            if(await view.ExecuteScriptAsync("Array.from(document.querySelectorAll('#modsFeatures .mf-row, #modsFeatures .mf-apply')).every(r=>r.clientWidth>0 && r.scrollWidth<=r.clientWidth+1)")!="true")
+                                throw new IOException("Обрезаны элементы управления фишками при масштабе "+zoom);
+                            await view.ExecuteScriptAsync("document.getElementById('modsPackagesTab').click()");
+                        }
                         if(await view.ExecuteScriptAsync("document.documentElement.scrollWidth <= document.documentElement.clientWidth+1")!="true")
                             throw new IOException("Горизонтальная прокрутка: "+section+", "+zoom);
                     }
@@ -705,9 +832,6 @@ internal sealed partial class Studio : Form {
                   if(!q('#weOverlay [data-widget-key=utcClock]')||!q('#weAdd').disabled)throw Error('Widget add failed');
                   q('#weUndo').click();if(q('#weOverlay [data-widget-key=utcClock]'))throw Error('Widget undo failed');
                   q('#lobbyWidgetDock .lobby-widgets-head button').click();q('[data-page=features]').click();
-                  q('#candyEnabled').checked=false;q('#candyEnabled').click();
-                  q('[data-feature=candy] .feature-pick').click();q('#priorRolls').value=123;q('#priorRolls').dispatchEvent(new Event('input'));
-                  if(!q('#preview').textContent.includes('123'))throw Error('Candy counter');
                   q('#englishEnabled').checked=false;q('#englishEnabled').click();q('[data-page=widgets]').click();q('#openGameWidgets').click();q('[data-catalog-key=clock]').click();q('#widget-clock').checked=false;q('#widget-clock').click();
                   q('[data-page=fonts]').click();q('[data-font=monocraft]').click();
                   if(!q('#fontDownload').href.endsWith('/monocraft/dota-font.zip'))throw Error('Font download');
@@ -981,6 +1105,7 @@ internal static class MenuPack {
     }
     internal static bool Valid(string dir){return File.Exists(Path.Combine(dir,"game","dota","pak01_dir.vpk"))&&Directory.Exists(Path.Combine(dir,"game","dota_russian"));}
     internal static string SlotState(string dest,string marker){
+        if(InstalledModsManager.Disabled(dest))return "disabled";
         if(!File.Exists(dest))return "available";
         var owned=File.Exists(marker)?File.ReadAllLines(marker):new string[0];
         string current=Hash(dest);
@@ -1007,6 +1132,7 @@ internal static class MenuPack {
         return new {type="installStatus",state=state,slot=slot,game=dir,packageName=packageName,hasBackup=backup};
     }
     static string OwnedOrFree(string dest,string marker){
+        InstalledModsManager.RequireActiveSlot(dest);
         if(!File.Exists(dest))return null;
         string current=Hash(dest);
         string[] lines=File.Exists(marker)?File.ReadAllLines(marker):new string[0];
@@ -1015,11 +1141,12 @@ internal static class MenuPack {
             throw new IOException("Слот pak02 занят другим или изменённым файлом. Его содержимое сохранено.");
         return current;
     }
-    static FileStream LockSlot(string marker){
+    internal static FileStream LockSlot(string marker){
         try{return new FileStream(marker+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose);}
         catch(IOException e){throw new IOException("Слот уже изменяется в другом окне студии.",e);}
     }
     static void CheckOwner(string dest,string marker){
+        InstalledModsManager.RequireActiveSlot(dest);
         if(SlotState(dest,marker)=="occupied")throw new IOException("Слот pak02 занят другим оформлением. Его файл сохранён.");
     }
     static void Remove(string dest,string marker){RemoveOwned(dest,marker,null);}
@@ -1028,9 +1155,10 @@ internal static class MenuPack {
             if(checkGame!=null)checkGame();
             string hash=OwnedOrFree(dest,marker);
             if(hash==null)throw new IOException("В слоте pak02 нет установленной сборки студии.");
-            MenuBackup.Retire(dest,marker,hash,checkGame);
+            bool hadCounter=checkGame!=null && PackInspection.HasLegacyCounter(dest);
+            MenuBackup.Retire(dest,marker,hash,()=>{if(checkGame!=null)checkGame();InstalledModsManager.RequireActiveSlot(dest);});
             File.Delete(marker);
-            if(checkGame!=null)CandyBackground.Configure(false);
+            if(hadCounter)StopLegacyCounter("Пакет удалён. Резервная копия сохранена.");
         }
     }
     static string Assets{get{return Path.Combine(StudioInterface.Folder,"assets");}}
@@ -1039,17 +1167,22 @@ internal static class MenuPack {
         try{if(running.Length>0)throw new IOException("Закройте Dota 2 перед изменением оформления.");}
         finally{foreach(var process in running)process.Dispose();}
     }
+    internal static void StopLegacyCounter(string result){
+        try{LegacyCandy.Stop();}
+        catch(Exception ex){throw new IOException(result+" Не удалось отключить старую службу счётчика. "+ex.Message,ex);}
+    }
     static void Install(string zip,string dest,string marker,string assets){
         InstallChecked(zip,dest,marker,assets,Path.GetFileName(zip),false,null,null);
     }
-    static bool InstallChecked(string zip,string dest,string marker,string assets,string label,bool itemsOnly,Func<bool> confirm,Action checkGame){
+    static bool InstallChecked(string zip,string dest,string marker,string assets,string label,bool itemsOnly,Func<string,bool> confirm,Action checkGame,Action<string> onInstalled=null){
         using(LockSlot(marker)){
         if(checkGame!=null)checkGame();
         string initialHash=OwnedOrFree(dest,marker);
-        bool installed=false;
-        PackInspection.WithValidatedEntry(zip,assets,itemsOnly,entry=>{
+        bool hadCounter=initialHash!=null && checkGame!=null && PackInspection.HasLegacyCounter(dest);
+        string installedHash=null;
+        PackInspection.WithValidatedEntry(zip,assets,itemsOnly,dest,(entry,warning)=>{
             if(checkGame!=null)checkGame();
-            if(confirm!=null&&!confirm())return;
+            if(confirm!=null&&!confirm(warning))return;
             if(checkGame!=null)checkGame();
             string tmp=dest+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
@@ -1059,15 +1192,19 @@ internal static class MenuPack {
                 if(OwnedOrFree(dest,marker)!=initialHash)throw new IOException("Содержимое слота изменилось во время сборки.");
                 string[] settled={dest,next,next,"zip:"+label};
                 if(next==initialHash){
-                    MenuBackup.WriteAtomic(marker,settled);installed=true;return;
+                    MenuBackup.WriteAtomic(marker,settled);installedHash=next;return;
                 }
                 // On a free slot only an exclusive move may publish the file. A new foreign
                 // destination is never replaced. A crash leaves either hash identifiable.
                 MenuBackup.WriteAtomic(marker,new[]{dest,initialHash??next,next,"zip:"+label});
                 string backup=null;
-                if(initialHash!=null)backup=MenuBackup.Retire(dest,marker,initialHash,checkGame);
+                if(initialHash!=null)backup=MenuBackup.Retire(dest,marker,initialHash,()=>{
+                    if(checkGame!=null)checkGame();
+                    InstalledModsManager.RequireActiveSlot(dest);
+                });
                 try{
                     if(checkGame!=null)checkGame();
+                    InstalledModsManager.RequireActiveSlot(dest);
                     File.Move(tmp,dest);
                 }catch{
                     if(checkGame!=null)checkGame();
@@ -1075,30 +1212,33 @@ internal static class MenuPack {
                     throw;
                 }
                 MenuBackup.WriteAtomic(marker,settled);
-                installed=true;
+                installedHash=next;
             }finally{if(File.Exists(tmp))File.Delete(tmp);}
         });
-        if(installed && checkGame!=null)CandyBackground.Configure(PackInspection.HasCandy(dest));
-        return installed;
+        if(installedHash!=null && hadCounter)StopLegacyCounter("Пакет установлен.");
+        if(installedHash!=null && onInstalled!=null)onInstalled(installedHash);
+        return installedHash!=null;
         }
     }
-    static bool ConfirmInstall(IWin32Window owner,string dir,string dest,bool itemsOnly){
+    static bool ConfirmInstall(IWin32Window owner,string dir,string dest,bool itemsOnly,string warning){
         string effect=File.Exists(dest)?"Новый ZIP целиком заменит предыдущий пакет студии в слоте pak02.":"Сборка займёт свободный слот pak02.";
         string request=itemsOnly?"Применить выбранные иконки предметов?":"Применить оформление?";
-        return MessageBox.Show(owner,request+"\n"+dir+"\n\n"+effect+" Ресурсы других пакетов с теми же путями могут иметь приоритет.","Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+        return MessageBox.Show(owner,request+"\n"+dir+"\n\n"+effect+(String.IsNullOrEmpty(warning)?"":"\n\n"+warning),"Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
     }
     internal static bool ApplyItems(IWin32Window owner,string data,string zip){
         RequireClosed();
         var dir=FindGame(owner,data);if(dir==null)return false;
         string dest=Slot(dir);
-        return InstallChecked(zip,dest,Path.Combine(data,"menu-owned.txt"),Assets,"Иконки предметов",true,()=>ConfirmInstall(owner,dir,dest,true),RequireClosed);
+        return InstallChecked(zip,dest,Path.Combine(data,"menu-owned.txt"),Assets,"Иконки предметов",true,warning=>ConfirmInstall(owner,dir,dest,true,warning),RequireClosed);
     }
-    internal static bool ApplyProject(IWin32Window owner,string data,string zip){
+    internal static string ApplyProject(IWin32Window owner,string data,string zip){
         RequireClosed();
-        string game=FindGame(owner,data);if(game==null)return false;
-        string dest=Slot(game);
-        return InstallChecked(zip,dest,Path.Combine(data,"menu-owned.txt"),Assets,"Текущий проект",false,
-            ()=>!File.Exists(dest)||ConfirmInstall(owner,game,dest,false),RequireClosed);
+        string game=FindGame(owner,data);if(game==null)return null;
+        string dest=Slot(game),installedHash=null;
+        InstallChecked(zip,dest,Path.Combine(data,"menu-owned.txt"),Assets,"Текущий проект",false,
+            warning=>(!File.Exists(dest)&&String.IsNullOrEmpty(warning))||ConfirmInstall(owner,game,dest,false,warning),RequireClosed,
+            hash=>installedHash=hash);
+        return installedHash;
     }
     internal static string RestoreBackup(IWin32Window owner,string data){
         RequireClosed();
@@ -1111,8 +1251,8 @@ internal static class MenuPack {
         string dir=FindGame(owner,data);if(dir==null)return "Восстановление отменено.";
         string dest=Slot(dir);
         bool done=InstallChecked(backup,dest,marker,Assets,"Из резервной копии",false,
-            ()=>MessageBox.Show(owner,"Вернуть сохранённую сборку в pak02?"+Environment.NewLine+dir+
-                (File.Exists(dest)?Environment.NewLine+"Текущая сборка будет сохранена в резервной копии.":""),
+            warning=>MessageBox.Show(owner,"Вернуть сохранённую сборку в pak02?"+Environment.NewLine+dir+
+                (File.Exists(dest)?Environment.NewLine+"Текущая сборка будет сохранена в резервной копии.":"")+(String.IsNullOrEmpty(warning)?"":"\n\n"+warning),
                 "Playsin Studio",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes,RequireClosed);
         return done?"Сборка восстановлена из резервной копии.":"Восстановление отменено.";
         }
@@ -1144,7 +1284,7 @@ internal static class MenuPack {
         }
         using(var pick=new OpenFileDialog{Filter="Архив оформления (*.zip)|*.zip",Title="Выберите ZIP, собранный в редакторе"}) {
             if(pick.ShowDialog(owner)!=DialogResult.OK)return;
-            if(!InstallChecked(pick.FileName,dest,marker,Assets,Path.GetFileName(pick.FileName),false,()=>ConfirmInstall(owner,dir,dest,false),RequireClosed))return;
+            if(!InstallChecked(pick.FileName,dest,marker,Assets,Path.GetFileName(pick.FileName),false,warning=>ConfirmInstall(owner,dir,dest,false,warning),RequireClosed))return;
             MessageBox.Show(owner,"Оформление установлено. Запустите Dota 2 из Steam.","Playsin Studio");
         }
     }

@@ -9,9 +9,8 @@ parser.add_argument('vpk', type=Path)
 args = parser.parse_args()
 home = 'panorama/layout/dashboard_page_home.vxml_c'
 news = 'panorama/layout/frontpage_contents.vxml_c'
-tabs = 'panorama/layout/events/dark_carnival/tabs_dark_carnival.vxml_c'
 shared = 'panorama/styles/frontpage_shared.vcss_c'
-files = items(args.vpk, lambda path: path in (home, news, tabs, shared))
+files = items(args.vpk, lambda path: path in (home, news, shared))
 
 def read(key):
     data = dict(blocks(files[key]))[b'LaCo']
@@ -37,8 +36,6 @@ if pid(panels[1]):
 panels[1]['vecChildren'].append(attribute('id', 'PlaysinCarnivalCell'))
 today = next(n for n in page['vecChildren'] if pid(n) == 'TodayPages')
 today['vecChildren'] = [n for n in today['vecChildren'] if name(n) != 'style'] + [attribute('style','visibility: collapse;')]
-actions = [name(attrs(n).get('onactivate', {})) for n in walk(read(tabs)[0]['m_AST']['m_pRoot'])]
-shop, = [action for action in actions if action.startswith('DOTAShowDarkCarnivalCandyShopPage(')]
 for index, panel in enumerate(panels):
     panel['vecChildren'] = [n for n in panel.get('vecChildren', []) if name(n) != 'style']
     panel['vecChildren'].append(attribute('style','DS_CARD_' + str(index) + '_' + ' '*210))
@@ -72,13 +69,13 @@ root=tree['m_AST']['m_pRoot']
 root['vecChildren'].insert(next(i for i,n in enumerate(root['vecChildren']) if n is page),{
     'eType':value('SCRIPTS'),'vecChildren':[{'eType':value('INCLUDE'),'child':{'eType':value('REFERENCE_COMPILED'),'name':value(script_source)}}]})
 # Add independent panels as direct children of the native home page. Only the
-# two navigation buttons accept clicks, leaving the rest of the dashboard live.
+# patch button accepts clicks, leaving the rest of the dashboard live.
 patch_path = 'panorama/layout/banners/front_page_742.vxml_c'
 patch = background_tree(dict(blocks(items(args.vpk, lambda k:k == patch_path)[patch_path]))[b'LaCo'])
 patch_action, = {name(attrs(n).get('onactivate',{})) for n in walk(patch['m_AST']['m_pRoot'])
                  if name(attrs(n).get('onactivate',{})).startswith('DOTAShowPatchVersion(')}
-actions = {'patch':patch_action, 'shop':shop}
-for key in ('clock','date','timer','signature','lastFive','lastRanked','week','candies','patch','shop','utcClock','todayBalance','todayHero','resultStreak'):
+actions = {'patch':patch_action}
+for key in ('clock','date','timer','signature','lastFive','lastRanked','week','patch','utcClock','todayBalance','todayHero','resultStreak'):
     def slot(prefix, capacity):
         marker = 'DS_' + prefix + '_' + key + '_'
         return marker.ljust(capacity)

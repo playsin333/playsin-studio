@@ -291,7 +291,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
         await storage('readwrite',s=>s.put(features,'features'));
         note(features.sceneRulesLive?'Общий ZIP будет менять сцену в игре.':features.sceneRulesAtBuild?'Сцена выбирается при сборке.':'Для сборки используется открытая сцена.');
       }catch{[features[key],features[other]]=was;note('Выбор режима не сохранился.')}
-      finally{$('rulesLive').disabled=$('rulesAtBuild').disabled=false;draw()}
+      finally{$('rulesLive').disabled=$('rulesAtBuild').disabled=false;draw();document.dispatchEvent(new Event('studio-scene-change'))}
     };
   }
   $('ruleUndo').onclick=()=>{if(prior){closeEditor();changed(prior,'Изменение правила отменено.',false)}};

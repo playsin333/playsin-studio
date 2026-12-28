@@ -17,7 +17,7 @@
             var home=open && dashboard.BHasClass('OnHomePage');
             if(home && (!anchor || !anchor.IsValid()))
                 anchor=dashboard.FindChildTraverse('PlaysinCarnivalCell') ||
-                    dashboard.FindChildTraverse('QuarteroCell') || dashboard.FindChildTraverse('DotaStudioCandyShop');
+                    dashboard.FindChildTraverse('QuarteroCell');
             var group=home && anchor && anchor.GetParent(), next=[];
             if(group && group.IsValid()){
                 var scale=dashboard.actualuiscale_x || 1;
@@ -35,9 +35,8 @@
                 for(var i=0;i<group.GetChildCount();i++){
                     var card=group.GetChild(i);
                     if(!card || !card.IsValid() || !card.visible || !card.actuallayoutwidth || !isFinite(card.actualxoffset) ||
-                       !(card.BHasClass('FrontpageCell') || card.id==='QuarteroCell' ||
-                         card.id==='DotaStudioCandyShop' || card.paneltype==='DOTAFrontpageCellDarkCarnival'))continue;
-                    if(card.id==='DotaStudioCandyShop'||card.paneltype==='DOTAFrontpageCellDarkCarnival')continue;
+                       !(card.BHasClass('FrontpageCell') || card.id==='QuarteroCell') ||
+                       card.paneltype==='DOTAFrontpageCellDarkCarnival')continue;
                     var left=origin+card.actualxoffset;
                     var shift=Math.min(left, left+card.actuallayoutwidth-edge);
                     if(shift<=0)continue;

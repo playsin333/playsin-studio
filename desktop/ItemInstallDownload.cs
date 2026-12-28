@@ -13,7 +13,8 @@ internal sealed class ItemInstallDownload : IDisposable {
     readonly CoreWebView2 view;
     readonly string directory;
     readonly Action<Action> defer;
-    readonly Func<string,bool> install,installProject;
+    readonly Func<string,bool> install;
+    readonly Func<string,string> installProject;
     CoreWebView2DownloadOperation operation;
     string path,token;
     bool disposed,finishing,project;
@@ -31,7 +32,7 @@ internal sealed class ItemInstallDownload : IDisposable {
         }
         view.DownloadStarting+=Starting;
     }
-    internal ItemInstallDownload(CoreWebView2 view,string data,Action<Action> defer,Func<string,bool> install,Func<string,bool> installProject)
+    internal ItemInstallDownload(CoreWebView2 view,string data,Action<Action> defer,Func<string,bool> install,Func<string,string> installProject)
         :this(view,data,defer,install){this.installProject=installProject;}
     internal static string Token(string page,string uri,string file){return MatchToken(page,uri,file,RequestName);}
     static string MatchToken(string page,string uri,string file,Regex pattern){
@@ -41,9 +42,9 @@ internal sealed class ItemInstallDownload : IDisposable {
         var match=pattern.Match(Path.GetFileName(file));
         return match.Success?match.Groups[1].Value:null;
     }
-    void Reply(string id,bool isProject,string state,string message){
+    void Reply(string id,bool isProject,string state,string message,string hash=null){
         if(disposed)return;
-        view.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type=isProject?"projectInstall":"itemInstall",token=id,state=state,ok=state=="installed",message=message}));
+        view.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type=isProject?"projectInstall":"itemInstall",token=id,state=state,ok=state=="installed",message=message,hash=hash}));
     }
     void Starting(object sender,CoreWebView2DownloadStartingEventArgs e){
         var op=e.DownloadOperation;
@@ -76,16 +77,17 @@ internal sealed class ItemInstallDownload : IDisposable {
     void Finish(bool completed,bool cancelled){
         if(disposed||operation==null)return;
         bool isProject=project;
-        string id=token,state="error",message="Не удалось получить временную сборку." ;
+        string id=token,state="error",message="Не удалось получить временную сборку.",hash=null;
         try{
             if(cancelled){state="cancelled";message="Установка отменена.";}
             else if(completed){
-                if((isProject?installProject:install)(path)){state="installed";message=isProject?"Пакет записан в dota_russian/pak02. Запустите Доту. Если оформление осталось штатным, нажмите «Проверить установку…».":"Иконки предметов установлены в pak02.";}
+                if(isProject)hash=installProject(path);
+                if(isProject?hash!=null:install(path)){state="installed";message=isProject?"Сборка установлена в pak02. Изменения появятся при запуске Dota 2.":"Иконки предметов установлены в pak02.";}
                 else{state="cancelled";message="Установка отменена.";}
             }
         }catch(Exception ex){message=ex.Message;}
         finally{Reset();}
-        Reply(id,isProject,state,message);
+        Reply(id,isProject,state,message,hash);
     }
     static bool TryDelete(string file){
         try{File.Delete(file);return true;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}

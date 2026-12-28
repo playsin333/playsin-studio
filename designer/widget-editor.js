@@ -3,7 +3,6 @@ import {canvasHistory,recordCanvasEdit,discardCanvasEdit,undoCanvasEdit} from '.
 import {setupMatchCardEditor} from './match-card-editor.js';
 import {loadMatchImages} from './match-card.js';
 import {matchFeedStatus,statKeys,visibleMatches} from './match-feed.js';
-import {candyStatusText} from './candy.js';
 import {arrangement,paintWidgets,palette,resetWidgetLayout,widgetConfig,widgetEntries,widgetSpecs} from './widgets.js';
 
 const scenes={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
@@ -17,8 +16,7 @@ const notes={
   todayHero:'Герой с наибольшим числом записей в журнале за сегодня. При одинаковом числе игр виджет показывает ничью.',
   resultStreak:'Последовательность одинаковых исходов начиная с самой свежей игры. Неизвестный исход или неоднозначный порядок прерывает счёт.',
   week:'Матчи за семь календарных дней, включая сегодня. Сумма Δ MMR и её покрытие учитывают рейтинговые игры с известными значениями до и после.',
-  candies:'Включите «Лавка конфет» в разделе «Фишки» и примените проект. При замене наград счётчик обновится автоматически.',
-  patch:'В игре открывает описание обновления 7.42.',shop:'В игре открывает страницу лавки Dark Carnival при её доступности.'
+  patch:'В игре открывает описание обновления 7.42.'
 };
 function opt(select,key,title){select.add(new Option(title,key))}
 function element(tag,cls,text){
@@ -47,7 +45,7 @@ export function setupWidgetEditor(settings,persist,refresh){
       <div class="we-inspector">
         <div class="we-ins-head"><h2 id="weTitle"></h2><label class="we-toggle" for="weSelectedEnabled">В сборке <span id="weToggleHolder"></span></label></div>
         <p id="weNote"></p>
-        <div id="weSource" hidden><span id="weFeed"></span><button type="button" id="weJournal">К журналу</button><button type="button" id="weCandy">Настроить лавку</button></div>
+        <div id="weSource" hidden><span id="weFeed"></span><button type="button" id="weJournal">К журналу</button></div>
         <button id="weMatchComposition" type="button" hidden>Настроить композицию матча…</button>
         <label class="we-sign" hidden>Текст подписи<input id="widget-text" type="text" maxlength="40" placeholder="Моё лобби"></label>
         <label class="we-date" hidden>Формат даты<select id="widget-longDate"><option value="false">Числа</option><option value="true">Число и месяц</option></select></label>
@@ -81,26 +79,9 @@ export function setupWidgetEditor(settings,persist,refresh){
     document.querySelector('.sections [data-page="widgets"]')?.click();
     document.getElementById('openMatchJournal').click();
   };
-  $('weCandy').onclick=()=>{
-    const pageElement=id=>document.getElementById(id);
-    if(!settings.candy){
-      pageElement('candyEnabled').click();
-      showSource();
-      return;
-    }
-    document.dispatchEvent(new Event('studio-close-widget-dock'));
-    document.querySelector('.sections [data-page=features]').click();
-    pageElement('search').value='';pageElement('enabledOnly').checked=false;
-    document.querySelector('[data-feature=candy] .feature-pick').click();
-    pageElement('previewTitle').scrollIntoView({block:'nearest'});
-  };
   function showSource(){
-    const stats=statKeys.has(selected),candy=selected==='candies';
-    $('weSource').hidden=!stats&&!candy;
-    $('weJournal').hidden=!stats;
-    $('weCandy').hidden=!candy;
-    if(candy)$('weCandy').textContent=settings.candy?'Настроить лавку':'Включить счётчик';
-    if(candy)$('weFeed').textContent=candyStatusText(settings);
+    const stats=statKeys.has(selected);
+    $('weSource').hidden=!stats;
     if(stats){
       const count=visibleMatches(settings.matches).length;
       const where=globalThis.playsinMusicAddress?'Для обновления в игре оставьте Studio в трее.':'В пакете останутся данные ручного журнала на момент сборки.';
@@ -108,7 +89,6 @@ export function setupWidgetEditor(settings,persist,refresh){
     }
   }
   document.addEventListener('studio-match-status',showSource);
-  document.addEventListener('studio-candy-change',()=>{showSource();if(!drag)drawLayer();});
   const shot=()=>({clock:!!settings.clock,widgets:structuredClone(settings.widgets||{})});
   const restore=prev=>{settings.clock=prev.clock;settings.widgets=prev.widgets};
   function saveChange(change,message){

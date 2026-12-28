@@ -1,4 +1,4 @@
-const options=[
+export const transparencyOptions=[
   ['dashboardBackground','Фон на вкладках','Показывать фон лобби на вкладках главного меню и в профиле.'],
   ['compactRanked','Прозрачная панель «Играть»','Показывать режимы, роли и поиск поверх фона лобби.'],
   ['profile','Убрать подложку мини-профиля и друзей'],
@@ -6,7 +6,7 @@ const options=[
   ['play','Только надпись «Играть»']
 ];
 
-export const transparencySearch=options.map(([,label])=>label).join(' ');
+export const transparencySearch=transparencyOptions.map(([,label])=>label).join(' ');
 
 export function bindTransparency(preview,settings,persist,lobbyScene,refresh){
   const panel=document.createElement('section');
@@ -23,12 +23,32 @@ export function bindTransparency(preview,settings,persist,lobbyScene,refresh){
     const box=document.createElement('fieldset'),legend=document.createElement('legend');
     legend.textContent=title;box.append(legend);panel.append(box);return box;
   }
-  const global=group('Во всех сценах'),local=group('Для выбранной сцены');
-  local.append(current);
+  const global=group('Во всех сценах'),local=group('Оформление панелей');
+  const scopeHint=document.createElement('p');
+  local.append(current,scopeHint);
   const isGlobal=key=>key==='dashboardBackground'||key==='compactRanked';
-  const checked=key=>isGlobal(key)?!!settings[key]:lobbyScene.model().panelSkins?.[key]?.transparent===true;
+  const targetScene=()=>settings.sceneRulesLive?'normal':scene.value;
+  const checked=key=>isGlobal(key)?!!settings[key]:lobbyScene.model(targetScene()).panelSkins?.[key]?.transparent===true;
   let latest=0;
-  for(const [key,title,description] of options){
+  async function set(key,next){
+    const input=inputs.get(key);
+    if(!input||input.disabled||typeof next!=='boolean')return false;
+    const seq=++latest,slot=targetScene();
+    input.disabled=true;notice.textContent='Сохранение…';
+    try{
+      let ok;
+      if(isGlobal(key)){
+        const before=settings[key];settings[key]=next;refresh();
+        ok=await persist();
+        if(!ok && settings[key]===next)settings[key]=before;
+      }else ok=await lobbyScene.setSceneTransparency(key,next,slot);
+      refresh();
+      if(seq===latest && (isGlobal(key)||slot===targetScene()))
+        notice.textContent=ok?'Сохранено в проекте':'Не удалось сохранить изменение';
+      return ok;
+    }finally{input.disabled=false}
+  }
+  for(const [key,title,description] of transparencyOptions){
     const box=isGlobal(key)?global:local;
     const label=document.createElement('label'),input=document.createElement('input');
     const words=document.createElement('span');
@@ -36,29 +56,19 @@ export function bindTransparency(preview,settings,persist,lobbyScene,refresh){
     words.append(title);
     if(description){const note=document.createElement('small');note.textContent=description;words.append(note)}
     label.append(input,words);box.append(label);
-    input.onchange=async()=>{
-      const next=input.checked,seq=++latest,slot=scene.value;
-      input.disabled=true;notice.textContent='Сохранение…';
-      try{
-        let ok;
-        if(isGlobal(key)){
-          const before=settings[key];settings[key]=next;refresh();
-          ok=await persist();
-          if(!ok && settings[key]===next)settings[key]=before;
-        }else ok=await lobbyScene.setSceneTransparency(key,next);
-        refresh();
-        if(seq===latest && (isGlobal(key)||slot===scene.value))
-          notice.textContent=ok?'Сохранено в проекте':'Не удалось сохранить изменение';
-        return ok;
-      }finally{input.disabled=false}
-    };
+    input.onchange=()=>set(key,input.checked);
   }
   const hint=document.createElement('p');hint.textContent='Изменения сохраняются автоматически. Чтобы увидеть их в игре, нажмите «Применить в Dota».';
   panel.append(hint,notice);preview.after(panel);
   function sync(open){
-    if(select.value!==scene.value){notice.textContent='';select.value=scene.value}
+    const slot=targetScene();
+    if(select.value!==slot){notice.textContent='';select.value=slot}
+    select.disabled=!!settings.sceneRulesLive;
+    scopeHint.textContent=settings.sceneRulesLive?'При автосмене сцен в Dota настройки панелей обычного лобби действуют во всех сценах.':
+      settings.sceneRulesAtBuild?'При сборке Studio использует панели той сцены, которую выберут правила.':'';
+    scopeHint.hidden=!scopeHint.textContent;
     panel.hidden=!open;
     for(const [key,input] of inputs)input.checked=checked(key);
   }
-  return {sync,activeKeys:()=>options.filter(([key])=>checked(key)).map(([key])=>key)};
+  return {sync,scene:targetScene,checked,set,activeKeys:()=>transparencyOptions.filter(([key])=>checked(key)).map(([key])=>key)};
 }

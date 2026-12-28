@@ -14,7 +14,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $test = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('studio-carnival-' + [Guid]::NewGuid().ToString('N')))).FullName
 try {
     $exe = Join-Path $test 'TestCarnival.exe'
-    $src = 'desktop\MenuBackup.cs','desktop\CarnivalData.cs','desktop\CarnivalTranslation.cs','tools\test-carnival-translation.cs' | ForEach-Object { Join-Path $root $_ }
+    $src = 'desktop\ModSlot.cs','desktop\MenuBackup.cs','desktop\CarnivalData.cs','desktop\CarnivalTranslation.cs','tools\test-carnival-translation.cs' | ForEach-Object { Join-Path $root $_ }
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /utf8output /codepage:65001 /out:$exe /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll @src
     if ($LASTEXITCODE) { throw 'Cannot compile Carnival tests.' }
     $params = @($test)

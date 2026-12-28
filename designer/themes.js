@@ -135,6 +135,8 @@ export function bindThemes({storage,project,features,decode,encode,readProject})
     $('themeSelectAll').textContent=selected.size===all.length?'Снять всё':'Выбрать всё';
     $('themeSelection').textContent=tooMany?'В проекте получится больше восьми анимаций. Снимите часть иконок.':
       selected.size?'Выбрано '+selected.size+' из '+all.length+(ability&&conflicts&&!scope.checked?' · Сохранится текущий режим иконок проекта.':''):'Выберите компоненты для применения.';
+    if(!tooMany&&current.features.includePortrait===false&&all.some(p=>p.id.startsWith('portraits/')&&selected.has(p.id)))
+      $('themeSelection').textContent+=' Портреты сохранятся в редакторе. Для сборки включите их в «Моих модах».';
     $('applyTheme').disabled=busy||!selected.size||tooMany;
     $('saveIncomingTheme').disabled=busy||!selected.size;
     for(const label of $('themeParts').querySelectorAll('[data-part]'))label.checked=selected.has(label.dataset.part);

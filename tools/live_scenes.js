@@ -183,35 +183,6 @@
         }
         $.Schedule(.05,measure);
     }
-    // The local worker survives a Studio exit. The shop also publishes a
-    // dashboard attribute, so its rolls are visible before the next disk sync.
-    var candyCount=0,candyReadAfter=0;
-    function refreshCandy(){
-        if(!config.candy||active<0||!page.BHasClass('PageVisible'))return;
-        var widgets=config.scenes[active].widgets, item=null;
-        if(!widgets||!widgets.items)return;
-        for(var i=0;i<widgets.items.length;i++)if(widgets.items[i].key==='candies'){item=widgets.items[i];break;}
-        if(!item)return;
-        var count=Math.max(config.candy.seed||0,candyCount,dashboard.GetAttributeInt('playsin_candy_count',0));
-        item.text='Лавка конфет\nКруток: '+String(count).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
-        var label=page.FindChildTraverse('StudioWidgetText_candies');
-        if(label && label.IsValid() && label.text!==item.text)label.text=item.text;
-        var address=config.candy.address, now=Date.now();
-        if(!address||now<candyReadAfter)return;
-        candyReadAfter=now+5000;
-        var cycle=clockGeneration;
-        function current(){return cycle===clockGeneration && page.BHasClass('PageVisible');}
-        function read(part,low){
-            readImageSize(address+'candy/count/'+part+'/'+now+'/state.png',current,function(pair){
-                if(!pair)return;
-                var half=pair[0]+256*pair[1];
-                if(!part){read(1,half);return;}
-                var total=low+half*65536;
-                if(total<=999999999){candyCount=total;refreshCandy();}
-            });
-        }
-        read(0,0);
-    }
     function pollMusic(g){
         if(g!==generation||!page.IsValid())return;
         var slot=sample++%2, version='?v='+Date.now();
@@ -365,7 +336,6 @@
             page.SetAttributeInt('dota_studio_active_rule',lastRule);
             $.Msg('[Dota Studio] scene='+active+' rule='+lastRule+' movie='+activeMovie+' | '+config.scenes[active].title+' · '+(lastRule?'Правило №'+lastRule:'Обычное лобби'));
         }
-        if(node && config.candy)refreshCandy();
         if(node && musicAddress)showMusic(node,page.BHasClass('PageVisible'),manual===musicChoice);
         return node ? 1 : 0.1;
     }

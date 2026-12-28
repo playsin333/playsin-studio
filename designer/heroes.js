@@ -1,7 +1,8 @@
 import {heroTextEditor} from './hero-text.js';
 import {abilityByKey, heroCatalog, heroIconByKey} from './abilities-pack.js';
 import {cropPhoto,latin} from './items.js';
-import {validateAbilityGif} from './ability-media.js';
+import {abilityFramePng,assignAnimation,motionInterval,validateAbilityGif,validateGifEdit} from './ability-media.js';
+import {bindAnimationEditor} from './ability-editor.js';
 export {validateAbilityGif};
 
 const $ = id => document.getElementById(id);
@@ -38,15 +39,17 @@ async function abilityMediaTransaction(storage, edit) {
   let media, error;
   await storage(edit ? 'readwrite' : 'readonly',store => {
     const iconReq = store.get('abilityIcons'), gifReq = store.get('abilityGifs');
-    const flags = store.get('abilityAnimations');
+    const editsReq = store.get('abilityGifEdits'),flags = store.get('abilityAnimations');
     flags.onsuccess = () => {
       const icons = normaliseAbilityIcons(iconReq.result), gifs = normaliseGifs(gifReq.result);
       const animations = Object.fromEntries(Object.entries(flags.result || {}).filter(([key,on]) => on === true && icons[key] && gifs[key]));
-      media = {icons,gifs,animations};
+      const edits = Object.fromEntries(Object.entries(editsReq.result||{}).filter(([key])=>icons[key]&&gifs[key]));
+      media = {icons,gifs,animations,edits};
       if (!edit) return;
       try { edit(media); } catch (e) { error = e; return; }
       store.put(icons,'abilityIcons');
       store.put(gifs,'abilityGifs');
+      store.put(edits,'abilityGifEdits');
       store.put(animations,'abilityAnimations');
     };
     return flags;
@@ -87,7 +90,8 @@ export async function bindHeroes(storage,settings,persist) {
   };
   const cosmeticResponse=await fetch(new URL('./assets/abilities/cosmetics.json',import.meta.url));
   const cosmetics=await cosmeticResponse.json();
-  let {icons,gifs,animations} = await readAbilityMedia(storage);
+  let {icons,gifs,animations,edits} = await readAbilityMedia(storage);
+  const animationEditor=bindAnimationEditor({save:saveEdit,toggle:toggleAnimation});
   let selectedHero = heroCatalog.find(hero => hero.key === 'invoker') || heroCatalog[0];
   let selectedKey = selectedHero.abilities[0], busy = false;
   const heroUrls=new Map();
@@ -196,7 +200,7 @@ export async function bindHeroes(storage,settings,persist) {
   const say = text => { $('abilityStatus').textContent = text; };
   function url(key) {
     if (!icons[key]) return abilityByKey.get(key).icon;
-    if (!urls.has(key)) urls.set(key,URL.createObjectURL(gifs[key] || icons[key]));
+    if (!urls.has(key)) urls.set(key,URL.createObjectURL(icons[key]));
     return urls.get(key);
   }
   function details() {
@@ -207,16 +211,11 @@ export async function bindHeroes(storage,settings,persist) {
     const row=abilityByKey.get(variant||selectedKey);
     $('abilityImage').src = url(row.key);
     const hasGif = !!gifs[row.key];
-    $('abilityGifNote').hidden = $('abilityAnimationControls').hidden = !hasGif;
-    $('abilityGifNote').textContent = animations[row.key]
-      ? (settings.personalAbilityIcons?'GIF появится на панели способностей вашего героя.':'Для панели способностей будет собран анимированный слой. Остальные экраны используют первый кадр.')
-      : 'В студии GIF анимирован. В пакет игры входит первый кадр, обрезанный по центру.';
-    const enabled = Object.keys(animations).length;
-    $('abilityAnimate').checked = !!animations[row.key];
-    $('abilityAnimate').disabled = busy || !!row.cosmetic || !hasGif || (!animations[row.key] && enabled >= 8);
-    $('abilityAnimationCount').textContent = enabled >= 8 && !animations[row.key]
-      ? 'Заняты все 8 мест. Отключите анимацию у другой способности.'
-      : 'Выбрано ' + enabled + ' из 8 · до 24 кадров, 64 × 64 px. Отображение зависит от HUD клиента.';
+    $('abilityGifNote').hidden=!hasGif;
+    $('abilityGifNote').textContent=animations[row.key]
+      ? (settings.personalAbilityIcons?'Анимация в HUD вашего героя.':'Анимация в HUD. На других экранах будет выбранный кадр.')
+      : 'В игре будет выбранный кадр GIF.';
+    animationEditor.show({row,gif:gifs[row.key],edit:edits[row.key],animations,busy});
     $('abilityName').textContent = texts.title(baseRow);
     const mainSlot = selectedHero.hudSlots?.indexOf(row.key) ?? -1;
     const slotLabel = selectedHero.key !== 'invoker' && mainSlot >= 0 ? ' · слот ' + (mainSlot + 1) : '';
@@ -363,14 +362,16 @@ export async function bindHeroes(storage,settings,persist) {
     try {
       const gif = file?.type === 'image/gif' ? new Blob([file],{type:'image/gif'}) : null;
       if (gif) await validateAbilityGif(gif);
-      const media = file ? await cropPhoto(file,row) : null;
-      ({icons,gifs,animations} = await abilityMediaTransaction(storage, next => {
+      const media = gif ? await abilityFramePng(gif,row,0) : file ? await cropPhoto(file,row) : null;
+      ({icons,gifs,animations,edits} = await abilityMediaTransaction(storage, next => {
         if (gif) next.gifs[key] = gif;
         else delete next.gifs[key];
         if (media) next.icons[key] = media;
         else delete next.icons[key];
+        delete next.edits[key];
         delete next.animations[key];
       }));
+      animationEditor.invalidate();
       for (const saved of urls.values()) URL.revokeObjectURL(saved);
       urls.clear();
       signal();
@@ -381,29 +382,42 @@ export async function bindHeroes(storage,settings,persist) {
       busy = false; draw();
     }
   }
-  $('abilityAnimate').onchange = async e => {
-    if (busy) return;
-    const enable = e.target.checked, key = selectedKey;
-    busy = true; details();
-    try {
-      if (enable) {
-        const info = await validateAbilityGif(gifs[key]);
-        if (info.frames < 2) throw Error('В этой GIF один кадр. Для анимации нужны два или больше.');
-        if (Math.round(info.durationMs / 24) > 99999) throw Error('Для игрового HUD нужен цикл GIF короче 40 минут.');
-      }
-      ({icons,gifs,animations} = await abilityMediaTransaction(storage, next => {
-        if (enable) {
-          if (!next.gifs[key]) throw Error('Сначала выберите GIF.');
-          if (!next.animations[key] && Object.keys(next.animations).length >= 8)
-            throw Error('Уже выбрано 8 анимаций.');
-          next.animations[key] = true;
-        } else delete next.animations[key];
+  async function saveEdit(key,edit,info){
+    if(busy||!gifs[key])return;
+    busy=true;
+    try{
+      validateGifEdit(edit,info.frames);
+      if(animations[key])motionInterval(info,edit);
+      const old=validateGifEdit(edits[key],info.frames);
+      const png=edit.frame===old.frame?null:await abilityFramePng(gifs[key],abilityByKey.get(key),edit.frame);
+      ({icons,gifs,animations,edits}=await abilityMediaTransaction(storage,next=>{
+        if(!next.gifs[key])throw Error('Сначала выберите GIF.');
+        if(png)next.icons[key]=png;
+        if(edit.frame||edit.speed!==1)next.edits[key]=edit;
+        else delete next.edits[key];
       }));
-      say(enable ? 'Анимация будет включена в следующую сборку.' : 'В игровой сборке останется первый кадр.');
+      if(png&&urls.has(key)){URL.revokeObjectURL(urls.get(key));urls.delete(key)}
+      signal();say('Кадр и скорость сохранены в проекте.');
+    }catch(error){say(error.message)}
+    finally{busy=false;draw()}
+  }
+  async function toggleAnimation(key,enable,replace,info){
+    if(busy)return;
+    busy=true;details();
+    try{
+      if(enable){
+        if(!info||abilityByKey.get(key)?.cosmetic)throw Error('Выберите GIF обычной способности.');
+        motionInterval(info,edits[key]);
+      }
+      ({icons,gifs,animations,edits}=await abilityMediaTransaction(storage,next=>{
+        assignAnimation(next,key,enable,replace);
+      }));
+      say(replace?'Анимация заменена. Обе иконки и исходные GIF сохранены.':
+        enable?'Анимация будет включена в следующую сборку.':'В игровой сборке останется выбранный кадр.');
       signal();
-    } catch (e) { say(e.message); }
-    finally { busy = false; draw(); }
-  };
+    }catch(error){say(error.message)}
+    finally{busy=false;draw()}
+  }
   function restoreFocus() {
     if (returnFocus && document.body.dataset.page === 'heroes')
       document.querySelector(returnFocus)?.focus({preventScroll:true});

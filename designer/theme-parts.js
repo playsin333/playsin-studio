@@ -1,7 +1,6 @@
 import {desaturation} from './backdrop-contrast.js';
 import {abilityByKey,heroCatalog} from './abilities-pack.js';
 import {itemCatalog} from './items-pack.js';
-import {hudThemes,normaliseHudScale} from './hud-pack.js';
 import {soundEvents} from './sound-pack.js';
 import {defaultLobbyScene} from './lobby-layers.js';
 import {currentCards,lobbyCards} from './lobby-cards.js';
@@ -14,7 +13,7 @@ const heroIcons=new Map(heroCatalog.map(h=>[h.key,h.icon]));
 const itemNames=new Map(itemCatalog.map(i=>[i.key,i.title]));
 const itemIcons=new Map(itemCatalog.map(i=>[i.key,i.icon]));
 const slots=Object.keys(sceneTitles);
-const partGroups={background:'Фон лобби',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',hud:'Рамка HUD',portraits:'Портреты',heroIcons:'Иконки героев',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
+const partGroups={background:'Фон лобби',panels:'Панели лобби',layout:'Расстановка',widgets:'Виджеты',portraits:'Портреты',heroIcons:'Иконки героев',abilities:'Иконки способностей',items:'Иконки предметов',sounds:'Звуки'};
 import {presetNames} from './lobby-presets.js';
 const panelNames={nav:'Верхняя панель',guild:'Гильдия',play:'Играть',profile:'Профиль',search:'Поиск',navLogo:'Логотип'};
 const field=(path,value)=>({path,value});
@@ -57,19 +56,14 @@ export function themeParts(data){
     }
     add('widgets',key,title,fields);
   }
-  const percent=normaliseHudScale(data.features.hudScale);
-  if(percent!==100)add('hud','scale','Масштаб HUD · '+percent+'%',[field(['features','hudScale'],percent)]);
-  if(data.features.hud&&data.features.hud!=='stock'){
-    const hud=data.features.hud,fields=[field(['features','hud'],hud)];
-    if(hud==='custom')fields.push(field(['hudOverlay'],data.hudOverlay));
-    add('hud',hud,hudThemes[hud].title,fields);
-  }
+  // Full project backups can hold legacy HUD frames and scale, but the
+  // current editor always uses the stock HUD. Do not offer inactive parts.
   if(data.portrait)add('portraits','common','Общий портрет',[field(['portrait'],data.portrait)],{media:data.portrait.media,loop:data.portrait.loop});
   for(const [key,p] of Object.entries(data.heroPortraits||{}))add('portraits',key,heroNames.get(key)||key,[field(['heroPortraits',key],p)],{media:p.media,loop:p.loop});
   for(const [key,icon] of Object.entries(data.heroIcons||{}))add('heroIcons',key,heroNames.get(key)||key,[field(['heroIcons',key],icon)],{media:icon});
   for(const [key,icon] of Object.entries(data.abilities||{})){
     const a=abilityByKey.get(key);
-    add('abilities',key,a.hero+' · '+a.title,[field(['abilityIcons',key],icon),field(['abilityGifs',key],data.abilityGifs?.[key]),field(['abilityAnimations',key],data.abilityAnimations?.[key])],{media:icon});
+    add('abilities',key,a.hero+' · '+a.title,[field(['abilityIcons',key],icon),field(['abilityGifs',key],data.abilityGifs?.[key]),field(['abilityGifEdits',key],data.abilityGifEdits?.[key]),field(['abilityAnimations',key],data.abilityAnimations?.[key])],{media:icon});
   }
   for(const [key,icon] of Object.entries(data.items||{}))add('items',key,itemNames.get(key)||key,[field(['itemIcons',key],icon)],{media:icon});
   for(const [key,sound] of Object.entries(data.soundOverrides||{})){
@@ -97,7 +91,8 @@ export function originalSample(part,values){
   if(group==='items')return {media:values.itemIcons?.[key]||itemIcons.get(key)};
   if(group==='portraits'){
     const own=values.heroPortraits?.[key],record=own?.enabled?own:values.portrait;
-    return {media:record?.enabled?record.media:heroIcons.get(key==='common'?'invoker':key),loop:record?.loop};
+    if(values.features?.includePortrait!==false&&record?.enabled)return {media:record.media,loop:record.loop};
+    return {media:heroIcons.get(key==='common'?'invoker':key)};
   }
   if(group==='sounds')return values.soundOverrides?.[key]||{};
   return {};
@@ -124,7 +119,7 @@ export function portableTheme(data,groups=themeParts(data),ids=new Set(groups.fl
 
 const readPath=(values,path)=>path.reduce((v,k)=>v?.[k],values);
 const keysOf=fields=>[...new Set(fields.map(f=>f.path[0]))];
-export const themeKeys=['scenes','features','portrait','heroPortraits','heroIcons','abilityIcons','abilityGifs','abilityAnimations','itemIcons','hudOverlay','soundOverrides'];
+export const themeKeys=['scenes','features','portrait','heroPortraits','heroIcons','abilityIcons','abilityGifs','abilityGifEdits','abilityAnimations','itemIcons','hudOverlay','soundOverrides'];
 
 // Queue all reads in one transaction and schedule its writes before IndexedDB yields.
 export async function themeTransaction(storage,mode,keys,mutate){

@@ -47,6 +47,12 @@ internal static class ReleaseTest {
         Check(version>prior,"New version expected");
         Check(file.Name=="Playsin-Studio-"+version+"-win-x64.zip","Unexpected asset name");
         Check(Directory.GetFileSystemEntries(data).Length==0,"Test profile is not empty");
+        string[] retained={"menu-owned.txt","WebView2/editor-data.bin","ModProfiles/sample.json","HeroMixer/choice.txt"};
+        foreach(string relative in retained){
+            var path=Path.Combine(data,relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path,"retain "+relative);
+        }
         string url="https://github.com/playsin333/playsin-studio/releases/download/"+tag+"/"+file.Name;
         var serializer=new JavaScriptSerializer();
         var digest=Hash(file.FullName);
@@ -61,13 +67,15 @@ internal static class ReleaseTest {
             var executable=task.GetAwaiter().GetResult();
             Check(VersionOf(executable)==version,"Unexpected binary version");
             string folder=Path.GetDirectoryName(executable);
-            foreach(string path in new[]{"CS2/worker.py","CS2/py/python.exe","CS2/ffmpeg.exe","CS2/ffprobe.exe","CS2/previews.zip","www/customize.html","licenses/FFmpeg-LICENSE"})
+            foreach(string path in new[]{"CS2/worker.py","CS2/py/python.exe","CS2/ffmpeg.exe","CS2/ffprobe.exe","CS2/previews.zip","www/customize.html","licenses/FFmpeg-LICENSE","HeroMixer/heroes.tsv","HeroMixer/index.tsv","HeroMixer/data.bin","docs/RELEASE-"+version+".md"})
                 Check(File.Exists(Path.Combine(folder,path)),"Missing "+path);
             Check(Invoke(updater,"Installed",data,prior)==null,"Activated before confirmation");
             Invoke(updater,"Activate",data,executable,version);
             Check((string)Invoke(updater,"Installed",data,prior)==executable,"Old launcher missed update");
             Check(Invoke(updater,"Installed",data,version)==null,"Current version redirected to itself");
-            Console.WriteLine("PASS {0} -> {1}, local package, digest, extraction, activation, launcher. SHA-256 {2}",prior,version,digest);
+            foreach(string relative in retained)
+                Check(File.ReadAllText(Path.Combine(data,relative))=="retain "+relative,"Profile changed: "+relative);
+            Console.WriteLine("PASS {0} -> {1}, local package, digest, extraction, activation, launcher, retained profile files. SHA-256 {2}",prior,version,digest);
         }
     }
 }

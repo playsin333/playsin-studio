@@ -421,7 +421,7 @@ export async function bindPortrait(storage){
     control.onchange=()=>{if(!draft)control.oninput();if(draft)return commit(draft,details,'Кадр сохранён.')};
   }
   $('centerPortrait').onclick=()=>current&&commit({...current,x:.5,y:.5,zoom:1},details,'Кадр отцентрирован.');
-  $('portraitEnabled').onchange=e=>current&&commit({...current,enabled:e.target.checked},details,e.target.checked?'Портрет включён в следующий общий ZIP.':'Портрет исключён из следующего общего ZIP.');
+  $('portraitEnabled').onchange=e=>current&&commit({...current,enabled:e.target.checked},details,e.target.checked?($('portraitPackNotice').hidden?'Портрет включён в следующий общий ZIP.':'Портрет выбран. Включите портреты в сборку.'): 'Портрет исключён из следующего общего ZIP.');
   $('resetPortrait').onclick=()=>commit(null,null,'Портрет убран из проекта. Для отката установленного ZIP откройте настройки.');
   $('undoPortrait').onclick=()=>previous&&commit(previous.record,previous.details,'Последнее изменение отменено.',true);
   $('exportPortrait').onclick=()=>{

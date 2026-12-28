@@ -1,8 +1,8 @@
 // An interrupted transaction keeps its predecessor. A durable staging entry also
 // covers the interval between a completed edit and the main project commit.
-const pendingKey='workspace:pending';
+export const pendingKey='workspace:pending';
 const lastScreen='studio.resume.page';
-const pages=['home','themes','lobby','widgets','features','heroes','items','sounds','portrait','fonts','labels'];
+const pages=['home','themes','mods','mixer','lobby','widgets','features','heroes','items','sounds','portrait','fonts','labels'];
 export function validDraft(entry){
   return typeof entry?.id==='string'&&['normal','win','loss'].includes(entry.scene)&&
     ['normal','win','loss'].every(slot=>Array.isArray(entry.scenes?.[slot]?.cards)&&entry.scenes[slot].cards.length===3);

@@ -4,7 +4,6 @@ import {profileOptions} from './profile-options.js';
 import {backgroundKeys,pickerSettings} from './background-choices.js';
 import {normaliseLoop,isMoving} from './loop-media.js';
 import {normaliseSceneRules,sceneWidgetSnapshot} from './scene-rules.js';
-import {validNames} from './candy.js';
 import {normaliseHud,normaliseHudScale} from './hud-pack.js';
 import {studioLayers} from './lobby-layers.js';
 import {cleanLabels} from './label-values.js';
@@ -16,6 +15,7 @@ import {panelSpec} from './panel-skins.js';
 import {widgetConfig} from './widgets.js';
 import {bindThemes} from './themes.js';
 import {themeUndoKey} from './theme-parts.js';
+import {pendingKey,validDraft} from './resume.js';
 import {normalisePortrait,normaliseHeroPortraits,validatePortraitRecord} from './portrait.js';
 
 const sceneNames=['normal','win','loss'];
@@ -35,7 +35,7 @@ function safeSettings(input,includePrivate){
   const out=profileOptions(input);
   if(input.customLabels)out.customLabels=cleanLabels(input.customLabels);
   out.personalAbilityIcons=input.personalAbilityIcons===true;
-  for(const k of ['ownRank','statSite','autoAccept','accept','candy','clock','english','lessMotion','eventMapFix','confirmationMeme','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
+  for(const k of ['ownRank','statSite','autoAccept','accept','clock','english','lessMotion','eventMapFix','confirmationMeme','compactRanked','dashboardBackground','backgroundMono','backgroundDim','quietLobby'])out[k]=!!input[k];
   out.backgroundDesaturation=desaturation(input);
   out.sceneRules=normaliseSceneRules(input.sceneRules);
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
@@ -43,6 +43,7 @@ function safeSettings(input,includePrivate){
   out.backgroundButtons=backgroundKeys(input.backgroundButtons);
   Object.assign(out,pickerSettings(input));
   out.includeLobby=input.includeLobby!==false;
+  out.includePortrait=input.includePortrait!==false;
   out.hud=normaliseHud(input.hud);
   out.hudScale=normaliseHudScale(input.hudScale);
   if(input.englishGroups){
@@ -55,30 +56,13 @@ function safeSettings(input,includePrivate){
       valid(typeof v!=='string'||v.length<=512);out[k]=v;
     }
   }
-  if(includePrivate)out.prior=integer(input.prior,0,999999999)?input.prior:0;
   out.tone=['mint','copper','ice','olive','violet'].includes(input.tone)?input.tone:'graphite';
   out.widgets=widgetConfig(input);delete out.widgets.clock;
   out.matchFilter=input.matchFilter==='ranked'?'ranked':'all';
   if(includePrivate){
-    const matches=input.matches??[],sessions=input.sessions??{};
-    valid(Array.isArray(matches)&&matches.length<=100000&&isObject(sessions));
-    out.matches=matches.map(normaliseMatch);out.sessions={};
-    for(const [id,entry] of Object.entries(sessions)){
-      valid(/^\d{1,16}$/.test(id)&&isObject(entry)&&integer(entry.rolls,0,999999999)&&Array.isArray(entry.dates)&&entry.dates.every(x=>integer(x,0,8640000000000000)));
-      const dates=[...new Set(entry.dates)];
-      const row={rolls:entry.rolls,dates};
-      if(entry.names!==undefined){
-        valid(isObject(entry.names));
-        const named={};
-        const times=new Set(dates.map(String));
-        for(const [date,items] of Object.entries(entry.names)){
-          valid(times.has(date)&&validNames(items));
-          named[date]=[...new Set(items)];
-        }
-        if(Object.keys(named).length)row.names=named;
-      }
-      out.sessions[id]=row;
-    }
+    const matches=input.matches??[];
+    valid(Array.isArray(matches)&&matches.length<=100000);
+    out.matches=matches.map(normaliseMatch);
   }
   return out;
 }
@@ -132,7 +116,7 @@ export async function encodeProject(data,withHistory){
   const heroIcons=await encodeIcons(data.heroIcons),items=await encodeIcons(data.items),abilities=await encodeIcons(data.abilities);
   const abilityGifs=[];
   for(const [key,blob] of Object.entries(data.abilityGifs||{})){
-    if(blob instanceof Blob&&data.abilities?.[key])abilityGifs.push({key,attachment:await attachment(blob,key+'.gif')});
+    if(blob instanceof Blob&&data.abilities?.[key])abilityGifs.push({key,edit:data.abilityGifEdits?.[key],attachment:await attachment(blob,key+'.gif')});
   }
   const abilityAnimations=abilityGifs.filter(entry=>data.abilityAnimations?.[entry.key]===true).map(entry=>entry.key);
   const hudOverlay=await attachment(data.hudOverlay,'hud-strip.png');
@@ -141,7 +125,8 @@ export async function encodeProject(data,withHistory){
     valid(Object.hasOwn(soundEvents,key));await validateSound(record);
     sounds.push({key,name:record.name,volume:record.volume,attachment:await attachment(record.media,key+'.wav')});
   }
-  const manifest=utf8.encode(JSON.stringify({items,heroIcons,abilities,abilityGifs,abilityAnimations,sounds,hudOverlay,withHistory,features:safeSettings(data.features,withHistory),scenes,library,media,portrait,heroPortraits}));
+  const activeScene=sceneNames.includes(data.activeScene)?data.activeScene:undefined;
+  const manifest=utf8.encode(JSON.stringify({items,heroIcons,abilities,abilityGifs,abilityAnimations,sounds,hudOverlay,withHistory,features:safeSettings(data.features,withHistory),activeScene,scenes,library,media,portrait,heroPortraits}));
   valid(manifest.byteLength<=maxMeta,'Описание проекта превышает 32 МБ.');
   const size=new Uint8Array(4);new DataView(size.buffer).setUint32(0,manifest.byteLength,true);
   return new Blob([utf8.encode(sounds.length?'DSTUDIO8':magic),size,await hash(manifest),manifest,...parts],{type:'application/octet-stream'});
@@ -257,25 +242,29 @@ export async function decodeProject(file){
   const items=await readIcons(meta.items,itemCatalog);
   const abilityCatalog=meta.abilities?.length?(await import('./abilities-pack.js')).abilityCatalog:[];
   const abilities=await readIcons(meta.abilities,abilityCatalog);
-  const abilityGifs={},animatedKeys=new Set();
+  const abilityGifs={},abilityGifEdits={},gifInfo=new Map();
   if(meta.abilityGifs!=null){
     valid(Array.isArray(meta.abilityGifs)&&meta.abilityGifs.length<=Object.keys(abilities).length,'Повреждён список GIF способностей.');
     if(meta.abilityGifs.length){
-      const {validateAbilityGif}=await import('./ability-media.js');
+      const {validateAbilityGif,validateGifEdit}=await import('./ability-media.js');
       for(const entry of meta.abilityGifs){
         valid(isObject(entry)&&Object.hasOwn(abilities,entry.key)&&!Object.hasOwn(abilityGifs,entry.key),'Не найдена связанная иконка для GIF способности.');
         const media=readAttachment(entry.attachment);
         valid(media?.type==='image/gif','Неверный формат анимации способности.');
         const info=await validateAbilityGif(media);abilityGifs[entry.key]=media;
-        if(info.frames>1)animatedKeys.add(entry.key);
+        const edit=validateGifEdit(entry.edit,info.frames);
+        if(edit.frame||edit.speed!==1)abilityGifEdits[entry.key]=edit;
+        gifInfo.set(entry.key,info);
       }
     }
   }
   const abilityAnimations={};
   if(meta.abilityAnimations!=null){
-    valid(Array.isArray(meta.abilityAnimations)&&meta.abilityAnimations.length<=8,'Проверьте количество анимаций игрового HUD.');
+    const {motionInterval,motionLimit}=await import('./ability-media.js');
+    valid(Array.isArray(meta.abilityAnimations)&&meta.abilityAnimations.length<=motionLimit,'Проверьте количество анимаций игрового HUD.');
     for(const key of meta.abilityAnimations){
-      valid(typeof key==='string'&&animatedKeys.has(key)&&!Object.hasOwn(abilityAnimations,key),'Для игровой анимации нужен связанный GIF.');
+      valid(typeof key==='string'&&gifInfo.has(key)&&!Object.hasOwn(abilityAnimations,key),'Для игровой анимации нужен связанный GIF.');
+      motionInterval(gifInfo.get(key),abilityGifEdits[key]);
       abilityAnimations[key]=true;
     }
   }
@@ -288,7 +277,8 @@ export async function decodeProject(file){
       await validateSound(record);soundOverrides[sound.key]=record;
     }
   }
-  return {scenes,library,portrait,heroPortraits,items,heroIcons,abilities,abilityGifs,abilityAnimations,soundOverrides,hudOverlay,features:safeSettings(meta.features,meta.withHistory),withHistory:meta.withHistory,mediaCount:blobs.length};
+  const activeScene=sceneNames.includes(meta.activeScene)?meta.activeScene:'normal';
+  return {activeScene,scenes,library,portrait,heroPortraits,items,heroIcons,abilities,abilityGifs,abilityGifEdits,abilityAnimations,soundOverrides,hudOverlay,features:safeSettings(meta.features,meta.withHistory),withHistory:meta.withHistory,mediaCount:blobs.length};
 }
 
 export function bindProjectTransfer({storage,project,features}){
@@ -297,15 +287,27 @@ export function bindProjectTransfer({storage,project,features}){
   document.querySelector('[data-content=home] .page-heading').after(home);
   new MutationObserver(()=>{home.textContent=feedback.textContent}).observe(feedback,{childList:true,characterData:true,subtree:true});
   let pending=null,busy=false;
-  const owned=k=>k==='scenes'||k==='features'||k==='portrait'||k==='heroPortraits'||k==='heroIcons'||k==='itemIcons'||k==='abilityIcons'||k==='abilityGifs'||k==='abilityAnimations'||k==='soundOverrides'||k==='hudOverlay'||k==='sceneLibraryIndex'||(typeof k==='string'&&k.startsWith('scene:'));
+  const owned=k=>k==='workspaceView'||k==='scenes'||k==='features'||k==='portrait'||k==='heroPortraits'||k==='heroIcons'||k==='itemIcons'||k==='abilityIcons'||k==='abilityGifs'||k==='abilityGifEdits'||k==='abilityAnimations'||k==='soundOverrides'||k==='hudOverlay'||k==='sceneLibraryIndex'||(typeof k==='string'&&k.startsWith('scene:'));
   // Read application-owned keys in a single IndexedDB transaction before any replacement.
   async function snapshot(mode,after,includeKey=owned){
     const map=new Map();
+    let draft;
     await storage(mode,s=>{
       const request=s.openCursor();
       request.onsuccess=()=>{
         const cursor=request.result;
-        if(cursor){if(includeKey(cursor.key))map.set(cursor.key,cursor.value);cursor.continue();return}
+        if(cursor){
+          if(cursor.key===pendingKey)draft=cursor.value;
+          else if(includeKey(cursor.key))map.set(cursor.key,cursor.value);
+          cursor.continue();return;
+        }
+        // A backup or replacement may run between staging an edit and committing it.
+        // Capture the same scenes and widget options that startup would recover.
+        if(validDraft(draft)){
+          map.set('scenes',draft.scenes);
+          map.set('workspaceView',{scene:draft.scene});
+          if(draft.widgets)map.set('features',{...(map.get('features')||features),...draft.widgets});
+        }
         if(after)after(s,map);
       };
       return request;
@@ -313,14 +315,14 @@ export function bindProjectTransfer({storage,project,features}){
     return map;
   }
   const resetKey='beforeProjectReset';
-  const resetOwned=key=>owned(key)||key==='workspaceView'||key===previous||key===themeUndoKey;
+  const resetOwned=key=>owned(key)||key===previous||key===themeUndoKey;
   async function resetTransaction(restore){
     if(busy)return;
     busy=true;
     const dialog=$('resetStudioDialog');
     try{
       await snapshot('readwrite',(store,map)=>{
-        store.delete('workspace:pending');
+        store.delete(pendingKey);
         if(restore){
           const entries=map.get(resetKey);
           if(!Array.isArray(entries))return;
@@ -331,7 +333,7 @@ export function bindProjectTransfer({storage,project,features}){
           store.put(old,resetKey);
           for(const [key] of old)store.delete(key);
           const current=map.get('features')||features;
-          if(!$('resetHistory').checked)store.put({matches:current.matches||[],sessions:current.sessions||{},prior:current.prior||0},'features');
+          if(!$('resetHistory').checked)store.put({matches:current.matches||[]},'features');
         }
       },key=>resetOwned(key)||key===resetKey);
       location.reload();
@@ -353,7 +355,7 @@ export function bindProjectTransfer({storage,project,features}){
   }
   async function readProject(){
     const map=await snapshot('readonly'),library=(map.get('sceneLibraryIndex')||[]).map(row=>({key:row.key,name:row.name,time:row.time,origin:row.scene,state:map.get(row.key)}));
-    return {features:map.get('features')||features,scenes:map.get('scenes')||project,portrait:map.get('portrait'),heroPortraits:map.get('heroPortraits'),items:map.get('itemIcons'),heroIcons:map.get('heroIcons'),abilities:map.get('abilityIcons'),abilityGifs:map.get('abilityGifs'),abilityAnimations:map.get('abilityAnimations'),soundOverrides:map.get('soundOverrides'),hudOverlay:map.get('hudOverlay'),library};
+    return {activeScene:map.get('workspaceView')?.scene||'normal',features:map.get('features')||features,scenes:map.get('scenes')||project,portrait:map.get('portrait'),heroPortraits:map.get('heroPortraits'),items:map.get('itemIcons'),heroIcons:map.get('heroIcons'),abilities:map.get('abilityIcons'),abilityGifs:map.get('abilityGifs'),abilityGifEdits:map.get('abilityGifEdits'),abilityAnimations:map.get('abilityAnimations'),soundOverrides:map.get('soundOverrides'),hudOverlay:map.get('hudOverlay'),library};
   }
   const previewParts=bindThemes({storage,project,features,decode:decodeProject,encode:encodeProject,readProject});
   $('chooseProjectParts').onclick=()=>{
@@ -363,7 +365,7 @@ export function bindProjectTransfer({storage,project,features}){
   };
   $('backupProject').onclick=()=>run(async()=>{
     const include=$('includeJournal').checked;
-    if(document.body.dataset.page==='home'&&include&&!confirm('В копию войдут журнал матчей и история лавки. Сохранить с историей?'))return;
+    if(document.body.dataset.page==='home'&&include&&!confirm('Добавить журнал матчей в копию проекта?'))return;
     feedback.textContent='Подготовка копии…';
     const blob=await encodeProject(await readProject(),include);
     const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download='Dota-Studio-'+new Date().toISOString().slice(0,10)+'.dotastudio';link.click();
@@ -374,7 +376,7 @@ export function bindProjectTransfer({storage,project,features}){
     const file=e.target.files[0];e.target.value='';if(!file)return;
     e.target.dataset.name=file.name;
     feedback.textContent='Проверка копии…';pending=null;pending=await decodeProject(file);
-    $('importSummary').textContent='«'+file.name+'» · 3 сцены · снимков: '+pending.library.length+' · медиафайлов: '+pending.mediaCount+'. '+('Назначений портретов: '+Object.keys(pending.heroPortraits).length+'. ')+(pending.portrait?'Есть общий портрет. ':'')+('Иконок героев: '+Object.keys(pending.heroIcons).length+' · предметов: '+Object.keys(pending.items).length+' · способностей: '+Object.keys(pending.abilities).length+'. ')+(pending.withHistory?'Журнал и история лавки будут взяты из копии.':'Текущие журнал матчей и история лавки сохранятся.');
+    $('importSummary').textContent='«'+file.name+'» · 3 сцены · снимков: '+pending.library.length+' · медиафайлов: '+pending.mediaCount+'. '+('Назначений портретов: '+Object.keys(pending.heroPortraits).length+'. ')+(pending.portrait?'Есть общий портрет. ':'')+('Иконок героев: '+Object.keys(pending.heroIcons).length+' · предметов: '+Object.keys(pending.items).length+' · способностей: '+Object.keys(pending.abilities).length+'. ')+(pending.withHistory?'Журнал матчей будет взят из копии.':'Текущий журнал матчей сохранится.');
     feedback.textContent='Копия проверена.';$('importProjectDialog').showModal();
   });
   $('cancelProject').onclick=()=>$('importProjectDialog').close();
@@ -384,16 +386,17 @@ export function bindProjectTransfer({storage,project,features}){
     if(!pending)return;
     const next=pending;
     await snapshot('readwrite',(s,old)=>{
-      s.delete('workspace:pending');s.delete(resetKey);s.delete(themeUndoKey);s.put([...old],previous);
+      s.delete(pendingKey);s.delete(resetKey);s.delete(themeUndoKey);s.put([...old],previous);
       for(const k of old.keys())s.delete(k);
       const f={...next.features};
-      if(!next.withHistory){const current=old.get('features')||features;f.sessions=current.sessions||{};f.matches=current.matches||[];f.prior=current.prior||0}
-      s.put(f,'features');s.put(next.scenes,'scenes');
+      if(!next.withHistory)f.matches=(old.get('features')||features).matches||[];
+      s.put(f,'features');s.put(next.scenes,'scenes');s.put({scene:next.activeScene},'workspaceView');
       if(next.hudOverlay)s.put(next.hudOverlay,'hudOverlay');
       if(next.portrait)s.put(next.portrait,'portrait');
       if(Object.keys(next.heroPortraits).length)s.put(next.heroPortraits,'heroPortraits');
       if(Object.keys(next.abilityAnimations).length)s.put(next.abilityAnimations,'abilityAnimations');
       if(Object.keys(next.abilityGifs).length)s.put(next.abilityGifs,'abilityGifs');
+      if(Object.keys(next.abilityGifEdits).length)s.put(next.abilityGifEdits,'abilityGifEdits');
       if(Object.keys(next.heroIcons).length)s.put(next.heroIcons,'heroIcons');
       if(Object.keys(next.abilities).length)s.put(next.abilities,'abilityIcons');
       if(Object.keys(next.items).length)s.put(next.items,'itemIcons');
@@ -409,7 +412,7 @@ export function bindProjectTransfer({storage,project,features}){
       const req=s.get(previous);
       req.onsuccess=()=>{
         if(!Array.isArray(req.result))return;
-        s.delete(themeUndoKey);
+        s.delete(pendingKey);s.delete(themeUndoKey);
         for(const key of current.keys())s.delete(key);
         for(const [key,v] of req.result)if(owned(key))s.put(v,key);
         s.delete(previous);

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {profileOptions,displayedRank} from '../designer/profile-options.js';
-import {readCandyLog} from '../designer/candy.js';
 
 const source=name=>readFile(new URL('../designer/modules/'+name+'.js',import.meta.url),'utf8');
 assert.equal(profileOptions({}).acceptDelay,3);
@@ -61,21 +60,4 @@ assert.ok(withStats.includes('DarkCarnivalEventGameContainer\0'),'Missing Dark C
 assert.ok(withStats.includes('panorama/scripts/playsin_stat_site.vjs\0'));
 assert.ok(!(await pack(false)).includes('dashboard_page_post_game\0'));
 
-const candy=await source('candy-tracker');
-const dashboard={GetParent:()=>null},logs=[];let names=['One','Two','Three'];
-function openShop(){
-  let valid=true,activate;const jobs=[];
-  const label={IsValid:()=>valid,actuallayoutwidth:100},button={};
-  const root={GetParent:()=>dashboard,IsValid:()=>valid,FindChildrenWithClassTraverse:()=>names.map(text=>({GetChildCount:()=>1,GetChild:()=>({text})})),
-    FindChildTraverse:k=>k==='RerollButton'?button:label};
-  runInNewContext(candy.replace('1234567890','7'),{$:{GetContextPanel:()=>root,Localize:k=>k,Msg:s=>logs.push(s),
-    Schedule:(_,fn)=>jobs.push(fn),RegisterEventHandler:(_,__,fn)=>activate=fn}});
-  const tick=()=>jobs.shift()();tick();tick();
-  return {activate:()=>activate(),tick,close:()=>valid=false};
-}
-const shop=openShop();shop.activate();shop.activate();names=['Four','Five','Six'];shop.tick();shop.activate();shop.tick();
-assert.equal(dashboard.ancientCandyState.rolls,1);
-shop.close();const next=openShop();next.tick();assert.equal(dashboard.ancientCandyState.rolls,1);
-const file=new Blob([logs.join('\n')]),first=await readCandyLog(file,{}),again=await readCandyLog(file,first.sessions);
-assert.equal(again.changed,false);assert.equal(Object.values(again.sessions)[0].rolls,1);
-console.log('PASS local rank, delayed/manual/cancelled prompts, three statistics sites, shop reopen and repeated log imports.');
+console.log('PASS local rank, delayed/manual/cancelled prompts and three statistics sites.');

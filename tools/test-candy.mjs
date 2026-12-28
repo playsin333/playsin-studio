@@ -1,32 +1,58 @@
-import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-const script=readFileSync(new URL('../designer/modules/candy-tracker.js',import.meta.url),'utf8').replace('"prior":1234567890','"prior":0').replace('/*COUNTER_ADDRESS*/null','"http://test/"');
-let time=1000000000000,ledger=new Map();
-function open(shared={}){
- const label={IsValid:()=>true,actuallayoutwidth:40},queue=[];let current=['A','B'],click,alive=true;
- shared.SetAttributeInt=(k,v)=>{shared[k]=v};
- shared.GetParent=()=>null;
- const root={IsValid:()=>alive,GetParent:()=>shared,FindChildTraverse:id=>id==='RerollButton'?{}:label,FindChildrenWithClassTraverse:()=>current.map((text,i)=>i?{text}:{GetChildCount:()=>1,GetChild:()=>({GetChildCount:()=>1,GetChild:()=>({text})})})};
- const $={GetContextPanel:()=>root,Localize:k=>k,Msg:()=>{},RegisterEventHandler:(_,b,fn)=>click=fn,Schedule:(sec,fn)=>queue.push([time+sec*1000,fn]),CreatePanel:()=>({style:{},IsValid:()=>alive,DeleteAsync(){},SetImage(url){
-   const f=url.split('/candy/')[1].split('/'),id=f[0],rolls=Number(f[1]),part=Number(f[3]);
-   ledger.set(id,Math.max(rolls,ledger.get(id)||0));
-   let prior=[...ledger.values()].reduce((a,b)=>a+b,0)-ledger.get(id);const val=part?prior>>>16:prior&65535;
-   this.contentwidth=4*(1+(val&255));this.contentheight=4*(1+(val>>>8));
- }})};
- class Clock extends Date{static now(){return time}}
- vm.runInNewContext(script,{$,Date:Clock});
- function step(ms=1600){const end=time+ms;while(queue.length){queue.sort((a,b)=>a[0]-b[0]);if(queue[0][0]>end)break;const [t,f]=queue.shift();time=t;f()}time=end}
- step();return {label,shared,step,click:()=>click(),reroll(){click();current=['C','D'];step()},
-   asyncRoll(){current=[];click();step(600);current=['E','F'];step()},close(){alive=false}};
+import {readFile} from 'node:fs/promises';
+const designer=new URL('../designer/',import.meta.url);
+globalThis.fetch=async input=>new Response(await readFile(new URL(input,designer)));
+const {defaultLobbyScene}=await import('../designer/lobby-layers.js');
+const {encodeProject,decodeProject}=await import('../designer/transfer.js');
+const {widgetEntries,widgetSpecs}=await import('../designer/widgets.js');
+const {makePack}=await import('../designer/pack.js');
+
+// A saved project and a library scene with the old feature, both widgets and history.
+const matches=[{time:1777777777,hero:'Puck',ranked:true,score:'5/3/8',items:[],result:'win'}];
+const widgets={shop:true,candies:true,patch:true,layouts:{normal:{candies:{x:140},shop:{y:220},patch:{x:315}}}};
+const features={accept:true,candy:true,prior:17,sessions:{1234:{rolls:5,dates:[]}},widgets,matches};
+const {cards}=defaultLobbyScene();
+const scene={preset:'stock',attachment:null,cards,widgetSnapshot:{widgets}};
+const scenes={normal:scene,win:scene,loss:scene};
+const library=[{name:'Legacy',time:1234,origin:'normal',state:scene}];
+const raw={media:[],withHistory:true,features,scenes,library};
+const description=Buffer.from(JSON.stringify(raw)),length=Buffer.alloc(4);
+length.writeUInt32LE(description.length);
+const legacy=new Blob(['DSTUDIO7',length,await crypto.subtle.digest('SHA-256',description),description]);
+const loaded=await decodeProject(legacy);
+assert.deepEqual(loaded.features.matches,matches);
+assert.equal(loaded.features.accept,true);
+for(const key of ['prior','sessions','candy'])assert(!Object.hasOwn(loaded.features,key));
+for(const source of [loaded.features,loaded.library[0].state.widgetSnapshot,loaded.scenes.normal.widgetSnapshot]){
+  assert.equal(source.widgets.patch,true);
+  assert.deepEqual(source.widgets.layouts.normal,{patch:{x:315}});
+  for(const key of ['shop','candies'])assert(!Object.hasOwn(source.widgets,key)&&!Object.hasOwn(widgetSpecs,key));
 }
-let shop=open();assert.match(shop.label.text,/Круток: 0/);
-shop.click();shop.step(13000);assert.match(shop.label.text,/Круток: 0/);
-shop.reroll();assert.match(shop.label.text,/Круток: 1/);
-shop.close();shop=open(shop.shared);assert.match(shop.label.text,/Круток: 1/);
-shop.close();shop=open();assert.match(shop.label.text,/Круток: 1/);
-shop.reroll();assert.match(shop.label.text,/Круток: 2/);
-assert.equal(shop.shared.playsin_candy_count,2);
-shop.asyncRoll();assert.match(shop.label.text,/Круток: 3/);
-assert.equal(shop.shared.playsin_candy_count,3);
-console.log('PASS failed roll, successful roll, reopen, restart, nested/cleared labels and dashboard synchronization');
+assert.deepEqual(widgetEntries(features).map(x=>x.key),['patch']);
+for(const history of [true,false]){
+  const saved=await encodeProject({...loaded,features},history);
+  assert.doesNotMatch(await saved.text(),/"(candy|prior|sessions|candies|shop)"/);
+  const restored=await decodeProject(saved);
+  assert.deepEqual(restored.features.matches,history?matches:undefined);
+}
+
+// Exercise all six compiled layouts. A legacy project must not revive the worker
+// or include the seasonal page, even with cached settings or a previous host.
+globalThis.playsinCandyAddress='http://retired.invalid/';
+const movie=new Blob(['test']);
+const live={rules:[],scenes:[{slot:'normal',state:scene,title:'Main'}],movie:async()=>movie};
+const panelSkins={nav:{transparent:true}};
+for(const [video,options,extra] of [
+  [null,{}],[movie,{}],[movie,{panelSkins}],
+  [null,{live}],[null,{live,panelSkins}],[null,{live},{dashboardBackground:true}]
+]){
+  const zip=await makePack(cards,video,{...features,...extra},options);
+  const bytes=Buffer.from(await zip.arrayBuffer());
+  assert(bytes.includes('StudioWidget_patch'));
+  assert(bytes.includes('popup_accept_match'));
+  for(const marker of ['StudioWidget_shop','StudioWidget_candies','CandyShopPage','candy/count/',
+    'playsin_candy_count','ancient_candy_tracker','page_dark_carnival_candy_shop','retired.invalid',
+    'DS_BOX_','DS_TEXT_','DS_MATCH_'])assert(!bytes.includes(marker),marker);
+}
+await assert.rejects(makePack([],null,{includeLobby:false,candy:true}),/Выберите/);
+console.log('PASS retired shop omitted from imported projects, backups, scene snapshots and six packaged lobby layouts');

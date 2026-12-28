@@ -1,0 +1,7 @@
+{
+  "format": "playsin-heroes-1",
+  "base": "original",
+  "overrides": {
+    "wisp": "verity"
+  }
+}

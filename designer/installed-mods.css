@@ -1,0 +1,135 @@
+#featurePage #installedMods{max-width:1120px;container-type:inline-size;--hint:var(--quiet,var(--muted));--edge:1px solid var(--line);--card:var(--panel,var(--surface))}
+#installedMods [hidden]{display:none!important}
+#installedMods svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#installedMods :is(.mods-heading,.mods-bar,.mods-actions,.mod-title,.mod-meta,.mods-foot,#modsFilters,.mods-search){display:flex;align-items:center;gap:8px}
+#installedMods :is(.mods-heading,.mods-bar,.mods-foot){justify-content:space-between;flex-wrap:wrap;gap:14px}
+#installedMods .mods-heading{margin-bottom:20px}
+#installedMods .mods-pages{display:flex;gap:22px;border-bottom:var(--edge);margin:0 0 18px}
+#featurePage #installedMods .mods-pages button{padding:7px 2px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--hint);background:none;font-size:15px}
+#featurePage #installedMods .mods-pages button[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor}
+#installedMods :is(.mf-apply,.mf-translation){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px;border:var(--edge);border-radius:12px;padding:15px 18px;background:var(--card);font-size:15px}
+#installedMods :is(.mf-apply,.mf-translation)>div:first-child{flex:1 1 270px}
+#installedMods .mf-translation{margin:22px 0}
+#installedMods .mf-apply output{flex:1 0 100%;color:var(--accent);font-size:13px}
+#installedMods .mf-apply output:empty{display:none}
+#installedMods #mfChanges{flex:1 0 100%;padding-top:10px;border-top:var(--edge);font-size:13px}
+#installedMods #mfChanges summary{color:var(--accent);font-weight:600;cursor:pointer;width:fit-content}
+#installedMods #mfChanges>div{display:grid;gap:6px;padding:10px 0 2px}
+#installedMods #mfChanges>div>div{display:grid;grid-template-columns:145px 1fr;gap:3px 12px;line-height:1.55}
+#installedMods #mfChanges span{color:var(--hint)}
+@container (max-width:540px){
+  #installedMods #mfChanges>div>div{grid-template-columns:1fr}
+}
+#installedMods #modsFeatures p{font-size:13px;color:var(--hint);line-height:1.45;margin:4px 0 0;max-width:none}
+#installedMods #mfGroups h2{color:inherit;font-size:16px;line-height:1.4;margin:22px 0 0;padding:0;letter-spacing:normal;text-transform:none;border:none}
+#installedMods #mfGroups section>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin-top:10px}
+#installedMods .mf-row{display:flex;align-items:center;border:var(--edge);background:var(--card);border-radius:11px;gap:12px;padding:0 16px 0 0}
+#installedMods .mf-row[data-changed=true]{border-color:var(--active-edge)}
+#featurePage #installedMods .mf-row button{min-width:0;flex:1;align-self:stretch;justify-content:start;gap:13px;white-space:normal;text-align:left;background:none;border:0;padding:11px 0 11px 16px;line-height:1.35}
+#installedMods .mf-row button svg{color:var(--accent);width:19px;height:19px}
+#installedMods .mf-row button strong{font-size:14px;font-weight:600}
+#installedMods .mf-row button small{display:block;color:var(--hint);font-size:12px;font-weight:400;margin-top:3px}
+#installedMods .mf-row[data-changed=true] small{color:var(--accent)}
+#featurePage #installedMods .mf-row input{appearance:none;display:flex;align-items:center;flex:none;width:36px;height:21px;border-radius:14px;background:#81889644;border:1px solid #969da466;padding:0 3px;margin:0;cursor:pointer}
+#featurePage #installedMods .mf-row input:checked{background:var(--accent);border-color:var(--accent)}
+#installedMods .mf-row input:before{content:'';width:13px;height:13px;background:var(--hint);border-radius:50%}
+#installedMods .mf-row input:checked:before{transform:translateX(15px);background:var(--accent-ink)}
+#installedMods .mf-row input:disabled{opacity:.42;cursor:default}
+#portraitPackNotice{padding:10px 14px;border:1px solid var(--line);border-radius:9px;color:var(--accent);margin-bottom:12px}
+@container (max-width:680px){
+  #installedMods #mfGroups section>div{grid-template-columns:1fr}
+}
+@media(min-width:1211px){
+  #homeActions button:nth-child(-n+2){grid-column:span 2}
+}
+#installedMods .mods-actions{flex-wrap:wrap}
+#installedMods .mods-heading p{margin:0;color:var(--hint);max-width:unset;font-size:14px}
+#featurePage #installedMods button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;font-size:13px;font-weight:550;white-space:nowrap;padding:8px 13px;border:var(--edge);background:var(--card);border-radius:8px;color:inherit;transition:background .12s,border-color .12s}
+#featurePage #installedMods button:hover:enabled{border-color:var(--active-edge);background:var(--wash);color:var(--accent)}
+#featurePage #installedMods button:disabled{opacity:.5;cursor:default}
+#installedMods :is(button,input,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#featurePage #installedMods .mods-primary,#featurePage #installedMods .mods-primary:hover:enabled{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+#featurePage #installedMods .mods-primary:hover:enabled{filter:brightness(.92)}
+#featurePage #installedMods button.mod-icon{width:36px;padding:0;flex:none;color:var(--hint);background:transparent}
+#featurePage #installedMods .mod-purge{color:#f3acac;border-color:transparent;background:transparent}
+#featurePage #installedMods :is(.mod-icon,.mod-purge):hover:enabled{color:#ffb5b5;border-color:#a15252;background:#a1525226}
+#installedMods #modsProfiles{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 16px;margin-bottom:20px;padding:15px 18px;background:var(--card);border:var(--edge);border-radius:12px}
+#installedMods .mods-profile-label{display:flex;align-items:center;gap:13px;font-size:15px}
+#installedMods .mods-profile-label svg{color:var(--accent);width:22px;height:22px}
+#modsProfileInfo{display:block;color:var(--hint);font-size:13px;line-height:1.45;margin-top:3px}
+#installedMods #modsProfileWarning{flex-basis:100%;margin-top:0}
+#featurePage #installedMods :is(#modsProfile,#modsProfileName){font:inherit;font-size:13px;min-width:0;height:36px;padding:7px 10px;border:var(--edge);border-radius:8px;color:inherit;text-overflow:ellipsis}
+#featurePage #installedMods #modsProfile{width:clamp(170px,24cqi,260px);cursor:pointer}
+#featurePage #installedMods #modsProfileName{width:clamp(185px,32cqi,300px)}
+#featurePage #installedMods #modsProfile:disabled{opacity:.6;cursor:default}
+#featurePage #installedMods #modsProfileApply:enabled{background:var(--wash);border-color:var(--active-edge);color:var(--accent)}
+#installedMods .mods-bar{padding-bottom:12px;border-bottom:var(--edge);margin-bottom:18px}
+#installedMods #modsFilters{gap:4px;flex-wrap:wrap}
+#featurePage #modsFilters button{background:transparent;color:var(--hint);border-color:transparent;padding:7px 10px}
+#featurePage #modsFilters button[aria-pressed=true]{color:var(--accent);background:var(--wash);border-color:var(--line)}
+#modsFilters span{font-size:12px;font-variant-numeric:tabular-nums;opacity:.85}
+#modsFilters [data-filter=trash] svg{width:15px;height:15px}
+#installedMods .mods-search{color:var(--hint);padding:0 12px;border:var(--edge);background:#0002;border-radius:8px}
+#installedMods .mods-search:focus-within{border-color:var(--accent)}
+#featurePage #modsSearch{color:inherit;background:transparent;border:none;outline:none;padding:0;box-shadow:none;font-size:13px;height:36px;width:185px;min-width:0}
+#modsNotice:empty{display:none}
+#modsNotice,#modsRunning{font-size:14px;padding:12px 15px;line-height:1.4;margin-bottom:12px;color:var(--accent);background:var(--wash);border-radius:8px;overflow-wrap:anywhere}
+#modsRunning,#modsNotice.mod-alert{background:#a6692021;color:#fac58d}
+#modsList{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#installedMods .mod-row{background:var(--card);border:var(--edge);border-radius:13px}
+#installedMods .mod-main{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:18px;align-items:center;padding:18px 20px}
+#installedMods .mod-cover{display:flex;overflow:hidden;width:68px;height:68px;align-items:center;justify-content:center;border-radius:11px;background:linear-gradient(145deg,#283b4c,#1b2633);box-shadow:inset 0 0 0 1px #ffffff12;color:#a6d4fa}
+#installedMods .mod-cover[data-icon=sound]{background:linear-gradient(140deg,#483c67,#272139);color:#cab7ff}
+#installedMods .mod-cover[data-icon=pack]{background:linear-gradient(140deg,#32443f,#1d302d);color:#96ddbf}
+#installedMods .mod-cover img{width:100%;height:100%;object-fit:cover;min-width:0}
+#installedMods .mod-cover svg{width:32px;height:32px;stroke-width:1.5}
+#installedMods .mod-title{gap:12px;flex-wrap:wrap}
+#installedMods .mod-title strong{letter-spacing:-.02em;font-size:18px;font-weight:600;line-height:1.3}
+#installedMods .mod-state{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#8fdbb1}
+#installedMods .mod-state:before{content:'';width:6px;height:6px;border-radius:100%;background:currentColor}
+#installedMods [data-enabled=false] .mod-state{color:var(--hint)}
+#installedMods [data-enabled=false] .mod-cover{filter:grayscale(.8);opacity:.7}
+#installedMods .mod-meta{flex-wrap:wrap;color:var(--hint);font-size:13px;margin-top:8px;font-variant-numeric:tabular-nums;gap:4px 0}
+#installedMods .mod-meta span:first-child{user-select:text;overflow-wrap:anywhere}
+#installedMods .mod-meta span+span:before{content:'·';opacity:.65;padding:0 9px}
+#installedMods .mod-alert,#installedMods .mod-copy{margin-top:8px;line-height:1.5;color:#fac58d;overflow-wrap:anywhere;font-size:13px}
+#installedMods .mod-copy{color:var(--hint)}
+#installedMods .mod-former,#installedMods .mod-short-hash{color:var(--hint);font-size:12px}
+#installedMods .mod-short-hash{font-family:Consolas,monospace;user-select:text}
+#installedMods .mod-trash-row .mod-cover{filter:grayscale(.6);opacity:.85}
+#featurePage #installedMods .mod-expand{background:transparent;border-color:transparent;color:var(--hint);min-width:105px}
+#featurePage #installedMods .mod-expand:after{content:'';width:6px;height:6px;transform:translateY(-2px) rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0}
+#featurePage #installedMods .mod-expand[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+#featurePage #installedMods .mod-toggle{min-width:108px;background:color-mix(in srgb,var(--card),white 5%)}
+#featurePage #installedMods [data-enabled=false] .mod-toggle:enabled{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+#featurePage #installedMods [data-enabled=false] .mod-toggle:hover:enabled{filter:brightness(.9)}
+#installedMods .mod-details{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:15px;line-height:1.55;border-top:var(--edge);font-size:13px;padding:18px 22px;user-select:text}
+#installedMods .mod-details :is(code,.mod-source,.mod-sample,.mod-match){max-width:100%;overflow-wrap:anywhere}
+#installedMods .mod-details code{display:block;color:var(--hint);font-size:12px;line-height:1.7}
+#installedMods .mod-details summary{cursor:pointer;color:var(--accent);user-select:none}
+#installedMods .mod-source span{display:block;color:var(--hint);margin-top:4px}
+#installedMods .mods-foot{padding:18px 2px;color:var(--hint);font-size:12px}
+#modsPath{user-select:text;overflow-wrap:anywhere}
+#installedMods .mods-empty{border:var(--edge);background:var(--card);border-radius:12px;text-align:center;padding:56px 18px;font-size:14px}
+#installedMods .mods-empty strong{font-size:19px}
+#installedMods .mods-empty div{margin:8px 0 20px;line-height:1.5;color:var(--hint)}
+@container (max-width:860px){
+  #installedMods #modsProfiles{padding:14px}
+  #installedMods #modsProfileControls:has(#modsProfile:not([hidden])),#installedMods #modsProfileForm{flex:1 0 100%;min-width:0}
+  #featurePage #installedMods :is(#modsProfile,#modsProfileName){flex:1 1 155px}
+  #installedMods .mods-search{flex:1 1 170px}
+  #featurePage #modsSearch{width:100%}
+  #featurePage #modsFilters button{padding-inline:7px}
+}
+@container (max-width:720px){
+  #installedMods .mod-main{grid-template-columns:56px minmax(0,1fr);gap:10px 14px;padding:15px}
+  #installedMods .mod-main .mods-actions{grid-column:2;justify-content:end;flex-wrap:wrap}
+  #installedMods .mod-cover{width:56px;height:56px}
+  #installedMods .mod-title{gap:6px 12px}
+  #installedMods .mod-title strong{font-size:16px}
+}
+@container (max-width:480px){
+  #installedMods .mod-main .mods-actions{grid-column:1/-1}
+  #featurePage #installedMods :is(#modsProfile,#modsProfileName){flex-basis:100%;max-width:100%}
+  #installedMods #modsFilters button{padding-inline:6px}
+}

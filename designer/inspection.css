@@ -14,3 +14,6 @@
 .pack-slot code {min-width:0;overflow-wrap:anywhere;color:#d6d8d5;font-size:12px;}.pack-slot small {color:#c0c4be;}
 #featurePage .pack-warning {color:#ddb78f;}
 #inspectionResult {grid-column:1/-1;}
+#inspectionResult :is(dd,p) {overflow-wrap:anywhere;}
+#inspectionResult .pack-slot[data-conflict=false] summary {color:#b4cebf;}
+#inspectionResult .pack-slot ul {max-height:18rem;overflow:auto;}

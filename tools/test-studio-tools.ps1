@@ -1,6 +1,10 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-$out=(New-Item -ItemType Directory -Path (Join-Path $root ('.build\studio-tools-'+[Guid]::NewGuid().ToString('N')))).FullName
+$work=(Resolve-Path -LiteralPath (Join-Path $root '.build')).Path
+if((Get-Item -LiteralPath $work -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Use a local build directory.'}
+$id='studio-tools-'+[Guid]::NewGuid().ToString('N')
+$out=(New-Item -ItemType Directory -Path (Join-Path $work $id)).FullName
+try {
 $exe=Join-Path $out 'StudioToolTests.exe'
 $refs=@('Windows.Media','Windows.Storage','Windows.Foundation') | ForEach-Object { "/r:$env:WINDIR/System32/WinMetadata/$_.winmd" }
 $refs+=@('/r:System.Runtime.dll','/r:System.Runtime.InteropServices.WindowsRuntime.dll','/r:System.Runtime.WindowsRuntime.dll')
@@ -15,3 +19,11 @@ $sources+=@('cs2\Cs2Local.cs','cs2\Graphics.cs','cs2\Recovery.cs','tools\test-st
 if($LASTEXITCODE){throw 'Could not compile Studio tool tests.'}
 & $exe $out
 if($LASTEXITCODE){throw 'Studio tool tests failed.'}
+} finally {
+    $resolved=(Resolve-Path -LiteralPath $out).Path
+    if($resolved -eq (Join-Path $work $id) -and
+       !((Get-Item -LiteralPath $resolved -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+       !(Get-ChildItem -LiteralPath $resolved -Force -Recurse -Attributes ReparsePoint | Select-Object -First 1)){
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}

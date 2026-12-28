@@ -2,6 +2,8 @@ const $=id=>document.getElementById(id);
 const open=page=>document.querySelector('.sections [data-page="'+page+'"]').click();
 import {bindFinder} from './tool-finder.js';
 const tools=[
+  ['mods','Мои моды','Пакеты, фишки и профили'],
+  ['mixer','Модели героев','Фернандо и Верити'],
   ['heroes','Герои и иконки','Герои, умения и стили'],
   ['items','Предметы','Магазин и инвентарь'],
   ['portrait','Портрет героя','Кадр и анимация HUD'],

@@ -208,21 +208,12 @@ export async function makePack(cards,movie,features={},options={}){
     files.push(['vxml_c','panorama/layout','ability_details',await bytes('modules/tooltip-values.vxml_c')]);
     await addScript('playsin_tooltip_values',new TextDecoder().decode(await bytes('modules/tooltip-values.js')).replace('/*NUMBERS*/{}',()=>JSON.stringify(numbers)));
   }
-  const manifest=await (await fetch('modules/manifest.json')).json();
-  for(const key of ['accept','candy']){
-    if(!features[key])continue;
-    for(const path of manifest[key]){
+  if(features.accept){
+    const manifest=await (await fetch('modules/manifest.json')).json();
+    for(const path of manifest.accept){
       if(features.autoAccept&&path.endsWith('/popup_accept_match.vxml_c'))continue;
       const slash=path.lastIndexOf('/'),dot=path.lastIndexOf('.');
-      let data=await bytes('modules/'+path.slice(slash+1));
-      if(path.endsWith('ancient_candy_tracker.vjs_c')){
-        const sessions=Object.values(features.sessions||{});
-        const prior=sessions.reduce((sum,v)=>sum+v.rolls,features.prior||0);
-        if(!Number.isSafeInteger(prior)||prior<0||prior>999999999)throw Error('Проверьте число замен.');
-        const last=sessions.reduce((latest,row)=>(row.dates||[]).reduce((a,b)=>Math.max(a,b),latest),0);
-        const source=new TextDecoder().decode(await bytes('modules/candy-tracker.js')).replace('/*COUNTER_ADDRESS*/null',()=>JSON.stringify(globalThis.playsinCandyAddress||null)).replace('"prior":1234567890','"prior":'+prior).replace('"last":0','"last":'+last);
-        data=rewriteBlocks(data,(tag,old)=>tag==='DATA'?str(source):old);
-      }
+      const data=await bytes('modules/'+path.slice(slash+1));
       files.push([path.slice(dot+1),path.slice(0,slash),path.slice(slash+1,dot),data]);
     }
   }

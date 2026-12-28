@@ -17,7 +17,6 @@ using Windows.Storage.Streams;
 
 // Reads the media session on dashboard requests. A stable track reuses its encoded card.
 internal sealed class MusicBackground : IDisposable {
-    readonly CandyCounter candy;
     internal readonly MatchWidgetCache Stats=new MatchWidgetCache();
     readonly TcpListener listener;
     readonly string key;
@@ -42,16 +41,13 @@ internal sealed class MusicBackground : IDisposable {
     volatile bool disposed;
     public readonly string Address;
 
-    readonly bool candyOnly;
-    public MusicBackground(string directory,bool candyOnly=false) {
-        this.candyOnly=candyOnly;
-        candy = new CandyCounter(directory);
+    public MusicBackground(string directory) {
         sourceFile = Path.Combine(directory, "music-source.txt");
-        selectedSource = !candyOnly && File.Exists(sourceFile) ? File.ReadAllText(sourceFile).Trim() : "";
+        selectedSource = File.Exists(sourceFile) ? File.ReadAllText(sourceFile).Trim() : "";
         placementFile = Path.Combine(directory,"music-widget.txt");
-        string savedSide = !candyOnly && File.Exists(placementFile) ? File.ReadAllText(placementFile).Trim() : "right";
+        string savedSide = File.Exists(placementFile) ? File.ReadAllText(placementFile).Trim() : "right";
         SetSide(savedSide=="off"||savedSide=="left"?savedSide:"right", false);
-        string file = Path.Combine(directory, candyOnly?"candy-endpoint.txt":"music-background.txt");
+        string file = Path.Combine(directory,"music-background.txt");
         string[] saved = File.Exists(file) ? File.ReadAllLines(file) : new string[0];
         int port = 0;
         Guid token;
@@ -106,7 +102,6 @@ internal sealed class MusicBackground : IDisposable {
                 string prefix = "/" + key + "/";
                 if (target.Length != 3 || target[0] != "GET" || !target[1].StartsWith(prefix, StringComparison.Ordinal)) return;
                 string path = target[1].Substring(prefix.Length);
-                if(candyOnly && !path.StartsWith("candy/",StringComparison.Ordinal))return;
                 // Panorama may reuse a previous texture even on a fresh panel.
                 // Accept the per-read timestamp used to refresh image URLs.
                 int version=path.IndexOf("?v=",StringComparison.Ordinal);
@@ -117,7 +112,6 @@ internal sealed class MusicBackground : IDisposable {
                 }
                 byte[] png;
                 if(path.StartsWith("stats/",StringComparison.Ordinal))png=Stats.Get(path);
-                else if(path.StartsWith("candy/",StringComparison.Ordinal))png=Number(candy.ReadPart(path));
                 else {
                     if (!await rendering.WaitAsync(1000)) return;
                     try {
@@ -197,7 +191,7 @@ internal sealed class MusicBackground : IDisposable {
     public async Task<object> Status() {
         if(!await rendering.WaitAsync(1000))return new {type="musicStatus",state="busy"};
         try {
-            if(disposed || candyOnly)return new {type="musicStatus",state="offline"};
+            if(disposed)return new {type="musicStatus",state="offline"};
             await Refresh();
             if(title==null)return new {type="musicStatus",state=manager==null?"error":"idle"};
             return new {type="musicStatus",state=transport>0?"playing":"paused",title,artist};

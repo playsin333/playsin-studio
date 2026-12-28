@@ -1,4 +1,4 @@
-﻿param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release', [switch]$Cs2Local, [switch]$WithCs2)
+﻿param([switch]$SkipEditorBuild, [string]$OutputDirectory = 'release', [switch]$Cs2Local, [switch]$WithCs2, [switch]$WithHeroMixer)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Check-Exit { if($LASTEXITCODE -ne 0){throw "Build step failed ($LASTEXITCODE)"} }
@@ -16,6 +16,22 @@ if($Cs2Local -or $WithCs2){
     $htmlPath=(Resolve-Path "$sourceUI/customize.html").Path
     $csHtml=[IO.File]::ReadAllText($htmlPath).Replace('</head>','<link rel="stylesheet" href="cs2/shared.css"></head>').Replace('</body>','<script type="module" src="cs2/editor.js"></script></body>')
     [IO.File]::WriteAllText($htmlPath,$csHtml,[Text.UTF8Encoding]::new($false))
+}
+if($WithHeroMixer){
+    $sourceMixer=Join-Path $PSScriptRoot '.build\HeroMixer'
+    $manifestPath=Join-Path $sourceMixer 'manifest.txt'
+    $checksums=@(Get-Content -LiteralPath $manifestPath)
+    if($checksums.Count -ne 3){throw 'Invalid hero mixer manifest'}
+    $outputMixer=Join-Path $OutputDirectory 'HeroMixer'
+    New-Item -ItemType Directory -Force -Path $outputMixer | Out-Null
+    $i=0
+    foreach($part in 'heroes.tsv','index.tsv','data.bin'){
+        $src=Join-Path $sourceMixer $part
+        if((Get-FileHash -LiteralPath $src).Hash -ne $checksums[$i]){throw "Hero mixer hash mismatch $part"}
+        Copy-Item -LiteralPath $src -Destination $outputMixer -Force
+        $i++
+    }
+    $extras+="/resource:$manifestPath,Playsin.HeroMixer.txt"
 }
 $sdk='.build/WebView'
 $pkg=Join-Path $sdk 'sdk.zip'

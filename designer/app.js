@@ -4,7 +4,7 @@ import {mediaInspector,prepareWidgetFile} from './media-widgets.js';
 import {importBackgroundLink} from './gridstudio.js';
 import {isMoving,loopCanvas,loopSummary} from './loop-media.js';
 import {editLoop} from './loop-editor.js';
-import {canvasHistory as history,recordCanvasEdit,bindSceneUndo,undoCanvasEdit as undo} from './canvas-history.js';
+import {canvasHistory as history,recordCanvasEdit,discardCanvasEdit,bindSceneUndo,undoCanvasEdit as undo} from './canvas-history.js';
 import {bindWidgetSceneObjects} from './widget-scene-objects.js';
 import {bindProjectActions} from './project-actions.js';
 import {widgetKey,canvasWidgetRect,setCanvasWidgetPosition,snapshotWidgetPosition,restoreWidgetPosition,widgetProperties} from './canvas-widgets.js';
@@ -68,6 +68,7 @@ function storage(mode,action){
 }
 import {finishDraft,saveDraft,validDraft} from './resume.js';
 import {stageComparison} from './comparison.js';
+import {stageFeatureState} from './feature-state.js';
 const recovered=validDraft(await finishDraft(storage).catch(()=>null));
 const saved=await storage('readonly',s=>s.get('scenes'));
 if(saved)for(const key of Object.keys(project)){
@@ -114,17 +115,22 @@ function inspectSceneObject(id){
   document.dispatchEvent(new Event('studio-close-widget-dock'));
   if(!editing)setMode(true);selection=id;showInspector(true);render();
 }
-async function setSceneTransparency(id,enabled){
-  const scene=model(),skins=scene.panelSkins??={},previous=skins[id];
+async function setSceneTransparency(id,enabled,slot=active){
+  const scene=project[slot];
+  if(!scene)return false;
+  const previous=scene.panelSkins?.[id];
   if((previous?.transparent===true)===enabled)return true;
-  checkpoint();
+  // Live mode uses the normal lobby's panel styles even when editing a different scene.
+  const edit=recordCanvasEdit([slot,structuredClone(scene)]);
+  const skins=scene.panelSkins??={};
   const next={...previous};
   if(enabled)next.transparent=true;
   else delete next.transparent;
   if(Object.keys(next).length)skins[id]=next;else delete skins[id];
   render();
   if(await save())return true;
-  if(scene.panelSkins===skins && (skins[id]===next || (!Object.keys(next).length && !skins[id]))){
+  discardCanvasEdit(edit);
+  if(project[slot]===scene && scene.panelSkins===skins && (skins[id]===next || (!Object.keys(next).length && !skins[id]))){
     if(previous)skins[id]=previous;else delete skins[id];
     render();
   }
@@ -419,10 +425,10 @@ function props(){
     flatSearch.id='flatSearch';flatSearch.setAttribute('aria-pressed',String(flat));pane.append(flatSearch);
   }
   if(!isSocial&&features.quietLobby){
-    const notice=document.createElement('p');notice.textContent='В старом проекте все афиши скрыты.';
+    const notice=document.createElement('p');notice.textContent='Фишка «Скрыть афиши» действует во всех сценах.';
     pane.append(notice,btn('Перейти к отдельным афишам',async()=>{
       await storage('readwrite',s=>s.put({...features,quietLobby:false},'features'));
-      features.quietLobby=false;document.body.classList.remove('quietLobby');render();
+      features.quietLobby=false;document.body.classList.remove('quietLobby');render();document.dispatchEvent(new Event('studio-scene-change'));
     }));
   }
   const fields=document.createElement('div');fields.className='insfields';
@@ -578,16 +584,17 @@ async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,se
     const picked=selectedScene||(auto?await resolveJournalScene(storage,settings,project):null);
     const scene=live?live.scenes[0].state:structuredClone(picked?.state||model()),sceneName=live?'normal':picked?.slot||active;
     const modules=portraitOnly||itemsOnly?{includeLobby:false}:live?settings:withSceneWidgets(settings,sceneName,scene.widgetSnapshot);
-    if(!live && useRules && (globalThis.playsinMusicAddress||(settings.candy&&globalThis.playsinCandyAddress))){
+    if(!live && useRules && globalThis.playsinMusicAddress){
       live={scenes:[{state:scene,slot:sceneName,title:'Главная'}],rules:[],buttons:[],musicBackground:false};
     }
     if(selectedScene)modules.includeLobby=true;
-    const record=itemsOnly||portraitOnly?.heroKey?null:portraitOnly?portraitOnly.portrait:await readPortrait(storage);
-    const assigned=itemsOnly?{}:portraitOnly?(portraitOnly.heroKey?{[portraitOnly.heroKey]:portraitOnly.portrait}:{}):await readHeroPortraits(storage);
+    const skipPortraits=itemsOnly||(!portraitOnly&&modules.includePortrait===false);
+    const record=skipPortraits||portraitOnly?.heroKey?null:portraitOnly?portraitOnly.portrait:await readPortrait(storage);
+    const assigned=skipPortraits?{}:portraitOnly?(portraitOnly.heroKey?{[portraitOnly.heroKey]:portraitOnly.portrait}:{}):await readHeroPortraits(storage);
     const items=portraitOnly?[]:Object.entries(await readItemIcons(storage)).map(([key,media])=>({key,media}));
     const heroIcons=itemsOnly||portraitOnly?[]:Object.entries(await storage('readonly',s=>s.get('heroIcons'))||{}).map(([key,media])=>({key,media}));
     const abilityMedia=portraitOnly||itemsOnly?{icons:{},gifs:{},animations:{}}:await readAbilityMedia(storage);
-    const abilities=Object.entries(abilityMedia.icons).map(([key,media])=>({key,media,gif:abilityMedia.gifs[key],animate:abilityMedia.animations[key]===true}));
+    const abilities=Object.entries(abilityMedia.icons).map(([key,media])=>({key,media,gif:abilityMedia.gifs[key],gifEdit:abilityMedia.edits?.[key],animate:abilityMedia.animations[key]===true}));
     if(itemsOnly&&!items.length)throw Error('Измените иконку хотя бы одного предмета.');
     let movie=null,portraitMovie=null;
     if(record&&(portraitOnly||record.enabled!==false)){
@@ -613,7 +620,10 @@ async function exportPack(portraitOnly=null,itemsOnly=false,installToken=null,se
     const pack=await makePack(scene.cards,movie,modules,{mediaWidgets:scene.mediaWidgets,hudOverlay,portraitMovie,heroPortraitMovies,items,abilities,heroIcons,soundOverrides,live,scene:sceneName,studioLayers:scene.studioLayers,panelSkins:scene.panelSkins});
     const name=itemsOnly?'items':portraitOnly?'portrait':modules.includeLobby===false?'modules':live?'live':sceneName;
     const fileName=installToken?'Dota-Studio-'+(itemsOnly?'items':'project')+'-install-'+installToken+'.zip':'Dota-Studio-'+name+'.zip';
-    if(installToken&&!itemsOnly)stageComparison(installToken,scene,sceneName,modules,live);
+    if(installToken&&!itemsOnly){
+      stageComparison(installToken,scene,sceneName,modules,live);
+      stageFeatureState(installToken,modules,scene.panelSkins,sceneName);
+    }
     savePack(pack,fileName);
     if(!installToken)$('inspectBuilt').hidden=false;
     const completion=installToken?'Сборка готова к установке':'Архив подготовлен';
@@ -636,7 +646,7 @@ const backgroundShelf=makeBackgroundShelf({storage,status,apply(value){
 }});
 const widgetOverlay=document.createElement('div');widgetOverlay.className='widget-readout';widgetOverlay.id='lobbyWidgets';$('board').append(widgetOverlay);
 bindLoadout(storage);
-const features=await setupSections(storage,status,{model,setSceneTransparency});
+const features=await setupSections(storage,status,{model:(slot=active)=>project[slot],setSceneTransparency});
 document.addEventListener('studio-dashboard-background-change',render);
 bindWidgetSceneObjects({inspect:inspectSceneObject,rect,commit(id,r){
   const before=history.at(-1);selection=id;moveObject(id,r);return history.at(-1)!==before?history.at(-1):null;

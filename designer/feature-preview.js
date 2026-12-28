@@ -2,9 +2,8 @@ import {confirmationStatus} from './label-values.js';
 import {desaturation} from './backdrop-contrast.js';
 import {featureOptions} from './profile-options.js';
 import {loopCanvas} from './loop-media.js';
-import {portraitCrop,readPortrait} from './portrait.js';
+import {portraitCrop,readPortrait,readHeroPortraits} from './portrait.js';
 import {englishGroups} from './english.js';
-import {candySessions,candyTotal,candyDisplayTotal,candyStatusText} from './candy.js';
 function el(tag,cls,value){
   const node=document.createElement(tag);
   if(cls)node.className=cls;
@@ -34,15 +33,7 @@ function mediaElement(type,src){
 function gameImage(asset,alt){
   const img=new Image();img.src='assets/'+asset;img.alt=alt;img.decoding='async';return img;
 }
-export function viewGameImage(asset,alt){
-  const dialog=el('dialog','game-reference');
-  const close=action('Закрыть',()=>dialog.close());
-  dialog.ariaLabel=alt;dialog.append(close,gameImage(asset,alt));
-  document.body.append(dialog);
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};dialog.showModal();
-}
-export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHistory,refreshFeatures}){
+export function bindPreviews(area,settings,{storage,persist,changeEnglish,refreshFeatures}){
   let mode='after',retryAllowed=true,acceptResult='',generation=0,ownedUrl=null;
   let active=null,openExamples=false,countdown=0;
   function clear(){
@@ -88,19 +79,6 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
       area.append(run);
     }
   }
-  function candy(){
-    const sessions=candySessions(settings),observed=candyTotal(0,settings.sessions);
-    const latest=sessions.flatMap(row=>row.dates.map(date=>({date,names:row.names[date]||[]}))).sort((a,b)=>b.date-a.date)[0];
-    const metrics=el('dl','candy-summary');
-    for(const [label,value] of [['Всего замен',candyDisplayTotal(settings)],['Из журнала',observed],['До ведения журнала',settings.prior]]){
-      const cell=el('div');cell.append(el('dt','',label),el('dd','',Number(value).toLocaleString('ru-RU')));metrics.append(cell);
-    }
-    const last=el('div','candy-last');
-    last.append(el('small','','Последняя отмеченная аркана'),el('strong','',latest?(latest.names.join(' · ')||'Название не записано'):'Записей пока нет'));
-    if(latest)last.append(el('time','',new Date(latest.date).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})));
-    else last.append(el('span','',sessions.length?'В загруженных сеансах арканы не отмечены.':'История пуста. Загрузите console.log с событиями лавки.'));
-    area.append(metrics,el('p','candy-sync',candyStatusText(settings)),last,action('Открыть историю замен',openHistory,'openCandyHistory'));
-  }
   function english(){
     const control=el('div','english-mode');control.setAttribute('role','group');control.ariaLabel='Вариант подписей';
     for(const [key,title] of [['before','До'],['after','После включения']]){
@@ -129,8 +107,12 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
   }
   async function portrait(token){
     if(!storage){area.append(action('Открыть редактор портрета',()=>openPage('portrait')));return}
-    let record;
-    try{record=await readPortrait(storage)}catch(e){
+    let record,personal;
+    try{
+      const [common,assigned]=await Promise.all([readPortrait(storage),readHeroPortraits(storage)]);
+      personal=Object.values(assigned).filter(p=>p.enabled);
+      record=common?.enabled?common:personal[0]||common||Object.values(assigned)[0];
+    }catch(e){
       if(generation===token)area.append(el('p','sample-empty',e.message),action('Открыть редактор портрета',()=>openPage('portrait')));
       return;
     }
@@ -149,7 +131,10 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
     };
     n.onload=n.onloadedmetadata=crop;n.onerror=()=>frame.replaceChildren(el('small','','Предпросмотр недоступен'));
     frame.append(n);crop();
-    info.append(el('strong','',record.name),el('small','',record.enabled?'Включён в общий ZIP':'Сохранён в редакторе'),action('Открыть редактор',()=>openPage('portrait'),'openPortraitPreview'));
+    const state=settings.includePortrait===false?'Портреты отключены в «Моих модах»':record.enabled?'Включён в общий ZIP':'Сохранён в редакторе';
+    info.append(el('strong','',record.name),el('small','',state));
+    if(personal.length)info.append(el('small','','Выбрано персональных портретов — '+personal.length));
+    info.append(action('Открыть редактор',()=>openPage('portrait'),'openPortraitPreview'));
     wrap.append(frame,info);area.append(wrap);
   }
   function render(key){
@@ -164,8 +149,16 @@ export function bindPreviews(area,settings,{storage,persist,changeEnglish,openHi
     }else if(['ownRank','statSite'].includes(key))featureOptions(area,key,settings,persist);
     if(key==='confirmationMeme')area.append(el('div','confirmation-example',settings.confirmationMeme?confirmationStatus.after:confirmationStatus.before));
     if(key==='accept'||key==='autoAccept')accept();
-    if(key==='candy')candy();
     if(key==='english')english();
+    if(key==='eventMapFix'){
+      const shared=settings.includeLobby!==false&&settings.dashboardBackground;
+      area.append(el('p','sample-empty',shared?'Исправление уже входит в «Фон на вкладках». Отдельный файл не требуется.':
+        settings.eventMapFix?'В сборку войдёт разметка главного меню для карты события.':'Отдельное исправление выключено.'));
+      if(shared)area.append(action('Настроить фон на вкладках',()=>{
+        document.getElementById('search').value='';document.getElementById('enabledOnly').checked=false;
+        document.querySelector('[data-feature="transparentLobby"] button').click();
+      }));
+    }
     if(['quietLobby','backgroundMono','backgroundDim'].includes(key)){
       const figure=el('figure','effect-example');figure.dataset.effect=key;
       figure.append(gameImage('neutral.webp','Пример фона сцены'));
