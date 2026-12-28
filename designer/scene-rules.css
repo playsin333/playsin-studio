@@ -41,10 +41,87 @@
 #ruleThumbnail .lobby-object {margin:0;bottom:auto;border-radius:0}
 #ruleDefaults {margin-bottom:12px;font-size:12px}
 
-#backgroundChoices{min-width:0;border:1px solid var(--line);border-radius:6px;padding:12px}
-.picker-controls{display:grid;gap:8px;margin:12px 0}.picker-controls select{margin-left:4px}.picker-controls small{line-height:1.4;color:var(--muted)}
-#backgroundList{max-height:185px;overflow:auto;display:grid;gap:4px;margin:10px 0}
-#backgroundList label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
-#backgroundCount{margin-left:10px;font-size:12px}
-
-.grid-batch{display:grid;gap:7px;margin:12px 0}.grid-batch input{width:100%;box-sizing:border-box}.grid-batch button{justify-self:start}.grid-batch output:empty{display:none}
+#sceneRulesDialog{width:min(1080px,96vw);max-height:94vh;max-width:96vw;padding:20px 22px 10px;border-radius:14px;background:var(--surface);border-color:var(--line)}
+#sceneRulesDialog .rules-test,#sceneRulesDialog .rule-row{background:#ffffff06;border-color:var(--line)}
+#sceneRulesDialog .rule-row.matches{border-color:var(--active-edge)}
+#sceneRulesDialog [hidden],#bgPrompt [hidden]{display:none!important}
+#sceneRulesDialog .rules-heading{align-items:center;border-color:var(--line);gap:16px}
+.scene-tabs{display:flex;gap:3px;border:1px solid var(--line);border-radius:10px;padding:3px;margin-right:auto;background:#0002}
+#sceneRulesDialog .scene-tabs button{font-size:13px;padding:6px 14px;border:0;background:transparent;color:var(--muted)}
+#sceneRulesDialog .scene-tabs button[aria-pressed=true]{background:var(--wash);box-shadow:0 1px 4px #0003;color:var(--accent)}
+#sceneRulesDialog #closeRules{border:0;background:transparent;font-size:22px;color:var(--muted)}
+#ruleWorkspace>p{margin:0 0 15px}
+#backgroundChoices{border:0;margin:0;min-width:0;padding:0}
+.bg-workspace{display:grid;grid-template-columns:minmax(0,1fr) 302px;align-items:start;gap:22px}
+.bg-main{min-width:0}
+.bg-bar,.bg-bulk,.grid-batch>div,.bg-size>div,.bg-actions,#bgPrompt form>div{display:flex;align-items:center;gap:6px}
+.bg-bar,.bg-bulk{flex-wrap:wrap}
+#backgroundChoices button,#bgPrompt button{font-size:12px;line-height:1.3;padding:7px 10px;border-radius:7px}
+#sceneRulesDialog .bg-bar h3,#backgroundTotal{margin-right:auto}
+#backgroundCount{margin-left:6px;color:var(--muted);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.bg-bulk{margin-top:9px;font-size:12px}
+#backgroundList{max-height:clamp(194px,calc(85vh - 306px),520px);min-height:160px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:#0002;scrollbar-width:thin}
+#backgroundList h4{margin:0;padding:10px 12px;font-size:12px;font-weight:600;color:var(--muted);background:#ffffff08}
+#backgroundList .bg-empty{margin:0;padding:12px}
+.bg-item{display:flex;align-items:center;gap:6px;padding:8px 10px;min-height:45px;border-bottom:1px solid var(--line)}
+.bg-item:last-child{border:0}
+.bg-item:hover,.bg-item:focus-within{background:#ffffff06}
+.bg-item.in-game{cursor:grab}
+.bg-item.marked{background:var(--wash)}
+.bg-item.drop-target{box-shadow:inset 0 2px var(--accent);background:var(--wash)}
+#backgroundChoices label{font-size:13px;cursor:pointer}
+#backgroundChoices label:has(input:disabled){cursor:default;color:var(--muted)}
+#backgroundChoices input[type=checkbox]{flex:none;width:15px;height:15px;accent-color:var(--accent);margin:0}
+#backgroundList .bg-choice{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+.bg-choice img{display:block;object-fit:cover;width:78px;aspect-ratio:16/9;border-radius:5px;background:#0003}
+.bg-choice img:not([src]){visibility:hidden}
+.bg-position{flex:none;width:16px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bg-choice span:last-child{min-width:0}
+.bg-choice :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bg-choice b{font-weight:600;color:#eef1f5}
+.bg-choice small,.bg-size small{font-size:11.5px;color:var(--muted);margin-top:3px}
+.bg-actions{gap:2px}
+#backgroundChoices .bg-actions button{display:grid;place-items:center;min-width:26px;height:29px;padding:0 5px;background:transparent;color:#d2d6db;border:1px solid transparent}
+#backgroundChoices .bg-actions button:is(:hover,:focus-visible):enabled{background:#ffffff10;border-color:var(--line)}
+#backgroundChoices .bg-actions button.bg-remove{font-size:18px}
+#backgroundChoices .bg-danger:hover:enabled{color:#ff9d93;background:#f7777014}
+.bg-actions svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.bg-options{border:1px solid var(--line);padding:16px;border-radius:10px;background:#ffffff04}
+.bg-options label{display:flex;align-items:center;gap:9px;min-height:21px;margin-top:12px}
+.bg-options .bg-line{justify-content:space-between}
+#sceneRulesDialog .bg-options select{width:144px;font-size:12px}
+#sceneRulesDialog .bg-options h3:not(:first-of-type){border-top:1px solid var(--line);padding-top:15px;margin-top:14px}
+#sceneRulesDialog .bg-options p{margin:7px 0 0;color:var(--muted);font-size:12px}
+#backgroundMode{display:flex;gap:5px;align-items:center;color:#efc282;font-size:12px;margin-bottom:12px}
+.bg-size{margin:14px 0;font-size:12px}
+.bg-size>div{justify-content:space-between;font-weight:600}
+.bg-size small{display:block;line-height:1.35}
+.bg-size small.bg-warning{color:#f1bc83}
+#backgroundMeter{display:block;appearance:none;border:0;height:5px;width:100%;margin:7px 0;border-radius:4px;overflow:hidden}
+#backgroundMeter::-webkit-progress-bar{background:var(--line)}
+#backgroundMeter::-webkit-progress-value{background:var(--accent)}
+.grid-batch{font-size:13px;padding-top:11px;border-top:1px solid var(--line)}
+.grid-batch summary{cursor:pointer;color:var(--muted)}
+.grid-batch>div{margin-top:8px}
+.grid-batch output{display:block;margin-top:6px}
+#sceneRulesDialog #rulesStatus{position:sticky;bottom:-10px;background:var(--surface);padding:8px 0;min-height:16px;margin-top:4px;color:var(--accent);overflow-wrap:anywhere}
+#bgPrompt{width:min(400px,88vw);padding:22px;border-radius:14px;color:#f1f3f5}
+#bgPrompt::backdrop{background:#0009}
+#bgPrompt h3{font-size:18px;margin:0;overflow-wrap:anywhere}
+#bgPrompt p{font-size:14px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+#bgPrompt input{width:100%;box-sizing:border-box;padding:10px}
+#bgPrompt form>div{justify-content:flex-end;margin-top:20px}
+@media(max-width:1010px){
+  .bg-workspace{grid-template-columns:minmax(0,1fr) 268px;gap:12px}
+  .bg-choice img{width:54px}
+  #backgroundList .bg-choice{gap:6px}
+  #backgroundChoices .bg-actions button{padding:0 3px;min-width:21px}
+}
+@media(max-width:875px){
+  .bg-workspace{grid-template-columns:minmax(0,1fr)}
+  .bg-item{flex-wrap:wrap}
+  .bg-item .bg-choice{min-width:min(210px,100%)!important}
+  .bg-actions{margin-left:auto}
+  #sceneRulesDialog .rules-heading{gap:6px}
+  #sceneRulesDialog .rules-heading h2{font-size:18px}
+}

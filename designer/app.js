@@ -344,7 +344,7 @@ function props(){
   }
   if(selection==='picker'){
     heading.textContent='Кнопка «Фон»';
-    const help=document.createElement('p');help.textContent='Перетащите кнопку в лобби. Для точной настройки используйте стрелки.';pane.append(help,btn('Настроить кнопку…',async()=>{await $('sceneRules').onclick();if($('sceneRulesDialog').open)$('pickerKey').focus()}),btn('По умолчанию',()=>moveObject('picker',{...rect('picker'),x:908,y:66})));return;
+    const help=document.createElement('p');help.textContent='Перетащите кнопку в лобби. Для точной настройки используйте стрелки.';pane.append(help,btn('Настроить кнопку…',async()=>{await $('sceneRules').onclick('backgrounds');if($('sceneRulesDialog').open)$('pickerKey').focus()}),btn('По умолчанию',()=>moveObject('picker',{...rect('picker'),x:908,y:66})));return;
   }
   if(selection==='chat'){
     heading.textContent='Чат группы';const text=document.createElement('p');text.className='layer-scope';
@@ -396,7 +396,7 @@ function props(){
       $('gridMessage').textContent='';$('gridDialog').showModal();$('gridUrl').focus();
     }));
     pane.append(btn('Фоны в игре…',async()=>{
-      await $('sceneRules').onclick();
+      await $('sceneRules').onclick('backgrounds');
       if($('sceneRulesDialog').open)$('backgroundAdd').focus();
     }));
     if(!model().media||isMoving(model().media)){
@@ -706,8 +706,15 @@ async function selectRuleScene(slot,state){
   if(widgetSnapshot){features.clock=nextFeatures.clock;features.widgets=nextFeatures.widgets}
   $('scene').value=slot;$('scene').dispatchEvent(new Event('change'));document.dispatchEvent(new Event('studio-widgets-change'));
 }
-bindScenes({storage,model:()=>({...model(),widgetSnapshot:captureSceneWidgets(features,active)}),active:()=>active,restore:state=>selectRuleScene(active,state),status});
-bindSceneRules({storage,features,project,selectScene:selectRuleScene,buildScene:(slot,state)=>exportPack(null,false,null,{state,slot})});
+bindScenes({storage,features,model:()=>({...model(),widgetSnapshot:captureSceneWidgets(features,active)}),active:()=>active,restore:state=>selectRuleScene(active,state),status});
+bindSceneRules({storage,features,project,selectScene:selectRuleScene,buildScene:(slot,state)=>exportPack(null,false,null,{state,slot}),
+  async replaceSlot(slot,media){
+    const old=project[slot],next={...old,media};delete next.loop;
+    await storage('readwrite',s=>s.put({...project,[slot]:next},'scenes'));
+    recordCanvasEdit([slot,structuredClone(old)]);project[slot]=next;
+    document.dispatchEvent(new Event('studio-scene-change'));
+  }
+});
 
 bindProjectTransfer({storage,project,features});
 import {resumeEditing} from './resume.js';

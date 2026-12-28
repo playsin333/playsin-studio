@@ -1,6 +1,8 @@
 import {backdropContrast,saturation} from './backdrop-contrast.js';
 import {packMediaWidgets} from './media-widgets.js';
-import {backgroundKeys,pickerSettings} from './background-choices.js';
+import {backgroundKeys,maximum,pickerSettings} from './background-choices.js';
+import {normaliseLoop} from './loop-media.js';
+import {mediaKey} from './background-media.js';
 import {normaliseSceneRules,ruleHeroKey,withSceneWidgets} from './scene-rules.js';
 import {widgetEntries,widgetScriptConfig,patchWidgetLayout} from './widgets.js';
 import {loadMatchImages} from './match-card.js';
@@ -12,6 +14,7 @@ const encoder=new TextEncoder(),decoder=new TextDecoder();
 const selectorForWidget={BOX:'StudioWidget_',TEXT:'StudioWidgetText_',MATCH:'StudioMatchPart_'};
 const moduleDir='panorama/scripts';
 const sceneTitles={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
+const mib=1024*1024,mediaLimit=512*mib;
 
 export async function collectLiveScenes(storage,settings,project){
   const rules=normaliseSceneRules(settings.sceneRules), scenes=new Map();
@@ -21,7 +24,9 @@ export async function collectLiveScenes(storage,settings,project){
   for(const target of needed){
     const row=library.find(r=>r.key===target);
     const state=project[target]||(row&&await storage('readonly',s=>s.get(target)));
-    if(state)scenes.set(target,{state:structuredClone(state),slot:row?.scene||target,title:row?.name||sceneTitles[target]});
+    const custom=settings.backgroundNames?.[target];
+    const title=row?.name||(typeof custom==='string'&&custom.trim().slice(0,60))||sceneTitles[target];
+    if(state)scenes.set(target,{key:target,state:structuredClone(state),slot:row?.scene||target,title});
   }
   const keys=[...scenes.keys()];
   return {...pickerSettings(settings),buttons:buttons.filter(key=>scenes.has(key)).map(key=>keys.indexOf(key)),scenes:[...scenes.values()],rules:rules.flatMap((r,i)=>r.enabled&&scenes.has(r.target)?
@@ -51,8 +56,36 @@ function appendCss(resource,css){
   });
 }
 
+async function digest(bytes){
+  return new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).join('.');
+}
+
+// A saved scene gets its own cloned Blob. Only read source bytes for possible
+// duplicates, in bounded chunks, before spending time on the video encoder.
+function movieSources(scenes){
+  const counts=new Map();
+  const variants=scenes.map(({state:{media,preset,loop}})=>{
+    const variant=JSON.stringify([media?[media.type,media.size]:preset,normaliseLoop(loop)]);
+    counts.set(variant,(counts.get(variant)||0)+1);
+    return variant;
+  });
+  return async i=>{
+    const variant=variants[i],{media}=scenes[i].state;
+    if(counts.get(variant)===1)return null;
+    if(!media)return variant;
+    return variant+':'+await mediaKey({media});
+  };
+}
+
+function checkSize(size,title){
+  if(size>mediaLimit)throw Error('С фоном «'+title+'» размер сборки превышает 512 МиБ минимум на '+Math.ceil((size-mediaLimit)/mib)+' МиБ. Укоротите ролики или уберите часть фонов из меню и правил.');
+}
+
 export async function liveLobbyFiles(live,features,read,clearNav){
   const files=[],scenes=[],homeCss=[],socialCss=[];
+  const buttons=live.buttons??[];
+  if(!Array.isArray(buttons)||buttons.length>maximum||new Set(buttons).size!==buttons.length||
+    buttons.some(i=>!Number.isInteger(i)||i<0||i>=live.scenes.length))throw Error('В меню Dota можно выбрать до '+maximum+' разных фонов. Проверьте список.');
   if(live.buttons?.length)homeCss.push(
     '#PlaysinBackgroundPicker{horizontal-align:center;vertical-align:top;margin-top:66px;flow-children:down;z-index:100;}',
     '#PlaysinBackgroundToggle{horizontal-align:center;padding:0px 4px;background-color:#202631f5;background-image:none;border:0px solid transparent;box-shadow:none;}',
@@ -67,8 +100,8 @@ export async function liveLobbyFiles(live,features,read,clearNav){
   );
   let mediaSize=0;
   const contrast={profile:'',play:''};
-  const byDigest=new Map(), references=new Set();
-  for(const [i,{state,slot,title}] of live.scenes.entries()){
+  const sourceFor=movieSources(live.scenes),bySource=new Map(),byDigest=new Map(),references=new Set();
+  for(const [i,{state,slot,title,key}] of live.scenes.entries()){
     const settings=withSceneWidgets(features,slot,state.widgetSnapshot);
     if(settings.widgets?.lastRanked)await loadMatchImages();
     const entries=widgetEntries(settings,slot,false,true),scope='.DotaStudioScene'+i;
@@ -85,21 +118,32 @@ export async function liveLobbyFiles(live,features,read,clearNav){
     });
     for(const entry of entries)for(const part of entry.matchParts||[])if(part.resource)references.add(part.resource);
     socialCss.push(socialRules(state,scope));
-    const blob=await live.movie(state,i), raw=new Uint8Array(await blob.arrayBuffer());
-    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw))).join('.');
-    let movie=byDigest.get(hash);
+    const source=await sourceFor(i);
+    let movie=bySource.get(source);
     if(!movie){
-      movie=i===0?'lobby':'scene_'+i;
-      mediaSize+=raw.byteLength;
-      if(mediaSize>512*1024*1024)throw Error('Фоны сцен превышают 512 МиБ. Сократите ролики в редакторе.');
-      files.push(['webm','panorama/videos/dota_studio',movie,raw]);byDigest.set(hash,movie);
-      if(features.dashboardBackground||features.compactRanked){
-        const ink=await backdropContrast(blob,'.PlaysinBackdrop_'+movie+' ');
-        contrast.profile+=ink.profile;contrast.play+=ink.play;
+      const blob=await live.movie(state,i);
+      // Different inputs can produce the same WebM. Only a matching size can
+      // still be a duplicate when the remaining budget is too small.
+      if(mediaSize+blob.size>mediaLimit&&!files.some(([ext,,,data])=>ext==='webm'&&data.length===blob.size))checkSize(mediaSize+blob.size,title);
+      const raw=new Uint8Array(await blob.arrayBuffer()),hash=await digest(raw);
+      movie=byDigest.get(hash);
+      if(!movie){
+        movie=i===0?'lobby':'scene_'+i;
+        mediaSize+=raw.byteLength;
+        checkSize(mediaSize,title);
+        files.push(['webm','panorama/videos/dota_studio',movie,raw]);byDigest.set(hash,movie);
+        if(features.dashboardBackground||features.compactRanked){
+          const ink=await backdropContrast(blob,'.PlaysinBackdrop_'+movie+' ');
+          contrast.profile+=ink.profile;contrast.play+=ink.play;
+        }
       }
+      if(source!==null)bySource.set(source,movie);
     }
+    const mediaStart=files.length;
     const media=await packMediaWidgets(state.mediaWidgets,files,i);
-    scenes.push({movie,title,musicPosition:studioLayers(state.studioLayers).music,widgets:{...widgetScriptConfig(entries),media}});
+    for(let j=mediaStart;j<files.length;j++)mediaSize+=files[j][3].byteLength;
+    checkSize(mediaSize,title);
+    scenes.push({key:key??slot,movie,title,musicPosition:studioLayers(state.studioLayers).music,widgets:{...widgetScriptConfig(entries),media}});
   }
   if(features.backgroundDim||features.backgroundMono)homeCss.push('#DotaStudioLobbyMovie{'+(features.backgroundDim?'brightness:0.62;':'')+(features.backgroundMono?'saturation:'+saturation(features)+';':'')+'}');
   const home=await read(features.dashboardBackground?'assets/layout-live-dashboard.bin':clearNav?'assets/layout-live-clear-nav.bin':'assets/layout-live.bin');
@@ -109,7 +153,7 @@ export async function liveLobbyFiles(live,features,read,clearNav){
   files.push(['vcss_c','panorama/styles','dashboard_page_home',css]);
   const musicAddress=globalThis.playsinMusicAddress;
   if(musicAddress)socialCss.push('.PlaysinMusicHome #TopBarMainContent{background-color:#0a0c0e;}.PlaysinMusicHome #NavigationControls Button:enabled,.PlaysinMusicHome #DOTASettingsButton,.PlaysinMusicHome #DOTASettingsRebornButton{wash-color:#aab3bc;}.PlaysinMusicHome #NavigationControls Button:enabled:hover,.PlaysinMusicHome #DOTASettingsButton:hover,.PlaysinMusicHome #DOTASettingsRebornButton:hover{wash-color:white;}.PlaysinMusicHome #NavigationControls Button:disabled{wash-color:#535b65;}');
-  const config=JSON.stringify({backdropContrast:!!(contrast.profile||contrast.play),dashboardBackground:features.dashboardBackground===true,rules:live.rules,scenes,buttons:live.buttons||[],...pickerSettings(live),musicAddress:musicAddress||undefined}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const config=JSON.stringify({backdropContrast:!!(contrast.profile||contrast.play),dashboardBackground:features.dashboardBackground===true,rules:live.rules,scenes,buttons,...pickerSettings(live),musicAddress:musicAddress||undefined}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   if(config.length>4*1024*1024)throw Error('Описание сцен превышает 4 МиБ. Сократите количество правил или виджетов.');
   const script=rewriteBlocks(await read('modules/live-scenes.vjs_c'),(tag,data)=>{
     if(tag!=='DATA')return data;

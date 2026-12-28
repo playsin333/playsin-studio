@@ -243,7 +243,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
       chip.append(icon(icons[key]?key:'widget'),document.createTextNode(title));
       chip.title='Открыть: '+title;
       chip.onclick=()=>{
-        if(key==='lobby'&&autoScene){openPage('lobby');$('sceneRules').click();return}
+        if(key==='lobby'&&autoScene){openPage('lobby');$('sceneRules').onclick('rules');return}
         if(key==='lobby'||key==='portrait'||key==='items'||key==='heroes'||key==='labels'||key==='sounds'){openPage(key);return}
         if(extra.some(([widget])=>widget===key)){openGameWidget(key);return}
         $('search').value='';$('enabledOnly').checked=false;active=key;render();
@@ -265,7 +265,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   openWidgets.onclick=()=>document.querySelector('[data-page=widgets]')?.click();page.querySelector('.composition').append(openWidgets);
   let sceneSignature='';
   document.addEventListener('studio-scene-change',()=>{
-    const signature=JSON.stringify([$('scene').value,settings.sceneRulesLive,settings.sceneRulesAtBuild,settings.quietLobby,...transparency.activeKeys()]);
+    const signature=JSON.stringify([$('scene').value,settings.includeLobby,settings.sceneRulesLive,settings.sceneRulesAtBuild,settings.quietLobby,...transparency.activeKeys()]);
     if(signature!==sceneSignature){sceneSignature=signature;render()}
   });
   $('scene')?.addEventListener('change',render);

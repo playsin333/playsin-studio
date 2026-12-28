@@ -3,14 +3,97 @@
     var page=$.GetContextPanel(), config=/*DS_LIVE_BEGIN*//*LIVE_CONFIG*/null/*DS_LIVE_END*/;
     if(!config)return;
     var active=-1, activeMovie='', lastRule=-1, clockGeneration=0;
-    var choices=config.buttons||[], manual=-1, picker, toggle, caption, overlay, backdrop, menu;
+    var choices=(config.buttons||[]).slice(0,20), manual=-1, picker, toggle, caption, overlay, backdrop, menu;
     var rows=[], menuOpen=false;
-    var musicAddress=config.musicAddress, musicChoice=8, musicLayer, musicImage, musicHint;
+    var musicAddress=config.musicAddress, musicChoice=-2, musicLayer, musicImage, musicHint;
+    var hasMusic=!!musicAddress && config.musicBackground!==false;
     var dashboard=page;
     while(dashboard.GetParent())dashboard=dashboard.GetParent();
+    // Slots change when scenes are removed or reordered. Persist the scene key
+    // on the dashboard (one Dota session), not the visible button number.
+    var manualAttr='playsin_background_key', cycleAttr='playsin_background_cycle';
+    var keys=choices.map(function(target){return config.scenes[target].key||'target:'+target;});
+    function saveManual(){
+        dashboard.SetAttributeString(manualAttr,manual===musicChoice?'music':manual<0?'auto':keys[manual]);
+    }
     if(choices.length){
-        var saved=dashboard.GetAttributeInt('playsin_manual_background',-1);
-        if(saved>=0 && (saved<choices.length || (saved===musicChoice && musicAddress && config.musicBackground!==false)))manual=saved;
+        var saved=dashboard.GetAttributeString(manualAttr,'');
+        if(saved){
+            manual=saved==='music'&&hasMusic?musicChoice:keys.indexOf(saved);
+            if(manual===-1 && saved!=='auto')saveManual();
+        }else{
+            // Older clients reserved index 8 for music, never for a ninth video.
+            var legacy=dashboard.GetAttributeInt('playsin_manual_background',-1);
+            if(legacy>=0 && legacy<8 && legacy<choices.length)manual=legacy;
+            else if(legacy===8 && hasMusic)manual=musicChoice;
+            if(legacy>=0)saveManual();
+        }
+    }else if(dashboard.GetAttributeString && dashboard.GetAttributeString(manualAttr,''))saveManual();
+
+    // The pack can reuse a single movie across multiple scenes. Rotate through
+    // distinct movies, but keep every scene independently selectable by hand.
+    var interval=[5,10,15,30].indexOf(config.rotationMinutes)>=0?config.rotationMinutes*60000:0;
+    var shuffle=config.shuffleBackgrounds===true, randomStart=config.randomOnStart===true;
+    var movies=[], cycle=null, cycleId;
+    if(choices.length && (interval||randomStart)){
+        choices.forEach(function(target){
+            var movie=config.scenes[target].movie;
+            if(movies.indexOf(movie)<0)movies.push(movie);
+        });
+        cycleId=JSON.stringify([keys,movies,interval,randomStart,shuffle]);
+        var snapshot=dashboard.GetAttributeString(cycleAttr,'');
+        if(snapshot){
+            try{
+                var restored=JSON.parse(snapshot);
+                if(restored.id===cycleId && movies.indexOf(restored.movie)>=0 && isFinite(restored.due) &&
+                    Array.isArray(restored.left) && restored.left.every(function(movie,i,list){
+                        return movie!==restored.movie && movies.indexOf(movie)>=0 && list.indexOf(movie)===i;
+                    }))cycle=restored;
+            }catch(e){/* A stale dashboard attribute must not block the home page. */}
+        }
+    }
+    function nextMovie(){
+        if(!cycle){
+            var first=randomStart?Math.floor(Math.random()*movies.length):0;
+            cycle={id:cycleId,movie:movies[first],left:shuffle?movies.slice():[]};
+            cycle.left.splice(first,1);
+        }else if(!shuffle){
+            cycle.movie=movies[(movies.indexOf(cycle.movie)+1)%movies.length];
+        }else{
+            // Refill only after a full pass. Exclude the last draw from the
+            // first pick of the new pass without dropping it from that pass.
+            if(!cycle.left.length)cycle.left=movies.slice();
+            var skip=cycle.left.indexOf(cycle.movie);
+            var index=Math.floor(Math.random()*(cycle.left.length-(skip>=0?1:0)));
+            if(skip>=0 && index>=skip)index++;
+            cycle.movie=cycle.left.splice(index,1)[0];
+        }
+    }
+    function currentMovie(rule){
+        var automatic=manual===-1 && !rule.index && movies.length;
+        if(!automatic){
+            if(cycle && cycle.due){
+                cycle.due=0;
+                dashboard.SetAttributeString(cycleAttr,JSON.stringify(cycle));
+            }
+            if(manual===musicChoice)return activeMovie||'lobby';
+            return config.scenes[manual>=0?choices[manual]:rule.target].movie;
+        }
+        var now=Date.now(), timed=interval && movies.length>1;
+        if(!cycle || (timed && (!cycle.due || now>=cycle.due || cycle.due>now+interval))){
+            if(!cycle || (cycle.due && now>=cycle.due))nextMovie();
+            cycle.due=timed?now+interval:0;
+            dashboard.SetAttributeString(cycleAttr,JSON.stringify(cycle));
+        }
+        return cycle.movie;
+    }
+    function captionText(){
+        if(manual===musicChoice)return 'Музыка';
+        if(manual>=0)return 'Фон · '+(manual+1);
+        if(cycle && lastRule===0){
+            for(var i=0;i<choices.length;i++)if(config.scenes[choices[i]].movie===cycle.movie)return 'Авто · '+(i+1);
+        }
+        return 'Фон · Авто';
     }
     function closeMenu(restoreFocus){
         menuOpen=false;
@@ -26,11 +109,19 @@
         var sx=overlay.actualuiscale_x||1, sy=overlay.actualuiscale_y||1;
         var x=((anchor.x===undefined?anchor[0]:anchor.x)-(origin.x===undefined?origin[0]:origin.x))/sx;
         var y=((anchor.y===undefined?anchor[1]:anchor.y)-(origin.y===undefined?origin[1]:origin.y))/sy;
-        var height=rows.length*32, width=248;
+        var width=248;
         var available=overlay.actuallayoutheight/sy, below=y+toggle.actuallayoutheight/sy;
+        var room=Math.max(y,available-below);
+        var height=Math.min(rows.length,8,Math.max(1,Math.floor(room/32)))*32;
         var top=below+height<=available?below:Math.max(0,y-height);
         var left=Math.max(0,Math.min(x,overlay.actuallayoutwidth/sx-width));
+        menu.style.height=height+'px';
         menu.style.position=Math.round(left)+'px '+Math.round(top)+'px 0px';
+    }
+    function focusRow(index){
+        var row=rows[index];
+        row.SetFocus();
+        if(typeof row.ScrollParentToMakePanelFit==='function')row.ScrollParentToMakePanelFit(0,false);
     }
     function toggleMenu(){
         if(menuOpen){closeMenu(true);return;}
@@ -41,19 +132,18 @@
         toggle.SetHasClass('PlaysinPickerOpen',true);
         var selected=manual===musicChoice?rows.length-1:manual+1;
         rows.forEach(function(row,index){row.SetHasClass('PlaysinSelected',index===selected);});
-        rows[selected].SetFocus();
+        focusRow(selected);
     }
     function choose(index){
         if(!menuOpen)return;
         manual=index;
-        dashboard.SetAttributeInt('playsin_manual_background',manual);
-        caption.text=index<0?'Фон · Авто':'Фон · '+(index+1);
+        saveManual();
         closeMenu(true);
         $.Msg('[Playsin Studio] background='+manual+(manual===musicChoice?' music':manual>=0?' movie='+config.scenes[choices[manual]].movie:' auto'));
         update();
     }
     function addChoice(index,title){
-        var row=$.CreatePanel('Button',menu,'PlaysinOption'+(index+1));
+        var row=$.CreatePanel('Button',menu,index===musicChoice?'PlaysinOptionMusic':'PlaysinOption'+(index+1));
         row.AddClass('PlaysinBackgroundOption');
         row.style.width='100%';row.style.height='32px';
         row.hittest=true;row.hittestchildren=false;
@@ -61,11 +151,12 @@
         var label=$.CreatePanel('Label',row,'');
         label.text=title;label.hittest=false;
         label.style.marginLeft='10px';label.style.verticalAlign='center';
+        label.style.maxWidth='214px';label.style.whiteSpace='nowrap';label.style.textOverflow='ellipsis';
         label.style.color='#e4e6ef';label.style.fontSize='17px';
         row.SetPanelEvent('onactivate',function(){choose(index);});
         var ordinal=rows.length;
-        row.SetPanelEvent('onmoveup',function(){rows[(ordinal+rows.length-1)%rows.length].SetFocus();});
-        row.SetPanelEvent('onmovedown',function(){rows[(ordinal+1)%rows.length].SetFocus();});
+        row.SetPanelEvent('onmoveup',function(){focusRow((ordinal+rows.length-1)%rows.length);});
+        row.SetPanelEvent('onmovedown',function(){focusRow((ordinal+1)%rows.length);});
         row.SetPanelEvent('oncancel',function(){closeMenu(true);});
         row.SetPanelEvent('onblur',function(){
             // Focus is between rows while Panorama delivers InputFocusLost.
@@ -97,7 +188,7 @@
         toggle.SetHasClass('PlaysinPickerHidden',config.pickerHidden===true);
         caption=$.CreatePanel('Label',toggle,'');
         caption.AddClass('PlaysinPickerShort');caption.hittest=false;
-        caption.text=manual<0?'Фон · Авто':'Фон · '+(manual+1);
+        caption.text=captionText();
         toggle.SetPanelEvent('onactivate',toggleMenu);
 
         // Keep rows in the home page's input tree, above its stock promotional
@@ -113,12 +204,13 @@
         menu=$.CreatePanel('Panel',overlay,'PlaysinBackgroundMenu');
         menu.style.width='248px';menu.style.flowChildren='down';
         menu.style.zIndex='1';menu.style.backgroundColor='#202631fa';
-        menu.hittest=false;menu.hittestchildren=true;
-        addChoice(-1,'Авто · по правилам');
+        menu.style.overflow='squish scroll';
+        menu.hittest=true;menu.hittestchildren=true;
+        addChoice(-1,interval?'Авто · каждые '+config.rotationMinutes+' мин':randomStart?'Авто · случайный старт':'Авто · по правилам');
         choices.forEach(function(target,index){
             addChoice(index,(index+1)+'. '+config.scenes[target].title);
         });
-        if(musicAddress && config.musicBackground!==false)addChoice(musicChoice,'9. Сейчас играет');
+        if(hasMusic)addChoice(musicChoice,'Сейчас играет');
         closeMenu();
         var key=config.pickerKey===undefined?'F8':config.pickerKey;
         if(!/^(F(?:[1-9]|1[0-2])|[A-Z0-9])$/.test(key))return;
@@ -304,22 +396,27 @@
             if(!page.BHasClass('PageVisible'))closeMenu();
             else positionMenu();
         }
-        var movie=manual<0||manual===musicChoice?config.scenes[r.target].movie:config.scenes[choices[manual]].movie;
-        if(node && (r.target!==active||r.index!==lastRule||movie!==activeMovie)){
+        if(!node)return 0.1;
+        var movie=currentMovie(r);
+        if(r.target!==active||r.index!==lastRule||movie!==activeMovie){
             var old=active, next=config.scenes[r.target];
             if(movie!==activeMovie){
-                    // The layout already starts the ordinary background on load.
-                    if(activeMovie || movie!=='lobby'){
-                        node.SetMovie('file://{resources}/videos/dota_studio/'+movie+'.webm');
-                        if(typeof node.Play==='function')node.Play();
-                    }
+                // A shared dashboard player can outlive this page. Restore the
+                // lobby even after the pinned movie disappears from the pack.
+                var prior=activeMovie || (config.dashboardBackground?dashboard.GetAttributeString('playsin_dashboard_movie',''):'');
+                if(prior || movie!=='lobby'){
+                    if(prior!==movie)node.SetMovie('file://{resources}/videos/dota_studio/'+movie+'.webm');
+                    if(typeof node.Play==='function')node.Play();
+                }
+                if(config.dashboardBackground)dashboard.SetAttributeString('playsin_dashboard_movie',movie);
+                for(var owner=page;owner;owner=owner.GetParent()){
+                    if(!activeMovie)owner.SetHasClass('PlaysinMusicHome',false);
                     if(config.backdropContrast){
-                        for(var owner=page;owner;owner=owner.GetParent()){
-                            if(activeMovie)owner.SetHasClass('PlaysinBackdrop_'+activeMovie,false);
-                            owner.SetHasClass('PlaysinBackdrop_'+movie,true);
-                        }
+                        if(prior)owner.SetHasClass('PlaysinBackdrop_'+prior,false);
+                        owner.SetHasClass('PlaysinBackdrop_'+movie,true);
                     }
-                    activeMovie=movie;
+                }
+                activeMovie=movie;
             }
             if(old!==r.target){
                 for(var ancestor=page;ancestor;ancestor=ancestor.GetParent()){
@@ -336,8 +433,12 @@
             page.SetAttributeInt('dota_studio_active_rule',lastRule);
             $.Msg('[Dota Studio] scene='+active+' rule='+lastRule+' movie='+activeMovie+' | '+config.scenes[active].title+' · '+(lastRule?'Правило №'+lastRule:'Обычное лобби'));
         }
-        if(node && musicAddress)showMusic(node,page.BHasClass('PageVisible'),manual===musicChoice);
-        return node ? 1 : 0.1;
+        if(caption){
+            var title=captionText();
+            if(caption.text!==title)caption.text=title;
+        }
+        if(musicAddress)showMusic(node,page.BHasClass('PageVisible'),manual===musicChoice);
+        return 1;
     }
     var lastError='';
     function visit(){

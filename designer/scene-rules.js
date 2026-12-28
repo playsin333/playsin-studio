@@ -126,7 +126,7 @@ export function applySceneWidgets(features,scene,snapshot){
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
 function action(title,fn,aria){const n=el('button',title);n.type='button';if(aria)n.ariaLabel=aria;n.onclick=fn;return n}
 
-export function bindSceneRules({storage,features,project,selectScene,buildScene}){
+export function bindSceneRules({storage,features,project,selectScene,buildScene,replaceSlot}){
   const paintPanels=createSkinPainter();
   const dialog=$('sceneRulesDialog'),form=$('ruleForm'),outcome=$('ruleOutcome'),hero=$('ruleHero'),target=$('ruleTarget');
   const timeMode=$('ruleTimeMode'),start=$('ruleStart'),end=$('ruleEnd'),demoTime=$('demoTime');
@@ -145,8 +145,29 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     target.value=current||'win';
   }
   const validKeys=()=>new Set([...Object.keys(slots),...library.map(r=>r.key)]);
-  const drawBackgrounds=bindBackgroundChoices({storage,features,project,validKeys,title,note,
+  const drawBackgrounds=bindBackgroundChoices({storage,features,project,validKeys,title,note,replaceSlot,
     addRows:rows=>{library=[...rows,...library]},refresh:()=>draw()});
+  document.addEventListener('studio-background-library-change',({detail})=>{
+    library=detail.rows;
+    if(detail.removed.length){
+      prior=null;rules=normaliseSceneRules(features.sceneRules);
+      if(editing)closeEditor();
+    }
+    if(dialog.open){
+      if(editing)targets(target.value);
+      releaseThumbnail();draw();
+    }
+  });
+  function showPage(backgrounds){
+    $('backgroundChoices').hidden=!backgrounds;$('ruleWorkspace').hidden=backgrounds;
+    $('showBackgrounds').setAttribute('aria-pressed',String(backgrounds));
+    $('showRules').setAttribute('aria-pressed',String(!backgrounds));
+    dialog.scrollTop=0;note('');
+    if(backgrounds)releaseThumbnail();
+    draw();
+  }
+  $('showRules').onclick=()=>showPage(false);
+  $('showBackgrounds').onclick=()=>showPage(true);
   function timeFields(){
     const range=timeMode.value==='range',timed=timeMode.value!=='any';
     $('ruleStartField').hidden=!timed;$('ruleEndField').hidden=!range;
@@ -189,7 +210,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
       const remove=action('Удалить',()=>{if(editing===r.id)closeEditor();changed(rules.filter(v=>v.id!==r.id),'Правило удалено. Доступна отмена.')});
       tools.append(up,down,modify,remove);row.append(toggle,label,tools);list.append(row);tags.set(r.id,row);
     }
-    renderChoice();
+    if(!$('ruleWorkspace').hidden)renderChoice();
   }
   function renderChoice(){
     $('ruleJournal').setAttribute('aria-pressed',mode==='journal');$('ruleDemo').setAttribute('aria-pressed',mode==='demo');
@@ -203,7 +224,9 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     chosen=sceneRuleResult(rules,match,validKeys(),minute);
     for(const [id,row] of tags)row.classList.toggle('matches',chosen.rule?.id===id);
     $('ruleResultTitle').textContent=title(chosen.target);
-    const reason=chosen.rule?'Сработало правило №'+(rules.indexOf(chosen.rule)+1)+' · '+description(chosen.rule)+'.':'Подходящего правила нет. Выбрано обычное лобби.';
+    const automatic=features.sceneRulesLive&&features.backgroundButtons?.length&&(features.rotationMinutes||features.randomOnStart);
+    const reason=chosen.rule?'Сработало правило №'+(rules.indexOf(chosen.rule)+1)+' · '+description(chosen.rule)+'.':
+      automatic?'Правило не сработало. Показана расстановка обычного лобби. В игре фон выберет режим «Авто».':'Подходящего правила нет. Выбрано обычное лобби.';
     const other=chosen.matching.slice(1).map(r=>'№'+(rules.indexOf(r)+1));
     const missing=[!match?.hero&&'герой',!match?.outcome&&'исход',!minute&&'время'].filter(Boolean);
     $('ruleReason').textContent=[reason,other.length?'Совпали также '+other.join(', ')+'. У них ниже приоритет.':'',missing.length?'Пропускаются условия, которым нужны отсутствующие данные ('+missing.join(', ')+').':'',chosen.skipped.length?'Пропущены правила с удалённым снимком.':''].filter(Boolean).join(' ');
@@ -262,7 +285,7 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
     }catch(err){note(err.message||'Не удалось открыть сцену.')}
     finally{busy=false;$('ruleBuild').disabled=$('ruleOpenScene').disabled=false}
   }
-  $('sceneRules').onclick=async()=>{
+  $('sceneRules').onclick=async page=>{
     if(busy||dialog.open)return;
     try{
       const [index,keys]=await Promise.all([storage('readonly',s=>s.get('sceneLibraryIndex')),storage('readonly',s=>s.getAllKeys())]);
@@ -271,12 +294,12 @@ export function bindSceneRules({storage,features,project,selectScene,buildScene}
       const names=new Set([...heroCatalog.map(h=>h.title),...(features.matches||[]).map(m=>heroName(m.hero)),...rules.map(r=>r.hero)]);
       $('ruleHeroNames').replaceChildren(...[...names].filter(Boolean).sort().map(n=>new Option(n)));
       if(!demoTime.dataset.initialised){demoTime.value=localTime(new Date());demoTime.dataset.initialised='true'}
-      closeEditor();note('');draw();dialog.showModal();refreshAtMinute();
-    }catch{dialog.showModal();note('Не удалось открыть список снимков.')}
+      closeEditor();prior=null;showPage(page==='backgrounds'||page?.type==='click');dialog.showModal();refreshAtMinute();
+    }catch{if(!dialog.open)dialog.showModal();note('Не удалось открыть список снимков.')}
   };
   function refreshAtMinute(){
     clearTimeout(minuteTimer);
-    minuteTimer=setTimeout(()=>{if(dialog.open){if(mode==='journal')renderChoice();refreshAtMinute()}},60000-Date.now()%60000);
+    minuteTimer=setTimeout(()=>{if(dialog.open){if(mode==='journal'&&!$('ruleWorkspace').hidden)renderChoice();refreshAtMinute()}},60000-Date.now()%60000);
   }
   dialog.addEventListener('close',()=>{clearTimeout(minuteTimer);releaseThumbnail()});
   $('closeRules').onclick=()=>dialog.close();$('ruleNew').onclick=()=>edit();$('ruleCancel').onclick=closeEditor;

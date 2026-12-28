@@ -26,6 +26,7 @@ internal static partial class PackInspection {
     const string Widgets="panorama/scripts/dota_studio_clock.vjs_c";
     const string LiveScript="panorama/scripts/dota_studio_live.vjs_c";
     const string LiveStyle="panorama/styles/dashboard_page_home.vcss_c";
+    const int MaxBackgroundButtons=20;
     static readonly Regex LiveMovie=new Regex(@"^panorama/videos/dota_studio/scene_[1-9][0-9]*\.webm$",RegexOptions.CultureInvariant);
     const string HudLayout="panorama/layout/hud/hud_reborn.vxml_c";
     const string HudScaleStyle="panorama/styles/hudstyles.vcss_c";
@@ -109,6 +110,7 @@ internal static partial class PackInspection {
     sealed class Index {
         readonly byte[] tree;
         int cursor;
+        public int backgroundButtons;
         public readonly Dictionary<string,Resource> files=new Dictionary<string,Resource>(StringComparer.OrdinalIgnoreCase);
         public readonly long dataLength,tail;
         public Index(Input input,long fileLength,bool inspectBody){
@@ -250,7 +252,12 @@ internal static partial class PackInspection {
         var config=serializer.Deserialize<LiveConfig>(source.Substring(a+left.Length,b-a-left.Length));
         Require(config!=null&&config.scenes!=null&&config.scenes.Length>0&&config.scenes[0]!=null&&config.scenes[0].movie=="lobby"&&config.rules!=null,"Не задана обычная сцена.");
         var movies=new HashSet<string>(StringComparer.Ordinal);
-        Require(config.buttons==null||(config.buttons.Length<=8&&config.buttons.Distinct().Count()==config.buttons.Length&&config.buttons.All(i=>i>=0&&i<config.scenes.Length)),"Список кнопок фона повреждён.");
+        // Rule targets and the default scene need not appear in the picker.
+        if(config.buttons!=null){
+            Require(config.buttons.Length<=MaxBackgroundButtons,"В меню Dota можно выбрать до "+MaxBackgroundButtons+" фонов.");
+            Require(config.buttons.Distinct().Count()==config.buttons.Length&&config.buttons.All(i=>i>=0&&i<config.scenes.Length),"Список кнопок фона повреждён.");
+            index.backgroundButtons=config.buttons.Length;
+        }
         foreach(var scene in config.scenes){
             Require(scene!=null&&scene.movie!=null,"Не задан фон сцены.");
             string path="panorama/videos/dota_studio/"+scene.movie+".webm";
@@ -261,7 +268,8 @@ internal static partial class PackInspection {
         Require(index.files.Keys.Where(p=>LiveMovie.IsMatch(p)).All(movies.Contains),"В пакете есть лишний фон.");
     }
     static string IdentifyMovie(Index index,string assets){
-        if(index.files.ContainsKey(LiveScript))return "Автосмена в Dota · фонов: "+(1+index.files.Keys.Count(p=>LiveMovie.IsMatch(p)));
+        if(index.files.ContainsKey(LiveScript))return "Автосмена в Dota · видеофайлов: "+(1+index.files.Keys.Count(p=>LiveMovie.IsMatch(p)))
+            +(index.backgroundButtons>0?" · фонов в меню: "+index.backgroundButtons:"");
         if(!index.files.ContainsKey(Layout))return "Фон лобби в пакет не входит";
         Resource movie;if(!index.files.TryGetValue(Movie,out movie))return "Без видеофона";
         var presets=new Dictionary<string,string>{{"neutral","Графит"},{"torii","Тории"},{"aurora","Полярная ночь"},{"sunset","Медный закат"},{"tide","Лунный хранитель"},{"cinder","Пепельная корона"},{"milana","Милана Стар (с видосов)"}};
@@ -586,7 +594,8 @@ internal static partial class PackInspection {
             uint crc=ExpectedZipCrc(file);file.Position=0;
             using(var archive=new ZipArchive(file,ZipArchiveMode.Read)){
                 var entry=archive.GetEntry(EntryName);
-                Require(entry!=null&&entry.Length>=28&&entry.Length<=512L*1024*1024,"Размер VPK выходит за допустимые пределы.");
+                Require(entry!=null&&entry.Length>=28,"В ZIP нет полного файла pak02_dir.vpk.");
+                Require(entry.Length<=512L*1024*1024,"Размер VPK больше 512 МиБ. Укоротите ролики или исключите часть фонов и пересоберите пакет.");
                 Require(archive.Entries.Count(e=>IsVpk(e.FullName))==1,"В ZIP несколько VPK. Чтобы не потерять часть сборки, применяйте ZIP с одним pak02.");
                 var result=new CheckedPackage();
                 using(var stream=entry.Open()){

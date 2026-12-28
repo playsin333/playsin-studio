@@ -1,4 +1,6 @@
-export function bindScenes({storage,model,active,restore,status}){
+import {updateBackgroundLibrary} from './background-library.js';
+
+export function bindScenes({storage,features,model,active,restore,status}){
   const $=id=>document.getElementById(id);
   const index='sceneLibraryIndex';
   const names={normal:'Обычное лобби',win:'После победы',loss:'После поражения'};
@@ -11,7 +13,7 @@ export function bindScenes({storage,model,active,restore,status}){
   async function run(action){
     if(pending)return;
     pending=true;
-    try{await action()}catch(err){feedback.textContent=err.name==='QuotaExceededError'?'Для снимка не хватает места. Удалите один из прежних снимков.':'Не удалось открыть или сохранить снимок.'}
+    try{await action()}catch(err){feedback.textContent=err?.name==='QuotaExceededError'?'Для снимка не хватает места. Удалите один из прежних снимков.':err?.name==='Error'&&err.message||'Не удалось открыть или сохранить снимок.'}
     finally{pending=false}
   }
   async function updateList(change){
@@ -25,6 +27,7 @@ export function bindScenes({storage,model,active,restore,status}){
   async function draw(){
     const list=$('savedScenes');const rows=await storage('readonly',s=>s.get(index))||[];list.replaceChildren();
     if(!rows.length){list.textContent='Здесь появятся сохранённые сцены.';return}
+    let awaiting;
     for(const row of rows){
       const item=document.createElement('div');item.className='scene-entry';
       const label=document.createElement('div'),title=document.createElement('b'),meta=document.createElement('small');
@@ -35,9 +38,17 @@ export function bindScenes({storage,model,active,restore,status}){
         await restore(state);$('sceneDialog').close();status('Снимок загружен. Доступна отмена.');
       }));
       const remove=button('Удалить',async()=>{
-        if(remove.dataset.confirm!=='true'){remove.dataset.confirm='true';remove.textContent='Точно удалить?';return}
-        await updateList((rows,s)=>{s.delete(row.key);return rows.filter(v=>v.key!==row.key)});
-        await draw();feedback.textContent='Снимок удалён';
+        const result=await updateBackgroundLibrary(storage,features,{remove:[row.key],confirm:({message,signature})=>{
+          const accepted=awaiting?.button===remove&&awaiting.signature===signature;
+          if(awaiting)awaiting.button.textContent='Удалить';
+          awaiting=null;
+          if(accepted)return true;
+          awaiting={button:remove,signature};remove.textContent='Точно удалить?';feedback.textContent=message;
+          return false;
+        }});
+        if(!result)return;
+        document.dispatchEvent(new Event('studio-scene-change'));
+        await draw();feedback.textContent='Снимок удалён. Удалено правил — '+result.ruleCount+'. Чтобы обновить меню в Dota, примените сборку.';
       });item.append(remove);list.append(item);
     }
   }

@@ -41,6 +41,10 @@ function safeSettings(input,includePrivate){
   out.sceneRulesAtBuild=input.sceneRulesAtBuild===true;
   out.sceneRulesLive=input.sceneRulesLive===true;
   out.backgroundButtons=backgroundKeys(input.backgroundButtons);
+  out.backgroundNames=Object.fromEntries(sceneNames.flatMap(key=>{
+    const name=input.backgroundNames?.[key];
+    return typeof name==='string'&&name.trim()?[[key,name.trim().slice(0,60)]]:[];
+  }));
   Object.assign(out,pickerSettings(input));
   out.includeLobby=input.includeLobby!==false;
   out.includePortrait=input.includePortrait!==false;

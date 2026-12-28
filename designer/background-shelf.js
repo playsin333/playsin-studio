@@ -1,3 +1,4 @@
+import {thumbnail} from './background-media.js';
 // Saved backgrounds are independent from scene snapshots and from shared themes.
 import {themeTransaction} from './theme-parts.js';
 import {wallpaperKey,presetNames} from './lobby-presets.js';
@@ -63,23 +64,4 @@ export function makeBackgroundShelf({storage,status,apply}){
     row.append(save,show);pane.append(row);
   }
   return {mount};
-}
-async function thumbnail(file,loop){
-  const video=file.type.startsWith('video/'),el=document.createElement(video?'video':'img'),url=URL.createObjectURL(file);
-  let timer;
-  try{
-    await new Promise((ok,fail)=>{
-      timer=setTimeout(()=>fail(Error('Не удалось прочитать обложку.')),10000);
-      el.onerror=()=>fail(Error('Не удалось прочитать файл.'));
-      if(video){
-        el.muted=true;
-        el.onloadeddata=()=>{if(loop?.start>0){el.onseeked=ok;el.currentTime=loop.start}else ok()};
-      }else el.onload=ok;
-      el.src=url;
-    });
-    const ctx=new OffscreenCanvas(320,180).getContext('2d');
-    const w=el.videoWidth||el.naturalWidth,h=el.videoHeight||el.naturalHeight,k=Math.max(320/w,180/h);
-    ctx.drawImage(el,(320-w*k)/2,(180-h*k)/2,w*k,h*k);
-    return {image:await ctx.canvas.convertToBlob({type:'image/webp',quality:.8})};
-  }finally{clearTimeout(timer);el.removeAttribute('src');if(video)el.load();URL.revokeObjectURL(url)}
 }
