@@ -1,5 +1,7 @@
 # Playsin Studio
 
+[![Скачать Playsin Studio для Windows x64 (ZIP)](docs/download-windows.svg)](https://github.com/playsin333/playsin-studio/releases/download/v2.3.3/Playsin-Studio-2.3.3-win-x64.zip)
+
 **Редактор оформления и настроек Dota 2 и Counter-Strike 2 для Windows.** В Dota 2 можно собрать тему с видеофоном, виджетами и звуками. В CS2 можно открыть свой фон через Workshop Tools, выбрать прицел про-игрока и сохранить настройки в CFG.
 
 **Версия 2.3.3 для Windows x64** · [Изменения](docs/RELEASE-2.3.3.md) · [Опубликованные выпуски](https://github.com/playsin333/playsin-studio/releases)
