@@ -1,4 +1,5 @@
 import {bindModFeatures} from './mod-features.js';
+import {panelSearch,panelWarning} from './carnival-translation.js';
 const $=id=>document.getElementById(id);
 const owners={studio:'Playsin Studio',known:'Известная сборка',external:'Сторонний пакет'};
 const numbers=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
@@ -9,12 +10,13 @@ const formatSize=n=>{
 };
 const fileName=mod=>mod.name+(mod.enabled?'':'.playsin-off');
 const conflict=mod=>mod.overlaps.some(other=>other.changed>0);
-const filters={all:()=>true,on:m=>m.enabled,off:m=>!m.enabled,issues:m=>m.blocked||conflict(m)};
+const filters={all:()=>true,on:m=>m.enabled,off:m=>!m.enabled,issues:m=>m.blocked||m.playIssue||conflict(m)};
 const normalise=s=>s.toLowerCase().replaceAll('ё','е').trim();
 export function filterMods(mods,filter,query){
   const term=normalise(query);
   if(filter==='trash')return mods.filter(m=>normalise([m.title,m.name,m.blocked,m.hash].join(' ')).includes(term));
   return mods.filter(m=>filters[filter](m)&&normalise([m.title,fileName(m),m.summary,owners[m.owner],m.blocked,
+    m.playIssue?panelWarning(m.playIssue)+' '+panelSearch:'',
     ...m.overlaps.map(o=>o.name)].join(' ')).includes(term));
 }
 export function outsideProfile(profile,mods){
@@ -81,7 +83,7 @@ function describe(mod,details){
     details.append(button('Открыть модели героев',()=>document.querySelector('.sections [data-page="mixer"]').click()));
   }
 }
-function makeRow(mod,index,busy,running,send){
+function makeRow(mod,index,busy,running,send,openPanel){
   const row=node('div','mod-row');
   row.dataset.enabled=String(mod.enabled);
   const main=node('div','mod-main'),info=node('div','mod-info');
@@ -100,6 +102,14 @@ function makeRow(mod,index,busy,running,send){
   }
   if(flags.length)info.append(node('div','mod-alert',flags.join(' ')));
   else if(mod.overlaps.length)info.append(node('div','mod-copy',mod.enabled?'Есть дубли ресурсов':'При включении появятся дубли ресурсов'));
+  if(mod.playIssue){
+    info.append(node('div',mod.enabled&&mod.playIssue!=='unknown'?'mod-alert':'mod-copy',panelWarning(mod.playIssue)));
+    if(mod.enabled){
+      const link=button('Проверить выбор сложности',openPanel,'mod-carnival');
+      link.disabled=busy;
+      info.append(link);
+    }
+  }
   const controls=node('div','mods-actions');
   const details=node('div','mod-details');
   details.hidden=true;details.id='modDetail'+index;
@@ -274,7 +284,8 @@ export function bindInstalledMods(features){
       else empty('Нет подходящих модов','Измените запрос или выберите другой фильтр.',clear);
       return;
     }
-    list.replaceChildren(...matches.map((m,i)=>bin?trashRow(m,busy,running,send):makeRow(m,i,busy,running,send)));
+    const openPanel=()=>features.open('carnivalTranslation');
+    list.replaceChildren(...matches.map((m,i)=>bin?trashRow(m,busy,running,send):makeRow(m,i,busy,running,send,openPanel)));
   }
   function changeFilter(next){
     if(next==='trash'||filter==='trash')search.value='';
@@ -335,7 +346,7 @@ export function bindInstalledMods(features){
   document.querySelector('.sections [data-page="mods"]').addEventListener('click',()=>send('status'));
   let rescan=false;
   bridge?.addEventListener('message',({data})=>{
-    const changedTranslation=data?.type==='carnivalTranslation'&&['install','remove'].includes(data.action);
+    const changedTranslation=data?.type==='carnivalTranslation'&&['install','remove','repair'].includes(data.action);
     if((changedTranslation||['projectInstall','projectRollback','itemInstall'].includes(data?.type))&&document.body.dataset.page==='mods'){
       if(busy)rescan=true;else send('status');
     }

@@ -111,3 +111,14 @@ body[data-page=features] #featurePage{padding:clamp(18px,3.5vw,48px);background:
 
 .carnival-translation button { margin: 0 8px 8px 0; }
 .carnival-translation a { display: block; margin-top: 8px; color: inherit; }
+#featurePage .carnival-panel{margin:8px 0 12px;padding:14px;background:#282722;border:1px solid #625344;border-radius:8px;line-height:1.45;font-size:13px;overflow-wrap:anywhere}
+#featurePage .carnival-panel strong{color:#fac58d;font-size:15px;font-weight:600}
+#featurePage .carnival-panel ul{list-style:none;padding:0;margin:6px 0}
+#featurePage .carnival-panel li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:5px 0}
+#featurePage .carnival-panel li+li{border-top:1px solid #48433a}
+#featurePage .carnival-panel code{flex-basis:100%;user-select:text;font:13px Consolas,monospace;color:#e3dace}
+#featurePage .carnival-panel span{flex:1 1 200px}
+#featurePage .carnival-panel p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#cbc6bf}
+#featurePage .carnival-panel button{margin:0;white-space:normal;line-height:1.35;font-size:13px}
+#featurePage .carnival-panel>button{margin-top:12px;background:var(--accent,#dbad81);color:var(--accent-ink,#211c17);border-color:transparent;font-weight:600}
+#featurePage .carnival-panel>button:enabled:hover{filter:brightness(.93)}

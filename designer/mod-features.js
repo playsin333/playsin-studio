@@ -132,6 +132,7 @@ export function bindModFeatures(features,catalog,reveal){
     }
     const t=features.translation(),action=$('mfTranslationAction');
     $('mfTranslationStatus').textContent=t.message||'Устанавливается отдельно от проекта.';
+    $('mfTranslationOpen').textContent=t.panelIssue?'Проверить выбор сложности':'Подробнее';
     action.textContent=t.owned?'Удалить перевод':t.state==='absent'?'Установить перевод':'Проверить состояние';
     action.disabled=t.busy||busy||!window.chrome?.webview||!!(state.running&&(t.owned||t.state==='absent'));
   }

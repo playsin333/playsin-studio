@@ -111,9 +111,10 @@ internal static partial class PackInspection {
         readonly byte[] tree;
         int cursor;
         public int backgroundButtons;
+        public string playIssue;
         public readonly Dictionary<string,Resource> files=new Dictionary<string,Resource>(StringComparer.OrdinalIgnoreCase);
         public readonly long dataLength,tail;
-        public Index(Input input,long fileLength,bool inspectBody){
+        public Index(Input input,long fileLength,bool inspectBody,bool retainPrefixes=false){
             byte[] h=input.Bytes(12);
             uint version=BitConverter.ToUInt32(h,4),treeLength=BitConverter.ToUInt32(h,8);
             Require(BitConverter.ToUInt32(h,0)==0x55aa1234&&(version==1||version==2),"Формат VPK не поддерживается.");
@@ -147,9 +148,10 @@ internal static partial class PackInspection {
                         if(inspectBody){
                             Require(f.archive==32767||f.length==0,"ZIP ссылается на внешний том VPK.");
                             f.preloadCrc=Update(0xffffffffu,tree,cursor,prefix);
-                            if((path==Widgets||path==LiveScript||AnnouncerSounds.IsSound(path))&&prefix>0){
-                                f.scriptPrefix=new byte[prefix];Buffer.BlockCopy(tree,cursor,f.scriptPrefix,0,prefix);
-                            }
+                        }
+                        if(prefix>0&&(IsPlayResource(path)||(inspectBody&&
+                            (retainPrefixes||path==Widgets||path==LiveScript||AnnouncerSounds.IsSound(path))))){
+                            f.scriptPrefix=new byte[prefix];Buffer.BlockCopy(tree,cursor,f.scriptPrefix,0,prefix);
                         }
                         if(f.archive==32767)Require((long)f.offset+f.length<=dataLength,"Смещение ресурса выходит за границу VPK.");
                         files.Add(path,f);cursor+=prefix;
@@ -215,7 +217,9 @@ internal static partial class PackInspection {
                 header=new byte[soundTemplate.Length];
                 if(f.scriptPrefix!=null){copied=Math.Min(header.Length,f.scriptPrefix.Length);Array.Copy(f.scriptPrefix,header,copied);}
             }
-            using(var content=readScript?new MemoryStream():null){
+            bool panel=IsPlayResource(f.path);
+            if(panel&&f.size>MaxPanelSize)index.playIssue=MergePlayIssue(index.playIssue,"unknown");
+            using(var content=readScript||(panel&&f.size<=MaxPanelSize)?new MemoryStream():null){
                 if(content!=null&&f.scriptPrefix!=null)content.Write(f.scriptPrefix,0,f.scriptPrefix.Length);
                 input.ReadBody(f.length,(b,n)=>{
                     crc=Update(crc,b,0,n);if(content!=null)content.Write(b,0,n);
@@ -225,7 +229,9 @@ internal static partial class PackInspection {
                 });
                 if(header!=null)AnnouncerSounds.Validate(header,soundTemplate,(long)f.length+(f.scriptPrefix==null?0:f.scriptPrefix.Length));
                 Require((crc^0xffffffffu)==f.crc,"CRC не совпадает у ресурса "+f.path);
-                if(content!=null){
+                if(panel&&content!=null){
+                    index.playIssue=MergePlayIssue(index.playIssue,ClassifyPlayPanel(f.path,content.ToArray()));
+                }else if(content!=null){
                     string source=Encoding.UTF8.GetString(content.ToArray());
                     if(f.path==LiveScript)CheckLiveMovies(index,source);
                     else script=source;
@@ -589,7 +595,7 @@ internal static partial class PackInspection {
         return items.OrderBy(i=>i.title,StringComparer.OrdinalIgnoreCase).ThenBy(i=>i.key,StringComparer.Ordinal).ToArray();
     }
     // Keep a single read-only file handle from validation through the optional install callback.
-    static CheckedPackage ReadPackage(string zip,string assets,bool itemsOnly,Action<ZipArchiveEntry,Index> validated){
+    static CheckedPackage ReadPackage(string zip,string assets,bool itemsOnly,Action<ZipArchiveEntry,Index> validated,string backupMarker=null){
         using(var file=new FileStream(zip,FileMode.Open,FileAccess.Read,FileShare.Read)){
             uint crc=ExpectedZipCrc(file);file.Position=0;
             using(var archive=new ZipArchive(file,ZipArchiveMode.Read)){
@@ -612,6 +618,12 @@ internal static partial class PackInspection {
                 }
                 if(validated!=null){
                     Require(!HasLegacyPostGame(result.index),PostGameWarning);
+                    string issue=result.index.playIssue;
+                    if(issue=="old"||issue=="levels"){
+                        // Permit only an explicit rollback to Studio's verified backup.
+                        Require(backupMarker!=null&&IgnoreCase.Equals(Path.GetFullPath(zip),MenuBackup.Latest(backupMarker)),PanelWarning(issue));
+                        MenuBackup.Verify(zip);
+                    }
                     validated(entry,result.index);
                 }
                 return result;
@@ -621,12 +633,13 @@ internal static partial class PackInspection {
     internal static void WithValidatedEntry(string zip,string assets,bool itemsOnly,Action<ZipArchiveEntry> install){
         ReadPackage(zip,assets,itemsOnly,install==null?null:new Action<ZipArchiveEntry,Index>((entry,index)=>install(entry)));
     }
-    internal static void WithValidatedEntry(string zip,string assets,bool itemsOnly,string dest,Action<ZipArchiveEntry,string> install){
+    internal static void WithValidatedEntry(string zip,string assets,bool itemsOnly,string dest,Action<ZipArchiveEntry,string> install,string backupMarker=null){
         ReadPackage(zip,assets,itemsOnly,(entry,index)=>{
             var report=Scan(dest,index.files,true,null);
             if(HasLegacyCounter(index))report.warnings.Insert(0,LegacyCounterWarning);
+            if(index.playIssue!=null)report.warnings.Insert(0,PanelWarning(index.playIssue));
             install(entry,report.InstallWarning());
-        });
+        },backupMarker);
     }
     internal static object Analyze(string zip,string game,string assets){
         return AnalyzeStudio(zip,game,assets,null);
@@ -637,6 +650,7 @@ internal static partial class PackInspection {
         var report=game==null?new Comparison():Scan(MenuPack.Slot(game),index.files,true,null);
         if(HasLegacyPostGame(index))report.warnings.Add(PostGameWarning);
         if(HasLegacyCounter(index))report.warnings.Add(LegacyCounterWarning);
+        if(index.playIssue!=null)report.warnings.Add(PanelWarning(index.playIssue));
         if(game!=null&&data!=null)report.CheckOwner(MenuPack.Slot(game),data);
         var modules=Modules(index,package.script,assets);
         if(package.frame!=null)modules.Add("Рамка HUD · "+package.frame);
@@ -666,12 +680,14 @@ internal static partial class PackInspection {
         lines.Add(state=="installed"?"Контрольная сумма совпадает с последней установкой студии.":"Файл отличается от последней установки студии или установлен вручную.");
         using(var file=File.OpenRead(path)){
             var index=new Index(new Input(file),file.Length,false);
+            string issue=ReadPlayIssue(file,index);
+            if(issue!=null)lines.Add(PanelWarning(issue));
             lines.Add("Размер: "+(file.Length/1024.0).ToString("N0")+" КиБ. Ресурсов: "+index.files.Count+". Разметка лобби: "+(index.files.ContainsKey(Layout)?"есть":"отсутствует")+". Видеофон лобби: "+(index.files.ContainsKey(Movie)?"есть":"отсутствует")+".");
             bool eventFix=index.files.ContainsKey(SharedDashboard)&&IsEventMapFix(index,Path.Combine(StudioInterface.Folder,"assets"));
             if(eventFix)lines.Add("Исправление карты события включено.");
             lines.Add("Общий фон вкладок: "+(index.files.ContainsKey(SharedDashboard)&&!eventFix?"есть":"выключен")+
                 ". Фон за героем: "+(index.files.ContainsKey("panorama/styles/hero_loadout_background_images.vcss_c")?"есть":"штатный")+
-                ". Панель «Играть»: "+(index.files.ContainsKey(RankedPanel)?"есть":"выключен")+".");
+                ". Панель «Играть»: "+(index.files.ContainsKey(PlayStyle)||index.files.ContainsKey(PlayLayout)?"изменена":"штатная")+".");
             var report=Scan(path,index.files,false,path);
             foreach(var slot in report.slots)lines.Add(slot.Summary());
             lines.AddRange(report.warnings);

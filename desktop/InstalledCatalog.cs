@@ -13,6 +13,7 @@ internal sealed class InstalledOverlap {
 
 internal sealed class InstalledMod {
     public string name,title="Пакет Dota 2",owner="external",hash,summary="Каталог недоступен",blocked;
+    public string playIssue;
     public bool enabled;
     internal bool legacyCounter;
     internal bool WasManagedCounter {
@@ -159,6 +160,7 @@ internal static partial class PackInspection {
                 try{CatalogCrc(file,index,buffer);}
                 catch(InvalidDataException ex){row.blocked=Short(ex.Message);}
             }
+            if(row.blocked==null)row.playIssue=ReadPlayIssue(file,index);
             return index;
         }
     }

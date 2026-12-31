@@ -1,10 +1,10 @@
 # Playsin Studio
 
-[![Скачать опубликованную версию 2.3.4 для Windows x64 (ZIP)](docs/download-windows.svg)](https://github.com/playsin333/playsin-studio/releases/download/v2.3.4/Playsin-Studio-2.3.4-win-x64.zip)
+[![Скачать опубликованную версию 2.3.5 для Windows x64 (ZIP)](docs/download-windows.svg)](https://github.com/playsin333/playsin-studio/releases/download/v2.3.5/Playsin-Studio-2.3.5-win-x64.zip)
 
 **Редактор оформления и настроек Dota 2 и Counter-Strike 2 для Windows.** В Dota 2 можно собрать тему с видеофоном, виджетами и звуками. В CS2 можно открыть свой фон через Workshop Tools, выбрать прицел про-игрока и сохранить настройки в CFG.
 
-**Версия 2.3.4 для Windows x64** · [Изменения](docs/RELEASE-2.3.4.md) · [Опубликованные выпуски](https://github.com/playsin333/playsin-studio/releases)
+**Версия 2.3.5 для Windows x64** · [Изменения](docs/RELEASE-2.3.5.md) · [Опубликованные выпуски](https://github.com/playsin333/playsin-studio/releases)
 
 [Руководство](docs/GUIDE.md) · [Мои темы](docs/GUIDE.md#мои-темы) · [Discord](https://discord.gg/playsin333) · [Telegram](https://t.me/playsin333tgk)
 
@@ -14,7 +14,7 @@
 
 ## Первый запуск
 
-1. Для Windows x64 используйте `Playsin-Studio-2.3.4-win-x64.zip`. [Сборка из исходников](cs2/README.md) описана отдельно.
+1. Для Windows x64 используйте архив `Playsin-Studio-…-win-x64.zip` нужной версии. [Сборка из исходников](cs2/README.md) описана отдельно.
 2. Распакуйте весь архив в отдельную папку и запустите `PlaysinStudio.exe`. Оставьте рядом с ним библиотеки и папки `CS2` и `HeroMixer`.
 3. Выберите игру слева. Нажмите **Ctrl+K**, чтобы найти инструмент, героя Dota или игрока CS2. По умолчанию интерфейс чёрно-белый. Изменить тему, стартовую игру и вид меню можно в **Настройки → Общие**.
 

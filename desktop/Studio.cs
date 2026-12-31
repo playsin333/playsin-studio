@@ -17,19 +17,19 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("2.3.4.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.3.4")]
+[assembly: System.Reflection.AssemblyVersion("2.3.5.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.5")]
 [assembly: System.Reflection.AssemblyProduct("Playsin Studio")]
 
 internal sealed partial class Studio : Form {
     const string Home = "https://studio.local/customize.html";
-    static readonly Version Current = new Version("2.3.4");
+    static readonly Version Current = new Version("2.3.5");
 #if STUDIO_PRIVATE
-    const string WindowTitle="Playsin Studio 2.3.4  ·  CS2 Local";
+    const string WindowTitle="Playsin Studio 2.3.5  ·  CS2 Local";
     const string ProfileName="PlaysinStudio-CS2";
     static readonly bool LocalEdition=true;
 #else
-    const string WindowTitle="Playsin Studio 2.3.4";
+    const string WindowTitle="Playsin Studio 2.3.5";
     const string ProfileName="DotaStudio";
     static readonly bool LocalEdition=false;
 #endif
@@ -389,15 +389,8 @@ internal sealed partial class Studio : Form {
                     }catch(Exception){view.CoreWebView2.PostWebMessageAsJson("{\"type\":\"musicSourcesError\"}");}
                     return;
                 }
-                if(command=="carnival:status" || command=="carnival:install" || command=="carnival:remove"){
-                    string action=command.Substring(9), state=null, error=null;
-                    try{
-                        string game=action=="status"?MenuPack.KnownGame(data):MenuPack.FindGame(this,data);
-                        if(game==null)state="unknown";
-                        else state=await Task.Run(()=>CarnivalTranslation.Run(game,data,action));
-                    }catch(Exception ex){error=ex.Message;}
-                    if(!IsDisposed && view.CoreWebView2!=null)
-                        view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new{type="carnivalTranslation",action,state,error}));
+                if(command=="carnival:status" || command=="carnival:install" || command=="carnival:remove" || command=="carnival:repair"){
+                    await RunCarnival(command.Substring(9));
                     return;
                 }
                 switch(command){
@@ -654,6 +647,19 @@ internal sealed partial class Studio : Form {
                 if(await view.ExecuteScriptAsync("!document.querySelector('.carnival-translation').hidden && !document.querySelector('.carnival-translation button:last-of-type').disabled && !!document.querySelector('.carnival-translation [role=status]').textContent")!="true")
                     throw new IOException("Карточка перевода не получила состояние игры.");
                 using(var shot=File.Create(testReport+".translation.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                // Exercise the WebView boundary without applying a package or editing the game.
+                view.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new{
+                    type="carnivalTranslation",action="status",state="installed",
+                    playIssues=new[]{new{name="pak02_dir.vpk",issue="old",repairable=true}}
+                }));
+                await Task.Delay(250);
+                if(await view.ExecuteScriptAsync(@"(()=>{
+                    const box=document.querySelector('.carnival-panel'),repair=box.querySelector('button');
+                    return !box.hidden&&box.textContent.includes('pak02_dir.vpk')&&repair.offsetWidth>0&&!repair.disabled&&
+                        repair.textContent.includes('Восстановить выбор сложности')&&box.scrollWidth<=box.clientWidth+1;
+                })()")!="true")throw new IOException("Недоступно восстановление выбора сложности.");
+                using(var shot=File.Create(testReport+".play-panel.png"))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                await RunCarnival("status");
                 if(await view.ExecuteScriptAsync("!document.querySelector('#weCandy,#candyEnabled,[data-feature=candy],[data-catalog-key=candies]') && !window.playsinCandyAddress")!="true")
                     throw new IOException("В интерфейсе остался устаревший счётчик.");
                 await view.ExecuteScriptAsync(@"(()=>{
@@ -1059,7 +1065,7 @@ internal sealed class StudioMenuRenderer : ToolStripRenderer {
     }
 }
 
-internal static class MenuPack {
+internal static partial class MenuPack {
     static string Hash(string path){using(var sha=SHA256.Create())using(var f=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","");}
     internal static bool SkipSteamDiscoveryForTests;
     static string SteamGame() {
@@ -1187,38 +1193,48 @@ internal static class MenuPack {
             string tmp=dest+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
                 entry.ExtractToFile(tmp);
-                string next=Hash(tmp);
-                if(checkGame!=null)checkGame();
-                if(OwnedOrFree(dest,marker)!=initialHash)throw new IOException("Содержимое слота изменилось во время сборки.");
-                string[] settled={dest,next,next,"zip:"+label};
-                if(next==initialHash){
-                    MenuBackup.WriteAtomic(marker,settled);installedHash=next;return;
-                }
-                // On a free slot only an exclusive move may publish the file. A new foreign
-                // destination is never replaced. A crash leaves either hash identifiable.
-                MenuBackup.WriteAtomic(marker,new[]{dest,initialHash??next,next,"zip:"+label});
-                string backup=null;
-                if(initialHash!=null)backup=MenuBackup.Retire(dest,marker,initialHash,()=>{
-                    if(checkGame!=null)checkGame();
-                    InstalledModsManager.RequireActiveSlot(dest);
-                });
-                try{
-                    if(checkGame!=null)checkGame();
-                    InstalledModsManager.RequireActiveSlot(dest);
-                    File.Move(tmp,dest);
-                }catch{
-                    if(checkGame!=null)checkGame();
-                    if(backup!=null)MenuBackup.RecoverIfFree(backup,dest,initialHash);
-                    throw;
-                }
-                MenuBackup.WriteAtomic(marker,settled);
-                installedHash=next;
+                installedHash=CommitMenu(tmp,dest,marker,initialHash,label,checkGame);
             }finally{if(File.Exists(tmp))File.Delete(tmp);}
-        });
+        },marker);
         if(installedHash!=null && hadCounter)StopLegacyCounter("Пакет установлен.");
         if(installedHash!=null && onInstalled!=null)onInstalled(installedHash);
         return installedHash!=null;
         }
+    }
+    // Both ZIP installation and panel repair commit a staged file under the same slot lock.
+    static string CommitMenu(string tmp,string dest,string marker,string initialHash,string label,Action checkGame){
+        string next=Hash(tmp);
+        if(checkGame!=null)checkGame();
+        if(OwnedOrFree(dest,marker)!=initialHash)throw new IOException("Содержимое слота изменилось во время сборки.");
+        string[] settled={dest,next,next,"zip:"+label};
+        if(next!=initialHash){
+            // On a free slot only an exclusive move may publish the file. A new foreign
+            // destination is never replaced. A crash leaves either hash identifiable.
+            MenuBackup.WriteAtomic(marker,new[]{dest,initialHash??next,next,"zip:"+label});
+            string backup=null;
+            if(initialHash!=null)backup=MenuBackup.Retire(dest,marker,initialHash,()=>{
+                if(checkGame!=null)checkGame();
+                InstalledModsManager.RequireActiveSlot(dest);
+            });
+            try{
+                if(checkGame!=null)checkGame();
+                InstalledModsManager.RequireActiveSlot(dest);
+                File.Move(tmp,dest);
+            }catch(Exception failure){
+                if(backup!=null){
+                    try{
+                        if(checkGame!=null)checkGame();
+                        MenuBackup.RecoverIfFree(backup,dest,initialHash);
+                    }catch(Exception recovery){
+                        throw new IOException("Оформление не установлено. "+recovery.Message+
+                            " Закройте игру и выберите «Настройки → Dota 2 → Вернуть пакет из резервной копии…».",failure);
+                    }
+                }
+                throw;
+            }
+        }
+        MenuBackup.WriteAtomic(marker,settled);
+        return next;
     }
     static bool ConfirmInstall(IWin32Window owner,string dir,string dest,bool itemsOnly,string warning){
         string effect=File.Exists(dest)?"Новый ZIP целиком заменит предыдущий пакет студии в слоте pak02.":"Сборка займёт свободный слот pak02.";

@@ -24,6 +24,7 @@ try{
     $sources+=Join-Path $PSScriptRoot 'test-mod-library.cs'
     $sources+=Join-Path $PSScriptRoot 'test-mod-commands.cs'
     $sources+=Join-Path $PSScriptRoot 'test-mod-copies.cs'
+    $sources+=Join-Path $PSScriptRoot 'test-play-panels.cs'
     $exe=Join-Path $stage 'InstalledModTests.exe'
     & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" @refs /nologo /target:exe /main:InstalledModTests /platform:x64 /utf8output /out:$exe /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll @sources
     if($LASTEXITCODE){throw 'Could not compile installed mod tests.'}

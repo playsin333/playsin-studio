@@ -122,10 +122,14 @@ internal static partial class PackInspection {
         if(missing>0)warnings.Add(Short(name)+" — отсутствует или неполон внешний том "+Short(example)+
             (missing==1?".":" и ещё "+(missing-1)+".")+" Сравнены только записи каталога.");
     }
-    static Index ReadIndex(string path,List<string> warnings){
+    static Index ReadIndex(string path,List<string> warnings,bool checkPlay=false){
         Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Ссылка пропущена.");
         using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,4096,FileOptions.SequentialScan)){
             var index=new Index(new Input(file),file.Length,false);
+            if(checkPlay){
+                string issue=ReadPlayIssue(file,index);
+                if(issue!=null)warnings.Add(PanelWarning(issue));
+            }
             if(warnings!=null)CheckVolumes(index,Path.GetFileName(path),part=>{
                 var info=new FileInfo(Path.Combine(Path.GetDirectoryName(path),part));
                 return info.Exists&&(info.Attributes&FileAttributes.ReparsePoint)==0?info.Length:-1;
@@ -180,7 +184,7 @@ internal static partial class PackInspection {
         var names=new List<string>();
         string problem=null;
         if(IsVpk(source)){
-            var index=ReadIndex(source,warnings);
+            var index=ReadIndex(source,warnings,true);
             files=index.files;
             names.Add(Path.GetFileName(source));
         }else{

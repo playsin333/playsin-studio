@@ -5,6 +5,7 @@ import {normaliseEnglish} from './english.js';
 import {bindDashboard} from './dashboard.js';
 import {heroCatalog} from './abilities-pack.js';
 import {bindGameWidgets,widgetEntries} from './widgets.js';
+import {bindCarnivalTranslation,panelSearch} from './carnival-translation.js';
 const catalog = [
   ['ownRank','Свои ПТС и ранг','Личный профиль · история','Сохраните постоянные значения здесь. В своей истории Dota нажмите на число или подпись MMR, чтобы поменять ПТС до выхода из игры.'],
   ['statSite','Сайт статистики','Профиль игрока и матч','Открывает профиль игрока или конкретный матч на Dotabuff, STRATZ или OpenDota. Данные и ранг показывает выбранный сайт. Своя медаль настраивается в «Свои ПТС и ранг».'],
@@ -12,7 +13,7 @@ const catalog = [
   ['accept','Принятие матча','Поиск и подтверждение','Компактное окно Dota Plus использует штатные действия игры. Повторный поиск появляется, когда он доступен.'],
   ['confirmationMeme','Шутка при подтверждении','Текст статуса поиска','Заменяет «Подтверждение игры» на «Габен, твой ход». Время поиска и подтверждение матча остаются прежними.'],
   ['english','Точечный английский','Язык отдельных подписей','Отметьте группы надписей для русского клиента.'],
-  ['carnivalTranslation','Русский перевод Балагана безумия','Тёмный карнавал · перевод BattlePass','Studio дополнит русский текст вашей версии Dota подсказками и субтитрами из ZIP BattlePass для сборки 7026. Новые строки могут остаться на английском. Перед установкой закройте Dota. Выберите русский интерфейс и русскую озвучку.'],
+  ['carnivalTranslation','Русский перевод Балагана безумия','Перевод BattlePass · выбор сложности','Studio дополнит русский текст вашей версии Dota подсказками и субтитрами из ZIP BattlePass для сборки 7026. Новые строки могут остаться на английском. Перед установкой закройте Dota. Выберите русский интерфейс и русскую озвучку.'],
   ['eventMapFix','Исправление карты события','Dark Carnival · второй акт','Восстанавливает разметку главного меню для карты Dark Carnival. Совместимо с вашим фоном. Для пакета только с исправлением отключите оформление лобби и остальные фишки.'],
   ['transparentLobby','Прозрачное лобби','Фон на вкладках, панель «Играть» и друзья',''],
   ['backgroundDim','Приглушить фон','Яркость фона лобби','Настройте яркость фона от 0 до 100%. Профиль, кнопки и виджеты сохраняют яркость.'],
@@ -85,37 +86,11 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   $('composition').before(lobbyLabel);
   const dependency=element('p');dependency.id='dependencyNote';composition.append(dependency);
   const transparency=bindTransparency(preview,settings,persist,lobbyScene,render);
-  const translation=element('section','carnival-translation');
-  const message=element('p');message.setAttribute('role','status');
-  const install=element('button','','Установить перевод'),remove=element('button','','Удалить перевод');
-  const check=element('button','','Проверить состояние'),source=element('a','','Перевод BattlePass');
-  source.href='https://battlepass.ru/dota2/temnyy-karnaval/russkiy-perevod';source.target='_blank';source.rel='noopener';
-  translation.append(message,install,remove,check,source);preview.after(translation);
-  let translationState='unknown',busy=false,translationOpened=false;
-  function showTranslation(error){
-    const owned=['installed','stale','partial'].includes(translationState);
-    const descriptions={unknown:'Папку Dota можно выбрать при установке.',absent:'Перевод можно установить отдельно от оформления.',installed:'Перевод установлен.',stale:'Игра или состав перевода изменились. Пересоберите перевод.',occupied:'Пакет pak90 или пакет события pak01 занят. Studio сохранит его без изменений.',partial:'Другой пакет мешает обновлению. Можно удалить только файлы перевода Studio.'};
-    message.textContent=error||descriptions[translationState];
-    install.textContent=owned?'Пересобрать перевод':'Установить перевод';
-    install.disabled=busy||['occupied','partial'].includes(translationState);remove.hidden=!owned;remove.disabled=check.disabled=busy;
-    document.dispatchEvent(new Event('studio-feature-state'));
-  }
-  function translationAction(action){
-    if(busy)return;
-    const host=window.chrome?.webview;
-    if(!host){showTranslation('Откройте редактор в Playsin Studio для Windows.');return}
-    busy=true;showTranslation(action==='install'?'Проверяем ZIP BattlePass и собираем перевод для вашей Dota…':action==='remove'?'Удаляем перевод Studio…':'Проверяем файлы…');
-    host.postMessage('carnival:'+action);
-  }
-  install.onclick=()=>translationAction('install');remove.onclick=()=>translationAction('remove');check.onclick=()=>translationAction('status');
-  window.chrome?.webview?.addEventListener('message',({data})=>{
-    if(data?.type!=='carnivalTranslation')return;
-    busy=false;if(data.state)translationState=data.state;showTranslation(data.error);render();
-  });
+  const translation=bindCarnivalTranslation(preview,render);
   const transparentKeys=new Set(transparencyOptions.map(([key])=>key));
   const covered=()=>settings.includeLobby&&settings.dashboardBackground;
   function included(key){
-    if(key==='carnivalTranslation')return ['installed','stale','partial'].includes(translationState);
+    if(key==='carnivalTranslation')return translation.status().owned;
     if(key==='transparentLobby')return transparency.activeKeys().length>0;
     if(transparentKeys.has(key))return transparency.checked(key);
     if(key==='portrait')return portraitIncluded&&settings.includePortrait;
@@ -171,6 +146,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     }
     if(key==='carnivalTranslation'){
       button.dataset.carnivalTranslation='';
+      button.setAttribute('aria-controls','carnivalTranslation');
       row.append(button);$('featureList').append(row);featureRows.set(key,{row,button});continue;
     }
     if(key==='portrait'){
@@ -202,7 +178,8 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     document.body.style.setProperty("--studio-brightness",brightness(settings)/100);
     for(const key of lobbyEffects)document.body.classList.toggle(key,!!settings[key]);
     const query=$('search').value.trim().toLowerCase();
-    const rows=catalog.filter(([key,title,sub])=>(title+' '+sub+(key==='transparentLobby'?' '+transparencySearch:'')).toLowerCase().includes(query)&&(!$('enabledOnly').checked||included(key)));
+    const terms={transparentLobby:transparencySearch,carnivalTranslation:'Тёмный карнавал '+panelSearch};
+    const rows=catalog.filter(([key,title,sub])=>(title+' '+sub+' '+(terms[key]||'')).toLowerCase().includes(query)&&(!$('enabledOnly').checked||included(key)));
     if(!rows.some(r=>r[0]===active))active=null;
     for(const [key,{row,button,input,count}] of featureRows){
       if(count)count.textContent=transparency.activeKeys().length+' / 5';
@@ -222,9 +199,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
     $('detailText').hidden=!detail?.[3];
     $('rankApply').hidden=active!=='ownRank';
     transparency.sync(active==='transparentLobby');preview.hidden=active==='transparentLobby'||active==='carnivalTranslation';
-    translation.hidden=active!=='carnivalTranslation';
-    if(!translation.hidden&&!translationOpened){translationOpened=true;translationAction('status')}
-    if(translation.hidden)translationOpened=false;
+    translation.show(active==='carnivalTranslation');
     drawPreview(active);
     const sceneName=$('scene')?.value||'normal';
     const extra=widgetEntries(settings,sceneName).map(entry=>[entry.key,entry.title]);
@@ -275,8 +250,7 @@ export function bindFeatures(settings,persist,status,storage,lobbyScene){
   return {
     catalog,icon,storage,settings,included,set:setFeature,transparency,
     portraitReady:()=>portraitIncluded,
-    translation:()=>({state:translationState,busy,owned:!remove.hidden,message:message.textContent}),
-    translationAction,
+    translation:translation.status,translationAction:translation.action,
     open(key){
       if(key==='includeLobby'||key==='portrait'){openPage(key==='portrait'?'portrait':'lobby');return}
       openPage('features');$('search').value='';$('enabledOnly').checked=false;

@@ -56,5 +56,21 @@ internal static partial class InstalledModTests {
         Check(final.Count==3&&final.All(m=>m.enabled&&m.hash==originals[m.name]&&m.blocked==null),"round-trip hashes");
         Check(!ModLibrary.List(game,data).Any()&&ModProfiles.List(game,data,final).Single().blocked==null,"final catalog");
         Console.WriteLine("PASS isolated VPK copies, profile rollback, duplicate detection, install, trash, purge and restore");
+        var old=final.Single(m=>m.name==Menu);
+        if(old.playIssue=="old"||old.playIssue=="levels"){
+            Check(MenuPack.CanRepairPlayPanel(game,data,Menu,old.playIssue),"isolated copy eligible");
+            Check(Repair(s=>true),"isolated copy repair");
+            var backup=MenuBackup.Latest(marker);
+            MenuBackup.Verify(backup);
+            Check(Path.GetFileNameWithoutExtension(backup)==originals[Menu],"exact original backup");
+            var repaired=Scan();
+            Check(repaired.Where(m=>m.name!=Menu).Count(m=>m.hash==originals[m.name]&&m.enabled)==2,"adjacent copies changed");
+            var current=repaired.SingleOrDefault(m=>m.name==Menu);
+            Check(current==null?!File.Exists(marker):current.owner=="studio"&&current.blocked==null&&
+                current.playIssue==null&&current.count<old.count&&current.features["includeLobby"]==old.features["includeLobby"],
+                "isolated pak02 still overrides the panel or lost the lobby");
+            Console.WriteLine("PASS isolated pak02 repair ({0}), {1} -> {2} entries, original backup verified",
+                old.playIssue,old.count,current==null?0:current.count);
+        }
     }
 }

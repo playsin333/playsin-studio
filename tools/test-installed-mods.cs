@@ -37,16 +37,16 @@ internal static partial class InstalledModTests {
         Check(File.Exists(FileAt(name))&&File.ReadAllBytes(FileAt(name)).SequenceEqual(expected),"changed "+name);
     }
     static void Missing(string name){Check(!File.Exists(FileAt(name)),"unexpected "+name);}
-    // Each synthetic record gets a separate folder/extension pair and a tiny UTF-8 payload.
-    static byte[] Build(int archive,int preload,params string[] pairs){
+    // Each synthetic record gets a separate folder/extension pair and a text or binary payload.
+    static byte[] Build(int archive,int preload,params object[] pairs){
         using(var tree=new MemoryStream())
         using(var body=new MemoryStream())
         using(var result=new MemoryStream())
         using(var t=new BinaryWriter(tree))
         using(var f=new BinaryWriter(result)){
             for(int i=0;i<pairs.Length;i+=2){
-                string path=pairs[i];
-                byte[] bytes=Encoding.UTF8.GetBytes(pairs[i+1]);
+                string path=(string)pairs[i];
+                byte[] bytes=pairs[i+1] as byte[]??Encoding.UTF8.GetBytes((string)pairs[i+1]);
                 int slash=path.LastIndexOf('/'),dot=path.LastIndexOf('.');
                 t.Write(Encoding.UTF8.GetBytes(path.Substring(dot+1)+"\0"+path.Substring(0,slash)+"\0"+
                     path.Substring(slash+1,dot-slash-1)+"\0"));
@@ -289,6 +289,7 @@ internal static partial class InstalledModTests {
             Check(dir.Parent.Name==".build"&&dir.Name.StartsWith("installed-mods-"),"use test-installed-mods.ps1");
             MenuPack.SkipSteamDiscoveryForTests=true;
             TestNames();TestOverlaps();TestReadOnly();TestRaces();TestMatchFeatures();TestManaged();TestProfiles();TestLibrary();TestModCommands();
+            TestPlayPanels();
             Console.WriteLine("PASS "+checks+" checks using only synthetic VPKs and profiles");
             if(args.SequenceEqual(new[]{"--copies"}))TestModCopies();
             return 0;
